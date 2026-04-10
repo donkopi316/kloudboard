@@ -29,6 +29,7 @@ export function useBoard(projectId?: string) {
   });
   const [boards, setBoards] = useState<Board[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasFetchedOnce, setHasFetchedOnce] = useState(false);
   const [showDashboard, setShowDashboard] = useState(() => {
     if (!projectId || typeof window === "undefined") return false;
     return localStorage.getItem(getDashboardKey(projectId)) === "dashboard";
@@ -65,9 +66,10 @@ export function useBoard(projectId?: string) {
           return;
         }
 
-        // If no board is selected, select the default board or first board
+        // Select a board: use saved if it still exists, otherwise fall back to default/first
         const savedBoardId = localStorage.getItem(`selectedBoardId_${projectId}`);
-        if (!savedBoardId && fetchedBoards.length > 0) {
+        const savedBoardExists = savedBoardId && fetchedBoards.some((b: Board) => b.id === savedBoardId);
+        if (!savedBoardExists && fetchedBoards.length > 0) {
           const defaultBoard = fetchedBoards.find((b: Board) => b.is_default) || fetchedBoards[0];
           if (defaultBoard) {
             setBoardId(defaultBoard.id);
@@ -85,6 +87,7 @@ export function useBoard(projectId?: string) {
       setBoards([]);
     } finally {
       setLoading(false);
+      setHasFetchedOnce(true);
     }
   }, [projectId]);
 
@@ -148,5 +151,6 @@ export function useBoard(projectId?: string) {
     mergeBoard,
     showDashboard,
     clearBoard,
+    hasFetchedOnce,
   };
 }

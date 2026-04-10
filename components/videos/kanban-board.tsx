@@ -55,6 +55,7 @@ import {
   useKanbanData,
   useInvalidateKanban,
   removeKanbanVideoFromCache,
+  KANBAN_QUERY_KEY,
   patchKanbanAfterAttachmentCreated,
   type KanbanVideo,
 } from "@/hooks/use-kanban-data";
@@ -951,7 +952,24 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         body: JSON.stringify({ kanban_stage_id: newStageId, status: targetStatusName }),
       });
 
-      if (!res.ok) {
+      if (res.ok) {
+        // Patch the React Query cache so the sync effect doesn't overwrite
+        // the optimistic update with stale data.
+        const queryKey = boardId
+          ? [KANBAN_QUERY_KEY, projectId, boardId]
+          : [KANBAN_QUERY_KEY, projectId];
+        queryClient.setQueriesData<any>({ queryKey }, (old: any) => {
+          if (!old) return old;
+          return {
+            ...old,
+            videos: old.videos.map((v: any) =>
+              v.id === videoId
+                ? { ...v, kanban_stage_id: newStageId, status: targetStatusName }
+                : v
+            ),
+          };
+        });
+      } else {
         let errBody: string | null = null;
         try {
           errBody = await res.text();

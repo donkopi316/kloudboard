@@ -167,7 +167,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
           variant="ghost"
           size="sm"
           className="text-xs text-gray-500 gap-1.5 h-7"
-          onClick={() => router.push("/pricing")}
+          onClick={() => window.open("/pricing", "_blank")}
         >
           <ExternalLink className="h-3 w-3" />
           View full pricing

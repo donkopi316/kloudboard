@@ -11,7 +11,8 @@ import {
   AreaChart,
 } from "recharts";
 import { ChevronDown, Calendar as CalendarIcon, AlertCircle, ArrowUpRight, ArrowDownRight } from "lucide-react";
-import { SocialPlatform, PLATFORM_CONFIGS } from "@/lib/types/social.types";
+import { SocialPlatform, PLATFORM_CONFIGS, type SocialChannelStats } from "@/lib/types/social.types";
+import { augmentRelevantStatsWithSnapshotFallback } from "@/lib/social/chart-snapshot-fallback";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -106,6 +107,9 @@ interface PlatformAnalyticsChartProps {
   stats: PlatformStat[];
   allPlatforms: SocialPlatform[];
   connectedPlatforms: SocialPlatform[];
+  /** When daily rows are missing, use latest snapshot KPIs so the chart matches Channel Breakdown. */
+  socialConnections?: Array<{ id: string; platform: SocialPlatform }>;
+  latestStatsByConnection?: Record<string, SocialChannelStats>;
   onPlatformSelectionChange?: (platforms: SocialPlatform[]) => void;
   onTimePeriodChange?: (period: TimePeriod) => void;
   initialMetric?: ChartMetric;
@@ -299,6 +303,8 @@ export function PlatformAnalyticsChart({
   stats,
   allPlatforms,
   connectedPlatforms,
+  socialConnections,
+  latestStatsByConnection,
   onPlatformSelectionChange,
   onTimePeriodChange,
   initialMetric,
@@ -316,6 +322,40 @@ export function PlatformAnalyticsChart({
   useEffect(() => {
     if (initialMetric) setMetric(initialMetric);
   }, [initialMetric]);
+
+  // Sync when the set of connected platforms changes. Depend on a stable string — parent often
+  // passes a new array reference each render; `[]` must not produce a new `Set()` every time.
+  const connectedPlatformsKey = [...connectedPlatforms].sort().join("|");
+  useEffect(() => {
+    const platforms =
+      connectedPlatformsKey === ""
+        ? []
+        : (connectedPlatformsKey.split("|") as SocialPlatform[]);
+    setSelectedPlatforms((prev) => {
+      if (platforms.length === 0) {
+        if (prev.size === 0) return prev;
+        return new Set<SocialPlatform>();
+      }
+      if (prev.size === 0) return new Set(platforms);
+      const next = new Set(prev);
+      let changed = false;
+      for (const p of platforms) {
+        if (!next.has(p)) {
+          next.add(p);
+          changed = true;
+        }
+      }
+      const toRemove: SocialPlatform[] = [];
+      for (const p of next) {
+        if (!platforms.includes(p)) toRemove.push(p);
+      }
+      for (const p of toRemove) {
+        next.delete(p);
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [connectedPlatformsKey]);
 
   useEffect(() => {
     onPlatformSelectionChange?.(Array.from(selectedPlatforms));
@@ -392,6 +432,17 @@ export function PlatformAnalyticsChart({
     return TIME_PERIOD_CONFIG[timePeriod].shortLabel;
   };
 
+  /**
+   * Presets never populate `customRange`, so the range calendar had nothing to show.
+   * Seed `customRange` from the same window `getDateRange()` uses for the chart, but keep
+   * `timePeriod` on the preset until the user applies (so the chart does not jump early).
+   */
+  const openCustomDatePicker = useCallback(() => {
+    const { start, end } = getDateRange();
+    setCustomRange({ from: new Date(start), to: new Date(end) });
+    setShowDatePicker(true);
+  }, [getDateRange]);
+
   // Compute effective granularity (auto only)
   const effectiveGranularity = useMemo(() => {
     const { start, end } = getDateRange();
@@ -405,12 +456,21 @@ export function PlatformAnalyticsChart({
     const periodStartKey = format(periodStart, "yyyy-MM-dd");
     const periodEndKey = format(periodEnd, "yyyy-MM-dd");
 
-    const relevantStats = stats.filter((stat) => {
+    let relevantStats = stats.filter((stat) => {
       if (!selectedPlatforms.has(stat.platform)) return false;
       const dateKey = extractDateKey(stat.period_start);
       if (!dateKey) return false;
       return dateKey >= periodStartKey && dateKey <= periodEndKey;
     });
+
+    relevantStats = augmentRelevantStatsWithSnapshotFallback(
+      relevantStats,
+      socialConnections ?? [],
+      latestStatsByConnection,
+      selectedPlatforms,
+      periodStart,
+      periodEnd,
+    );
 
     // Group by connection + bucket, then merge (followers: YouTube sums net deltas; other platforms use latest total in bucket).
     const byConnectionBucket = new Map<string, PlatformStat[]>();
@@ -458,8 +518,18 @@ export function PlatformAnalyticsChart({
       let hasValue = false;
       platforms.forEach((platform) => {
         const stat = statsByPlatformBucket[platform]?.[bucketKey];
-        dataPoint[platform] = stat ? getMetricValue(stat) : null;
-        if (stat) hasValue = true;
+        const hasConn = (socialConnections ?? []).some((c) => c.platform === platform);
+        if (stat) {
+          dataPoint[platform] = getMetricValue(stat);
+          hasValue = true;
+        } else if (hasConn) {
+          // Connected account but no row for this bucket — show 0 so the series renders (Recharts
+          // does not draw a line when every point is null). Matches Twitter-at-zero behavior.
+          dataPoint[platform] = 0;
+          hasValue = true;
+        } else {
+          dataPoint[platform] = null;
+        }
       });
       if (hasValue) filledBuckets++;
 
@@ -471,7 +541,17 @@ export function PlatformAnalyticsChart({
       hasData: filledBuckets > 0,
       totalBuckets: sortedBuckets.length,
     };
-  }, [stats, platforms, metric, timePeriod, selectedPlatforms, effectiveGranularity, getDateRange]);
+  }, [
+    stats,
+    platforms,
+    metric,
+    timePeriod,
+    selectedPlatforms,
+    effectiveGranularity,
+    getDateRange,
+    socialConnections,
+    latestStatsByConnection,
+  ]);
 
   // When the chart is empty, show when we last received analytics data
   // for the currently selected platforms.
@@ -657,8 +737,14 @@ export function PlatformAnalyticsChart({
             <PopoverContent className="w-auto p-0" align="end" sideOffset={8}>
               <div className="p-3">
                 <Calendar
+                  key={
+                    customRange?.from && customRange?.to
+                      ? `${customRange.from.getTime()}-${customRange.to.getTime()}`
+                      : "range"
+                  }
                   mode="range"
                   selected={customRange}
+                  defaultMonth={customRange?.from ?? new Date()}
                   onSelect={(range) => {
                     setCustomRange(range);
                     if (range?.from && range?.to) {
@@ -678,7 +764,12 @@ export function PlatformAnalyticsChart({
                       size="sm"
                       variant="ghost"
                       className="text-xs"
-                      onClick={() => { setCustomRange(undefined); setShowDatePicker(false); }}
+                      onClick={() => {
+                        setShowDatePicker(false);
+                        if (timePeriod !== "custom") {
+                          setCustomRange(undefined);
+                        }
+                      }}
                     >
                       Cancel
                     </Button>
@@ -735,7 +826,7 @@ export function PlatformAnalyticsChart({
               ))}
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                onSelect={() => setShowDatePicker(true)}
+                onSelect={openCustomDatePicker}
                 className={cn("text-sm", timePeriod === "custom" && "bg-gray-100 font-medium")}
               >
                 <CalendarIcon size={14} className="mr-2" />

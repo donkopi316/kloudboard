@@ -1,3 +1,6 @@
+/** Whether the product is in open beta (disables paid checkout, shows beta modal instead). */
+export const IS_BETA = true;
+
 export const PLAN_LIMITS = {
   free: {
     seats: 5,

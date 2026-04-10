@@ -126,10 +126,18 @@ function formatCurrency(value: number): string {
 }
 
 function formatCompact(value: number): string {
-  if (Math.abs(value) >= 1000) {
-    return `$${(value / 1000).toFixed(1)}k`;
+  const abs = Math.abs(value);
+  const sign = value < 0 ? "-" : "";
+  if (abs >= 1_000_000_000) {
+    return `${sign}$${(abs / 1_000_000_000).toFixed(1)}B`;
   }
-  return `$${value.toFixed(0)}`;
+  if (abs >= 1_000_000) {
+    return `${sign}$${(abs / 1_000_000).toFixed(1)}M`;
+  }
+  if (abs >= 1_000) {
+    return `${sign}$${(abs / 1_000).toFixed(1)}K`;
+  }
+  return `${sign}$${abs.toFixed(0)}`;
 }
 
 // ── Component ──────────────────────────────────────────────────────────
@@ -224,7 +232,7 @@ export function FinancialOverviewSection({
         label: "Total Income",
         icon: <Wallet size={14} />,
         value: totalIncome,
-        formattedValue: formatCurrency(totalIncome),
+        formattedValue: formatCompact(totalIncome),
         pctChange: incomeChange,
         positiveIsGood: true,
       },
@@ -233,7 +241,7 @@ export function FinancialOverviewSection({
         label: "Total Expenses",
         icon: <Receipt size={14} />,
         value: totalExpenses,
-        formattedValue: formatCurrency(totalExpenses),
+        formattedValue: formatCompact(totalExpenses),
         pctChange: expenseChange,
         positiveIsGood: false,
       },
@@ -242,7 +250,7 @@ export function FinancialOverviewSection({
         label: "Net Profit",
         icon: <DollarSign size={14} />,
         value: netProfit,
-        formattedValue: formatCurrency(netProfit),
+        formattedValue: formatCompact(netProfit),
         pctChange: profitChange,
         positiveIsGood: true,
       },

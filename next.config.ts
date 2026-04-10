@@ -23,7 +23,7 @@ const nextConfig: NextConfig = {
   // Keeping default output avoids generating ~100MB+ duplicate tree during CI.
   experimental: {
     serverActions: {
-      bodySizeLimit: "100mb",
+      bodySizeLimit: "500mb",
     },
     turbopackFileSystemCacheForDev: false,
     // Smaller client/server traces: barrel packages pull full trees otherwise

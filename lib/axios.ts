@@ -108,18 +108,21 @@ export const ensureAuthToken = async () => {
       updateSessionCacheFromSession(refreshed.session);
       return refreshed.session.access_token;
     }
+
+    // Refresh failed (e.g. 400 on grant_type=refresh_token). Do not reuse a stale
+    // localStorage JWT — Nest returns 401 "Invalid or expired token" for dead tokens.
+    removeAccessToken();
+    clearSessionCache();
+    return null;
   } catch (error) {
     console.warn(
       "[Axios] Failed to get/refresh Supabase session when ensuring auth token:",
       error,
     );
+    removeAccessToken();
+    clearSessionCache();
+    return null;
   }
-
-  const fallback = getAccessToken();
-  if (fallback) {
-    updateSessionCacheFromToken(fallback);
-  }
-  return fallback;
 };
 
 export const clearPendingRequests = () => {

@@ -48,7 +48,7 @@ function BoardSwitcherIcon({
   const boardColor = normalizeBoardColor(board.color);
   if (board.emoji) {
     return (
-      <span className="h-7 w-7 rounded-sm flex items-center justify-center shrink-0 bg-gray-100 text-[20px] leading-none">
+      <span className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-gray-100 text-[20px] leading-none">
         {board.emoji}
       </span>
     );

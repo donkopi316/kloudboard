@@ -31,17 +31,17 @@ CREATE INDEX idx_social_channel_stats_period_start
 
 ### Data semantics going forward
 
-| Column | Meaning |
-|--------|---------|
-| `period_start` | The date this row covers (e.g. `2026-03-22T00:00:00Z` for March 22) |
-| `period_end` | End of period (same as `period_start` for daily rows, end-of-month for monthly) |
-| `fetched_at` | When the API was called (metadata only, not used for charting) |
-| `subscribers_count` | **Daily delta** — subscribers gained/lost on this day (not cumulative total) |
-| `total_views` | **Daily delta** — views on this day |
-| `likes_count` | **Daily delta** — likes on this day |
-| `total_watch_hours` | **Daily delta** — watch hours on this day |
-| `estimated_revenue` | **Daily delta** — revenue earned on this day |
-| `ad_revenue` | **Daily delta** — ad revenue on this day |
+| Column              | Meaning                                                                         |
+| ------------------- | ------------------------------------------------------------------------------- |
+| `period_start`      | The date this row covers (e.g. `2026-03-22T00:00:00Z` for March 22)             |
+| `period_end`        | End of period (same as `period_start` for daily rows, end-of-month for monthly) |
+| `fetched_at`        | When the API was called (metadata only, not used for charting)                  |
+| `subscribers_count` | **Daily delta** — subscribers gained/lost on this day (not cumulative total)    |
+| `total_views`       | **Daily delta** — views on this day                                             |
+| `likes_count`       | **Daily delta** — likes on this day                                             |
+| `total_watch_hours` | **Daily delta** — watch hours on this day                                       |
+| `estimated_revenue` | **Daily delta** — revenue earned on this day                                    |
+| `ad_revenue`        | **Daily delta** — ad revenue on this day                                        |
 
 **Important**: The current rows (where `period_start` IS NULL) store **cumulative totals**. New rows (where `period_start` IS NOT NULL) store **daily deltas**. The frontend chart already filters on `period_start IS NOT NULL` when building time-series, so old rows won't interfere.
 
@@ -67,14 +67,14 @@ GET https://youtubeanalytics.googleapis.com/v2/reports
 
 **Parameters:**
 
-| Parameter | Value |
-|-----------|-------|
-| `ids` | `channel==MINE` |
-| `startDate` | `2025-01-01` (YYYY-MM-DD format) |
-| `endDate` | `2026-03-23` (today) |
-| `dimensions` | `day` |
-| `metrics` | `views,subscribersGained,subscribersLost,likes,estimatedRevenue,estimatedAdRevenue,averageViewDuration` |
-| `sort` | `day` |
+| Parameter    | Value                                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------------------- |
+| `ids`        | `channel==MINE`                                                                                         |
+| `startDate`  | `2025-01-01` (YYYY-MM-DD format)                                                                        |
+| `endDate`    | `2026-03-23` (today)                                                                                    |
+| `dimensions` | `day`                                                                                                   |
+| `metrics`    | `views,subscribersGained,subscribersLost,likes,estimatedRevenue,estimatedAdRevenue,averageViewDuration` |
+| `sort`       | `day`                                                                                                   |
 
 **Headers:**
 
@@ -156,6 +156,7 @@ YouTube Analytics API: 200 queries per day per project. Each call can fetch up t
 ### Current state
 
 Twitter's free/basic API tiers do **not** provide analytics data. The analytics endpoints require:
+
 - **X Premium API** ($5,000/mo) for full analytics
 - Or scraping from the Twitter Analytics dashboard (against ToS)
 
@@ -242,6 +243,7 @@ This allows `ON CONFLICT` upserts to prevent duplicate daily rows.
 ### Step 1: Add YouTube Analytics scope to OAuth
 
 In the YouTube OAuth flow, add scopes:
+
 ```
 https://www.googleapis.com/auth/yt-analytics.readonly
 https://www.googleapis.com/auth/yt-analytics-monetary.readonly
@@ -256,7 +258,6 @@ Existing users will need to re-authorize. Consider prompting them on next visit.
 
 @Injectable()
 export class SocialAnalyticsService {
-
   // Called by cron job daily, or on manual refresh
   async fetchDailyAnalytics(connectionId: string): Promise<void> {
     const connection = await this.getConnection(connectionId);
@@ -264,17 +265,17 @@ export class SocialAnalyticsService {
     // Find the last daily row we have for this connection
     const lastDaily = await this.getLastDailyRow(connectionId);
     const startDate = lastDaily
-      ? addDays(new Date(lastDaily.period_start), 1)  // day after last stored
-      : subMonths(new Date(), 18);                      // backfill 18 months
-    const endDate = subDays(new Date(), 1);             // yesterday (today may be incomplete)
+      ? addDays(new Date(lastDaily.period_start), 1) // day after last stored
+      : subMonths(new Date(), 18); // backfill 18 months
+    const endDate = subDays(new Date(), 1); // yesterday (today may be incomplete)
 
     if (startDate > endDate) return; // Already up to date
 
     switch (connection.platform) {
-      case 'youtube':
+      case "youtube":
         await this.fetchYouTubeDailyAnalytics(connection, startDate, endDate);
         break;
-      case 'twitter':
+      case "twitter":
         await this.fetchTwitterDailyDelta(connection);
         break;
     }
@@ -288,12 +289,13 @@ export class SocialAnalyticsService {
     const accessToken = await this.refreshTokenIfNeeded(connection);
 
     const params = new URLSearchParams({
-      ids: 'channel==MINE',
-      startDate: format(startDate, 'yyyy-MM-dd'),
-      endDate: format(endDate, 'yyyy-MM-dd'),
-      dimensions: 'day',
-      metrics: 'views,subscribersGained,subscribersLost,likes,estimatedMinutesWatched,estimatedRevenue,estimatedAdRevenue',
-      sort: 'day',
+      ids: "channel==MINE",
+      startDate: format(startDate, "yyyy-MM-dd"),
+      endDate: format(endDate, "yyyy-MM-dd"),
+      dimensions: "day",
+      metrics:
+        "views,subscribersGained,subscribersLost,likes,estimatedMinutesWatched,estimatedRevenue,estimatedAdRevenue",
+      sort: "day",
     });
 
     const response = await fetch(
@@ -304,7 +306,11 @@ export class SocialAnalyticsService {
     if (!response.ok) {
       // If 403 on revenue metrics, retry without them
       if (response.status === 403) {
-        return this.fetchYouTubeDailyAnalyticsNoRevenue(connection, startDate, endDate);
+        return this.fetchYouTubeDailyAnalyticsNoRevenue(
+          connection,
+          startDate,
+          endDate,
+        );
       }
       throw new Error(`YouTube Analytics API error: ${response.status}`);
     }
@@ -318,9 +324,9 @@ export class SocialAnalyticsService {
       period_end: `${row[0]}T23:59:59Z`,
       fetched_at: new Date().toISOString(),
       total_views: row[1],
-      subscribers_count: row[2] - row[3],       // gained - lost
+      subscribers_count: row[2] - row[3], // gained - lost
       likes_count: row[4],
-      total_watch_hours: row[5] / 60,           // minutes -> hours
+      total_watch_hours: row[5] / 60, // minutes -> hours
       estimated_revenue: row[6] ?? 0,
       ad_revenue: row[7] ?? 0,
       total_videos: 0,
@@ -362,6 +368,7 @@ async handleDailyAnalyticsFetch() {
 ### Step 4: Keep existing cumulative snapshot behavior
 
 The current `POST /api/social/stats/{platform}` endpoint should **continue** storing cumulative snapshots (with `period_start = NULL`). These are used for:
+
 - The "Channel Breakdown" card (latest subscriber count, total views)
 - Quick stats display
 
@@ -380,6 +387,7 @@ For Twitter, no backfill is possible — daily deltas start from the first cron 
 ### Chart (no changes needed)
 
 `platform-analytics-chart.tsx` already:
+
 - Filters stats where `period_start` exists
 - Buckets by day/week/month based on time range
 - Gap-fills missing periods
@@ -393,12 +401,15 @@ Currently the economy page divides `estimated_revenue / 12` to fake monthly entr
 
 ```typescript
 // Group daily rows by month and sum estimated_revenue
-const monthlyRevenue = dailyStats.reduce((acc, stat) => {
-  if (!stat.period_start) return acc;
-  const monthKey = stat.period_start.slice(0, 7); // "2026-03"
-  acc[monthKey] = (acc[monthKey] ?? 0) + stat.estimated_revenue;
-  return acc;
-}, {} as Record<string, number>);
+const monthlyRevenue = dailyStats.reduce(
+  (acc, stat) => {
+    if (!stat.period_start) return acc;
+    const monthKey = stat.period_start.slice(0, 7); // "2026-03"
+    acc[monthKey] = (acc[monthKey] ?? 0) + stat.estimated_revenue;
+    return acc;
+  },
+  {} as Record<string, number>,
+);
 ```
 
 This gives real monthly revenue that matches what YouTube Studio shows.
@@ -411,11 +422,11 @@ The channel breakdown card uses `stats` (latest cumulative snapshot per connecti
 
 ## API Endpoint Summary
 
-| Endpoint | Method | Purpose | Trigger |
-|----------|--------|---------|---------|
-| `/api/social/stats/{platform}` | POST | Fetch cumulative snapshot (existing) | Manual refresh, on connect |
-| `/api/social/analytics/sync` | POST | Trigger daily analytics fetch for all connections | Cron job (daily 2am UTC) |
-| `/api/social/analytics/backfill/{connectionId}` | POST | Backfill 18mo of daily data for one connection | On first connect, manual |
+| Endpoint                                        | Method | Purpose                                           | Trigger                    |
+| ----------------------------------------------- | ------ | ------------------------------------------------- | -------------------------- |
+| `/api/social/stats/{platform}`                  | POST   | Fetch cumulative snapshot (existing)              | Manual refresh, on connect |
+| `/api/social/analytics/sync`                    | POST   | Trigger daily analytics fetch for all connections | Cron job (daily 2am UTC)   |
+| `/api/social/analytics/backfill/{connectionId}` | POST   | Backfill 18mo of daily data for one connection    | On first connect, manual   |
 
 ---
 

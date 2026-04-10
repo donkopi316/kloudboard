@@ -2,10 +2,11 @@
 
 import { useEffect } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { APP_DOMAIN } from "@/lib/domains";
 
 export default function AffiliatePage() {
   useEffect(() => {
-    window.location.href = "https://app.kloudboard.com/affiliate";
+    window.location.href = `${APP_DOMAIN}/affiliate`;
   }, []);
 
   return (

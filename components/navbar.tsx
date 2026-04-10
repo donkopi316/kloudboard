@@ -139,7 +139,7 @@ export function Navbar() {
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem asChild>
-                      <a href="https://app.kloudboard.com/dashboard" className="cursor-pointer flex items-center">
+                      <a href={`${APP_DOMAIN}/dashboard`} className="cursor-pointer flex items-center">
                         <User className="mr-2 h-4 w-4" />
                         Dashboard
                       </a>
@@ -160,12 +160,12 @@ export function Navbar() {
               </>
             ) : (
               <>
-                <a href="https://app.kloudboard.com/login">
+                <a href={`${APP_DOMAIN}/login`}>
                   <button className="h-10 px-5 text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors">
                     Log in
                   </button>
                 </a>
-                <a href="https://app.kloudboard.com/login?mode=signup">
+                <a href={`${APP_DOMAIN}/login?mode=signup`}>
                   <button className="h-10 px-5 text-sm font-medium bg-green-500 hover:bg-green-600 text-white rounded-full transition-colors">
                     Register
                   </button>
@@ -223,12 +223,12 @@ export function Navbar() {
                   </div>
                 ) : (
                   <div className="flex flex-col gap-3 pt-6 mt-4">
-                    <a href="https://app.kloudboard.com/login">
+                    <a href={`${APP_DOMAIN}/login`}>
                       <button className="w-full h-10 text-sm font-medium text-gray-700 border border-gray-200 rounded-full hover:bg-gray-50 transition-colors">
                         Log in
                       </button>
                     </a>
-                    <a href="https://app.kloudboard.com/login?mode=signup">
+                    <a href={`${APP_DOMAIN}/login?mode=signup`}>
                       <button className="w-full h-10 text-sm font-medium bg-green-500 hover:bg-green-600 text-white rounded-full transition-colors">
                         Register
                       </button>

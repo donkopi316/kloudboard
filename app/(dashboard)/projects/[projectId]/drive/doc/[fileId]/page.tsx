@@ -86,7 +86,7 @@ export default function DocumentPage() {
   const params = useParams();
   const router = useRouter();
   const { toast } = useToast();
-  const { collapsed, setCollapsed } = useSidebar();
+  const { mode, setMode } = useSidebar();
 
   const projectId = params.projectId as string;
   const fileId = params.fileId as string;
@@ -115,15 +115,15 @@ export default function DocumentPage() {
   const [shareLinkCopied, setShareLinkCopied] = useState(false);
   const { user: authUser } = useAuth();
 
-  // Auto-collapse sidebar on mount, restore on unmount
+  // Full-width editor: hide global sidebar on mount, restore on unmount
   useEffect(() => {
-    setCollapsed(true);
+    setMode("hidden");
     return () => {
-      setCollapsed(false);
+      setMode("expanded");
       // Clear editor ref when leaving the doc page
       aiPanel.editorRef.current = null;
     };
-  }, [setCollapsed, aiPanel.editorRef]);
+  }, [setMode, aiPanel.editorRef]);
 
   useEffect(() => {
     if (authUser?.id) {
@@ -645,9 +645,9 @@ export default function DocumentPage() {
           <div className="flex items-center gap-2 min-w-0 flex-1">
             {/* Menu toggle */}
             <button
-              onClick={() => setCollapsed(!collapsed)}
+              onClick={() => setMode(mode === "hidden" ? "expanded" : "hidden")}
               className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-colors shrink-0"
-              title={collapsed ? "Show sidebar" : "Hide sidebar"}
+              title={mode === "hidden" ? "Show sidebar" : "Hide sidebar"}
             >
               <Menu className="h-4 w-4 text-gray-500" />
             </button>

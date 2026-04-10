@@ -6,6 +6,7 @@ import React, {
   useRef,
 } from "react";
 import Image from "next/image";
+import { APP_DOMAIN } from "@/lib/domains";
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -165,7 +166,7 @@ function HeroCTA() {
   return (
     <div className="flex flex-col items-center gap-4">
       <a
-        href="https://app.kloudboard.com/dashboard"
+        href={`${APP_DOMAIN}/dashboard`}
         className="inline-flex items-center gap-2 bg-white text-blue-600 hover:bg-white/90 font-semibold px-8 py-3.5 rounded-full text-lg transition-colors shadow-lg"
       >
         Get Started
@@ -285,7 +286,7 @@ function HeroSection() {
             FAQ
           </a>
           <a
-            href="https://app.kloudboard.com/dashboard"
+            href={`${APP_DOMAIN}/dashboard`}
             className="text-sm font-medium text-white bg-white/20 hover:bg-white/30 backdrop-blur-sm px-4 py-2 rounded-full border border-white/30 transition-colors"
           >
             Dashboard
@@ -366,7 +367,7 @@ function HeroSection() {
             FAQ
           </a>
           <a
-            href="https://app.kloudboard.com/dashboard"
+            href={`${APP_DOMAIN}/dashboard`}
             onClick={() => setMobileMenuOpen(false)}
             className="block px-6 py-4 text-gray-800 font-medium hover:bg-gray-100"
           >
@@ -863,7 +864,7 @@ function FeaturesSection() {
                   {isLastFeature && (
                     <div className="mt-12">
                       <a
-                        href="https://app.kloudboard.com/dashboard"
+                        href={`${APP_DOMAIN}/dashboard`}
                         className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-medium px-6 py-3 rounded-full transition-colors shadow-md hover:shadow-lg"
                       >
                         Get Started
@@ -966,7 +967,7 @@ function PricingSection() {
             Free for teams up to 5 members during the open beta.
           </p>
           <a
-            href="https://app.kloudboard.com/dashboard"
+            href={`${APP_DOMAIN}/dashboard`}
             className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-8 py-3 rounded-full transition-colors shadow-md hover:shadow-lg"
           >
             Get Started
@@ -991,7 +992,7 @@ function FinalCTASection() {
         </p>
 
         <a
-          href="https://app.kloudboard.com/dashboard"
+          href={`${APP_DOMAIN}/dashboard`}
           className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-8 py-3 rounded-full transition-colors shadow-md hover:shadow-lg"
         >
           Get Started

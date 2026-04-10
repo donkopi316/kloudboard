@@ -1,4 +1,4 @@
- "use client";
+"use client";
 
 import { useEffect, useMemo, ReactNode, useState } from "react";
 import {
@@ -213,29 +213,27 @@ export function EconomyChart({
           {headerAction}
           {onChartTypeChange && (
             <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
-            <button
-              onClick={() => onChartTypeChange("area")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                chartType === "area"
-                  ? "bg-white text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <LineChart size={14} />
-              Area
-            </button>
-            <button
-              onClick={() => onChartTypeChange("bar")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                chartType === "bar"
-                  ? "bg-white text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <BarChart3 size={14} />
-              Bar
-            </button>
-          </div>
+              <button
+                onClick={() => onChartTypeChange("area")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${chartType === "area"
+                    ? "bg-white text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                  }`}
+              >
+                <LineChart size={14} />
+                Area
+              </button>
+              <button
+                onClick={() => onChartTypeChange("bar")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${chartType === "bar"
+                    ? "bg-white text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                  }`}
+              >
+                <BarChart3 size={14} />
+                Bar
+              </button>
+            </div>
           )}
         </div>
       </div>

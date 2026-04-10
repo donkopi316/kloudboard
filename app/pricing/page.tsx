@@ -21,8 +21,15 @@ import { MarketingFooter } from "@/components/marketing-footer";
 import { createProCheckout } from "@/lib/stripe/checkout";
 import Image from "next/image";
 import { getIcon } from "@/components/onboarding/utils";
-import { PenLine } from "lucide-react";
+import { PenLine, PartyPopper } from "lucide-react";
 import posthog from "posthog-js";
+import { IS_BETA } from "@/lib/pricing";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 
 function useAnimatedPrice(target: number, duration = 400) {
   const [value, setValue] = useState(target);
@@ -56,6 +63,7 @@ export default function PricingPage() {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [betaModalOpen, setBetaModalOpen] = useState(false);
   const router = useRouter();
   const { user } = useAuth();
   const { toast } = useToast();
@@ -95,6 +103,10 @@ export default function PricingPage() {
   const handleUpgrade = async () => {
     if (!user) {
       router.push("/login?redirect=%2Fpricing%3Fupgrade%3Dtrue");
+      return;
+    }
+    if (IS_BETA) {
+      setBetaModalOpen(true);
       return;
     }
     triggerCheckout();
@@ -626,6 +638,40 @@ export default function PricingPage() {
       </section>
 
       <MarketingFooter />
+
+      {/* Beta modal */}
+      <Dialog open={betaModalOpen} onOpenChange={setBetaModalOpen}>
+        <DialogContent className="p-0 gap-0 w-[360px] max-w-sm overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+          <DialogTitle className="sr-only">Open Beta</DialogTitle>
+          <DialogDescription className="sr-only">All Pro features are free during open beta</DialogDescription>
+          <div className="px-6 pt-8 pb-6 flex flex-col items-center text-center">
+            <div className="h-12 w-12 rounded-full bg-blue-50 flex items-center justify-center mb-4">
+              <PartyPopper className="h-6 w-6 text-blue-600" />
+            </div>
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">
+              Everything is free during Beta!
+            </h2>
+            <p className="text-sm text-gray-500 mb-4">
+              All Pro features are unlocked for everyone while kloudboard is in open beta. No credit card needed.
+            </p>
+            <a href="mailto:support@kloudboard.com" className="text-[13px] text-gray-400 hover:text-gray-600 transition-colors">
+              support@kloudboard.com
+            </a>
+          </div>
+          <div className="px-6 py-3 border-t border-gray-100 bg-gray-50">
+            <Button
+              size="sm"
+              className="w-full bg-gray-900 text-white hover:bg-gray-800"
+              onClick={() => {
+                setBetaModalOpen(false);
+                router.push("/dashboard");
+              }}
+            >
+              Go to Dashboard
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -162,7 +162,7 @@ export interface EconomyPermissions {
 export const VALID_STATUS_TRANSITIONS: Record<PayoutLineStatus, PayoutLineStatus[]> = {
   'pending_approval': ['approved_unpaid', 'denied'],
   'denied': [],
-  'approved_unpaid': ['pending_payout', 'link_sent'],
+  'approved_unpaid': ['pending_payout', 'link_sent', 'paid'],
   'pending_payout': ['link_sent', 'paid'],
   'link_sent': ['paid'],
   'paid': [],

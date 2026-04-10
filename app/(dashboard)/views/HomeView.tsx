@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, nestHttpErrorMessage } from "@/lib/api-client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
@@ -27,8 +27,11 @@ import { useAuth } from "@/contexts/auth-context";
 import { DashboardHomeView } from "@/components/dashboard/dashboard-home-view";
 import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
 import { useSocialConnections } from "@/hooks/use-social-connections";
+import { buildChartPlatformStats } from "@/lib/social/build-chart-platform-stats";
 import { dispatchSocialChannelStatsUpdated } from "@/lib/social/stats-events";
 import { useNotificationsApi } from "@/hooks/use-notifications-api";
+import { resolveSocialOAuthErrorToast } from "@/lib/social-oauth-error-toast";
+import { openNangoConnect, openYoutubeNangoConnect } from "@/lib/youtube-nango-connect";
 
 /** POST /api/social/stats/:platform — include project so the backend picks the right social_connections row. */
 function socialStatsRefreshUrl(platform: SocialPlatform, projectId: string, twitterForce: boolean): string {
@@ -88,6 +91,11 @@ export default function DashboardPage() {
     Array<{ id: string; read?: boolean; title: string; message: string; link?: string; metadata?: { video_id?: string }; created_at: string }>
   >([]);
   const [dismissedInboxIds, setDismissedInboxIds] = useState<Set<string>>(() => new Set());
+  /** Server Nango status — null until first fetch (falls back to env). */
+  const [youtubeNangoEnabled, setYoutubeNangoEnabled] = useState<boolean | null>(null);
+  const [twitterNangoEnabled, setTwitterNangoEnabled] = useState<boolean | null>(null);
+  const [tiktokNangoEnabled, setTiktokNangoEnabled] = useState<boolean | null>(null);
+  const [instagramNangoEnabled, setInstagramNangoEnabled] = useState<boolean | null>(null);
 
   const INBOX_DISMISSED_STORAGE_KEY = "kloud-inbox-dismissed";
 
@@ -175,6 +183,290 @@ export default function DashboardPage() {
         return;
       }
 
+      const useYoutubeNango =
+        youtubeNangoEnabled !== null
+          ? youtubeNangoEnabled
+          : process.env.NEXT_PUBLIC_YOUTUBE_USE_NANGO === "true";
+      if (platform === "youtube" && useYoutubeNango) {
+        const sessionRes = await apiFetch("/api/social/youtube/nango/connect-session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            projectId: currentProjectId.trim() || undefined,
+          }),
+        });
+        const sessionJson = await sessionRes.json().catch(() => ({}));
+        if (!sessionRes.ok || !(sessionJson as { sessionToken?: string })?.sessionToken) {
+          const msg =
+            nestHttpErrorMessage(sessionJson) ??
+            "Could not start Nango session. Ensure the server has YOUTUBE_USE_NANGO=true and Nango credentials.";
+          toast({
+            title: "Could not start YouTube connection",
+            description: msg,
+            variant: "destructive",
+          });
+          return;
+        }
+        openYoutubeNangoConnect((sessionJson as { sessionToken: string }).sessionToken, {
+          onConnect: async ({ connectionId, providerConfigKey }) => {
+            const completeRes = await apiFetch("/api/social/youtube/nango/complete", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                connectionId,
+                providerConfigKey,
+                projectId: currentProjectId.trim() || undefined,
+              }),
+            });
+            const completeJson = await completeRes.json().catch(() => ({}));
+            if (!completeRes.ok) {
+              const cmsg =
+                nestHttpErrorMessage(completeJson) ?? "Could not save the connection.";
+              toast({
+                title: "YouTube connection failed",
+                description: cmsg,
+                variant: "destructive",
+              });
+              return;
+            }
+            toast({
+              title: options?.reconnect ? "Account reconnected!" : "Account connected!",
+              description: options?.reconnect
+                ? "Your YouTube account has been reconnected successfully."
+                : "Your YouTube account has been connected.",
+            });
+            void refetchConnections().catch(() => {
+              /* refetch must not block Nango close; errors are non-fatal */
+            });
+          },
+          onError: (message) => {
+            toast({
+              title: "YouTube connection failed",
+              description: message,
+              variant: "destructive",
+            });
+          },
+        });
+        return;
+      }
+
+      const useTwitterNango =
+        twitterNangoEnabled !== null
+          ? twitterNangoEnabled
+          : process.env.NEXT_PUBLIC_TWITTER_USE_NANGO === "true";
+      if (platform === "twitter" && useTwitterNango) {
+        const sessionRes = await apiFetch("/api/social/twitter/nango/connect-session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            projectId: currentProjectId.trim() || undefined,
+          }),
+        });
+        const sessionJson = await sessionRes.json().catch(() => ({}));
+        if (!sessionRes.ok || !(sessionJson as { sessionToken?: string })?.sessionToken) {
+          const msg =
+            nestHttpErrorMessage(sessionJson) ??
+            "Could not start Nango session. Ensure the server has TWITTER_USE_NANGO=true and Nango credentials.";
+          toast({
+            title: "Could not start X connection",
+            description: msg,
+            variant: "destructive",
+          });
+          return;
+        }
+        openNangoConnect((sessionJson as { sessionToken: string }).sessionToken, {
+          onConnect: async ({ connectionId, providerConfigKey }) => {
+            const completeRes = await apiFetch("/api/social/twitter/nango/complete", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                connectionId,
+                providerConfigKey,
+                projectId: currentProjectId.trim() || undefined,
+              }),
+            });
+            const completeJson = await completeRes.json().catch(() => ({}));
+            if (!completeRes.ok) {
+              const cmsg =
+                nestHttpErrorMessage(completeJson) ?? "Could not save the connection.";
+              toast({
+                title: "X connection failed",
+                description: cmsg,
+                variant: "destructive",
+              });
+              return;
+            }
+            toast({
+              title: options?.reconnect ? "Account reconnected!" : "Account connected!",
+              description: options?.reconnect
+                ? "Your X account has been reconnected successfully."
+                : "Your X account has been connected.",
+            });
+            void refetchConnections().catch(() => {
+              /* refetch must not block Nango close; errors are non-fatal */
+            });
+          },
+          onError: (message) => {
+            toast({
+              title: "X connection failed",
+              description: message,
+              variant: "destructive",
+            });
+          },
+        });
+        return;
+      }
+
+      const useTiktokNango =
+        tiktokNangoEnabled !== null
+          ? tiktokNangoEnabled
+          : process.env.NEXT_PUBLIC_TIKTOK_USE_NANGO === "true";
+      if (platform === "tiktok" && useTiktokNango) {
+        const sessionRes = await apiFetch("/api/social/tiktok/nango/connect-session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            projectId: currentProjectId.trim() || undefined,
+          }),
+        });
+        const sessionJson = await sessionRes.json().catch(() => ({}));
+        if (!sessionRes.ok || !(sessionJson as { sessionToken?: string })?.sessionToken) {
+          const msg =
+            nestHttpErrorMessage(sessionJson) ??
+            "Could not start Nango session. Ensure the server has TIKTOK_USE_NANGO=true and Nango credentials.";
+          toast({
+            title: "Could not start TikTok connection",
+            description: msg,
+            variant: "destructive",
+          });
+          return;
+        }
+        openNangoConnect((sessionJson as { sessionToken: string }).sessionToken, {
+          onConnect: async ({ connectionId, providerConfigKey }) => {
+            const completeRes = await apiFetch("/api/social/tiktok/nango/complete", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                connectionId,
+                providerConfigKey,
+                projectId: currentProjectId.trim() || undefined,
+              }),
+            });
+            const completeJson = await completeRes.json().catch(() => ({}));
+            if (!completeRes.ok) {
+              const cmsg =
+                nestHttpErrorMessage(completeJson) ?? "Could not save the connection.";
+              toast({
+                title: "TikTok connection failed",
+                description: cmsg,
+                variant: "destructive",
+              });
+              return;
+            }
+            toast({
+              title: options?.reconnect ? "Account reconnected!" : "Account connected!",
+              description: options?.reconnect
+                ? "Your TikTok account has been reconnected successfully."
+                : "Your TikTok account has been connected.",
+            });
+            void refetchConnections().catch(() => {
+              /* refetch must not block Nango close; errors are non-fatal */
+            });
+          },
+          onError: (message) => {
+            toast({
+              title: "TikTok connection failed",
+              description: message,
+              variant: "destructive",
+            });
+          },
+        });
+        return;
+      }
+
+      const useInstagramNango =
+        instagramNangoEnabled !== null
+          ? instagramNangoEnabled
+          : process.env.NEXT_PUBLIC_INSTAGRAM_USE_NANGO === "true";
+      if (platform === "instagram" && useInstagramNango) {
+        const sessionRes = await apiFetch("/api/social/instagram/nango/connect-session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            projectId: currentProjectId.trim() || undefined,
+          }),
+        });
+        const sessionJson = await sessionRes.json().catch(() => ({}));
+        if (!sessionRes.ok || !(sessionJson as { sessionToken?: string })?.sessionToken) {
+          const msg =
+            nestHttpErrorMessage(sessionJson) ??
+            "Could not start Nango session. Ensure the server has INSTAGRAM_USE_NANGO=true and Nango credentials.";
+          toast({
+            title: "Could not start Instagram connection",
+            description: msg,
+            variant: "destructive",
+          });
+          return;
+        }
+        openNangoConnect((sessionJson as { sessionToken: string }).sessionToken, {
+          onConnect: async ({ connectionId, providerConfigKey }) => {
+            const completeRes = await apiFetch("/api/social/instagram/nango/complete", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                connectionId,
+                providerConfigKey,
+                projectId: currentProjectId.trim() || undefined,
+              }),
+            });
+            const completeJson = await completeRes.json().catch(() => ({}));
+            if (!completeRes.ok) {
+              const cmsg =
+                nestHttpErrorMessage(completeJson) ?? "Could not save the connection.";
+              toast({
+                title: "Instagram connection failed",
+                description: cmsg,
+                variant: "destructive",
+              });
+              return;
+            }
+            toast({
+              title: options?.reconnect ? "Account reconnected!" : "Account connected!",
+              description: options?.reconnect
+                ? "Your Instagram account has been reconnected successfully."
+                : "Your Instagram account has been connected.",
+            });
+            void refetchConnections().catch(() => {
+              /* refetch must not block Nango close; errors are non-fatal */
+            });
+          },
+          onError: (message) => {
+            toast({
+              title: "Instagram connection failed",
+              description: message,
+              variant: "destructive",
+            });
+          },
+        });
+        return;
+      }
+
       const authQs = currentProjectId.trim()
         ? `?projectId=${encodeURIComponent(currentProjectId.trim())}`
         : "";
@@ -242,9 +534,14 @@ export default function DashboardPage() {
               /* ignore */
             }
             if (event.data.error) {
+              const { title, description } = resolveSocialOAuthErrorToast({
+                errorCode: String(event.data.error),
+                errorDescription: event.data.errorDescription,
+                oauthPlatform: event.data.oauthPlatform,
+              });
               toast({
-                title: "Connection failed",
-                description: event.data.error,
+                title,
+                description,
                 variant: "destructive",
               });
             } else if (event.data.platform) {
@@ -306,6 +603,58 @@ export default function DashboardPage() {
   const supabase = createClient();
   const { toast } = useToast();
 
+  useEffect(() => {
+    if (!canSeeAnalytics || !authUser) return;
+    let cancelled = false;
+    void (async () => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) return;
+      const [ytRes, twRes, ttRes, igRes] = await Promise.all([
+        apiFetch("/api/social/youtube/nango/status", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        }),
+        apiFetch("/api/social/twitter/nango/status", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        }),
+        apiFetch("/api/social/tiktok/nango/status", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        }),
+        apiFetch("/api/social/instagram/nango/status", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        }),
+      ]);
+      const ytJson = (await ytRes.json().catch(() => ({}))) as { enabled?: boolean };
+      const twJson = (await twRes.json().catch(() => ({}))) as { enabled?: boolean };
+      const ttJson = (await ttRes.json().catch(() => ({}))) as { enabled?: boolean };
+      const igJson = (await igRes.json().catch(() => ({}))) as { enabled?: boolean };
+      if (cancelled) return;
+      if (ytRes.ok && typeof ytJson.enabled === "boolean") {
+        setYoutubeNangoEnabled(ytJson.enabled);
+      } else {
+        setYoutubeNangoEnabled(process.env.NEXT_PUBLIC_YOUTUBE_USE_NANGO === "true");
+      }
+      if (twRes.ok && typeof twJson.enabled === "boolean") {
+        setTwitterNangoEnabled(twJson.enabled);
+      } else {
+        setTwitterNangoEnabled(process.env.NEXT_PUBLIC_TWITTER_USE_NANGO === "true");
+      }
+      if (ttRes.ok && typeof ttJson.enabled === "boolean") {
+        setTiktokNangoEnabled(ttJson.enabled);
+      } else {
+        setTiktokNangoEnabled(process.env.NEXT_PUBLIC_TIKTOK_USE_NANGO === "true");
+      }
+      if (igRes.ok && typeof igJson.enabled === "boolean") {
+        setInstagramNangoEnabled(igJson.enabled);
+      } else {
+        setInstagramNangoEnabled(process.env.NEXT_PUBLIC_INSTAGRAM_USE_NANGO === "true");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [canSeeAnalytics, authUser, supabase]);
 
   const fetchStatsForPlatform = useCallback(
     async (platform: SocialPlatform) => {
@@ -379,8 +728,19 @@ export default function DashboardPage() {
         window.location.origin
       );
     } else if (error) {
+      const errorDescription = searchParams.get("error_description");
+      const oauthPlatform = searchParams.get("oauth_platform");
       window.opener.postMessage(
-        { type: "oauth-result", error: decodeURIComponent(error) },
+        {
+          type: "oauth-result",
+          error: decodeURIComponent(error),
+          ...(errorDescription
+            ? { errorDescription: decodeURIComponent(errorDescription) }
+            : {}),
+          ...(oauthPlatform
+            ? { oauthPlatform: decodeURIComponent(oauthPlatform) }
+            : {}),
+        },
         window.location.origin
       );
     }
@@ -482,6 +842,25 @@ export default function DashboardPage() {
   }, [searchParams, refetchConnections, fetchStatsForPlatform, router, toast]);
 
   useEffect(() => {
+    // Same-window OAuth (e.g. oauth-closing.html → /dashboard?social_connected=false&error=…)
+    if (
+      searchParams.get("social_connected") === "false" &&
+      searchParams.get("error")
+    ) {
+      const { title, description } = resolveSocialOAuthErrorToast({
+        errorCode: searchParams.get("error") || "",
+        errorDescription: searchParams.get("error_description"),
+        oauthPlatform: searchParams.get("oauth_platform"),
+      });
+      toast({
+        title,
+        description,
+        variant: "destructive",
+      });
+      router.replace("/dashboard", { scroll: false });
+      return;
+    }
+
     const connectedPlatform = searchParams.get(
       "social_connected",
     ) as SocialPlatform | null;
@@ -568,12 +947,19 @@ export default function DashboardPage() {
         return;
       }
 
-      const response = await apiFetch(`/api/social/${platform}/disconnect`, {
-        method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
+      const projectQs =
+        connection.project_id && String(connection.project_id).trim()
+          ? `?projectId=${encodeURIComponent(String(connection.project_id).trim())}`
+          : "";
+      const response = await apiFetch(
+        `/api/social/${platform}/disconnect${projectQs}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
         },
-      });
+      );
 
       if (!response.ok) {
         const error = await response.json();
@@ -835,58 +1221,15 @@ export default function DashboardPage() {
     }
   }, [currentProjectId]);
 
-  // Chart series: only rows with a real period (daily/weekly buckets). Cumulative snapshot
-  // rows (period_start null) must not use fetched_at or they inject a fake day.
-  // Require period_end so we only chart closed daily buckets (same rule for every platform).
-  //
-  // YouTube guard: a backfill migration incorrectly stamped cumulative snapshot rows
-  // with period_start/period_end, making lifetime totals appear as a single day's data.
-  // Detect these by comparing total_views against the known cumulative snapshot value;
-  // real daily analytics rows have much smaller per-day numbers.
-  const ytSnapshotViews = new Map<string, number>();
-  for (const [connId, s] of Object.entries(stats)) {
-    const conn = connections.find((c) => c.id === connId);
-    if (conn?.platform === "youtube" && s.total_views > 0) {
-      ytSnapshotViews.set(connId, s.total_views);
-    }
-  }
-
-  const chartStats = allHistoricalStats
-    .map((stat) => {
-      const connection = connections.find((c) => c.id === stat.connection_id);
-      if (!connection) return null;
-      if (!stat.period_start) return null;
-      if (!stat.period_end) return null;
-      const platform = connection.platform as SocialPlatform;
-
-      if (platform === "youtube") {
-        const cumulativeViews = ytSnapshotViews.get(stat.connection_id);
-        if (
-          cumulativeViews != null &&
-          cumulativeViews > 0 &&
-          stat.total_views >= cumulativeViews * 0.5
-        ) {
-          return null;
-        }
-      }
-
-      return {
-        connection_id: stat.connection_id,
-        platform,
-        subscribers_count: stat.subscribers_count,
-        total_views: stat.total_views,
-        total_videos: stat.total_videos,
-        likes_count: stat.likes_count,
-        total_watch_hours: stat.total_watch_hours,
-        estimated_revenue: stat.estimated_revenue,
-        ad_revenue: stat.ad_revenue,
-        period_start: stat.period_start,
-        period_end: stat.period_end,
-        fetched_at: stat.fetched_at,
-      };
-    })
-    .filter((s): s is NonNullable<typeof s> => s != null);
-
+  const chartStats = useMemo(
+    () =>
+      buildChartPlatformStats({
+        allHistoricalStats,
+        connections,
+        latestByConnection: stats,
+      }),
+    [allHistoricalStats, connections, stats],
+  );
 
   // Generate inbox items from kanban data for the dashboard Inbox.
   // We use all active kanban cards here (not just assigned ones) so the Inbox

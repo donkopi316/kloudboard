@@ -964,6 +964,8 @@ export function ReviewViewer({
   const [commentSort, setCommentSort] = useState<'timecode' | 'oldest' | 'newest' | 'commenter' | 'completed'>('timecode');
   const [commentSearch, setCommentSearch] = useState('');
   const [showCommentSearch, setShowCommentSearch] = useState(false);
+  const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
+  const [sortPopoverOpen, setSortPopoverOpen] = useState(false);
 
   const lastEscapeRef = useRef<number>(0);
   const [showEscapeHint, setShowEscapeHint] = useState(false);
@@ -1455,12 +1457,20 @@ export function ReviewViewer({
     }
   };
 
-  const handleDownload = () => {
-    if (displayUrl) {
+  const handleDownload = async () => {
+    if (!displayUrl) return;
+    try {
+      const res = await fetch(displayUrl);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = displayUrl;
+      a.href = blobUrl;
       a.download = file.name;
       a.click();
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      // Fallback: open in new tab
+      window.open(displayUrl, "_blank");
     }
   };
 
@@ -3889,7 +3899,7 @@ export function ReviewViewer({
                                           e.stopPropagation();
                                           setCommentMarker(null);
                                           setPinComment("");
-                                          setIsPlacingMarker(true);
+                                          setIsPlacingMarker(false);
                                         }
                                       }}
                                       autoFocus
@@ -3903,7 +3913,7 @@ export function ReviewViewer({
                                       onClick={() => {
                                         setCommentMarker(null);
                                         setPinComment("");
-                                        setIsPlacingMarker(true);
+                                        setIsPlacingMarker(false);
                                       }}
                                     >
                                       Cancel
@@ -3965,7 +3975,7 @@ export function ReviewViewer({
                                           e.stopPropagation();
                                           setCommentMarker(null);
                                           setPinComment("");
-                                          setIsPlacingMarker(true);
+                                          setIsPlacingMarker(false);
                                         }
                                       }}
                                       autoFocus
@@ -3979,7 +3989,7 @@ export function ReviewViewer({
                                       onClick={() => {
                                         setCommentMarker(null);
                                         setPinComment("");
-                                        setIsPlacingMarker(true);
+                                        setIsPlacingMarker(false);
                                       }}
                                     >
                                       Cancel
@@ -4103,7 +4113,7 @@ export function ReviewViewer({
                                           e.stopPropagation();
                                           setCommentMarker(null);
                                           setPinComment("");
-                                          setIsPlacingMarker(true);
+                                          setIsPlacingMarker(false);
                                         }
                                       }}
                                       autoFocus
@@ -4117,7 +4127,7 @@ export function ReviewViewer({
                                       onClick={() => {
                                         setCommentMarker(null);
                                         setPinComment("");
-                                        setIsPlacingMarker(true);
+                                        setIsPlacingMarker(false);
                                       }}
                                     >
                                       Cancel
@@ -4179,7 +4189,7 @@ export function ReviewViewer({
                                           e.stopPropagation();
                                           setCommentMarker(null);
                                           setPinComment("");
-                                          setIsPlacingMarker(true);
+                                          setIsPlacingMarker(false);
                                         }
                                       }}
                                       autoFocus
@@ -4193,7 +4203,7 @@ export function ReviewViewer({
                                       onClick={() => {
                                         setCommentMarker(null);
                                         setPinComment("");
-                                        setIsPlacingMarker(true);
+                                        setIsPlacingMarker(false);
                                       }}
                                     >
                                       Cancel
@@ -4665,7 +4675,7 @@ export function ReviewViewer({
                   </span>
                   <div className="flex items-center gap-0.5">
                     {/* Filter */}
-                    <Popover>
+                    <Popover open={filterPopoverOpen} onOpenChange={setFilterPopoverOpen}>
                       <PopoverTrigger asChild>
                         <button className={cn(
                           "h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
@@ -4674,7 +4684,7 @@ export function ReviewViewer({
                           <SlidersHorizontal className="h-3.5 w-3.5" />
                         </button>
                       </PopoverTrigger>
-                      <PopoverContent align="end" className="w-52 p-3 space-y-2.5 bg-white border-[#E4E7EB]">
+                      <PopoverContent align="end" className="w-52 p-3 space-y-2.5 bg-white border-[#E4E7EB] rounded-xl">
                         <p className="text-xs font-medium text-gray-700">Filter by</p>
                         <label className="flex items-center gap-2 cursor-pointer">
                           <Checkbox
@@ -4723,7 +4733,7 @@ export function ReviewViewer({
                     </Popover>
 
                     {/* Sort */}
-                    <Popover>
+                    <Popover open={sortPopoverOpen} onOpenChange={setSortPopoverOpen}>
                       <PopoverTrigger asChild>
                         <button className={cn(
                           "h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
@@ -4732,7 +4742,7 @@ export function ReviewViewer({
                           <ArrowUpDown className="h-3.5 w-3.5" />
                         </button>
                       </PopoverTrigger>
-                      <PopoverContent align="end" className="w-44 p-1.5 bg-white border-[#E4E7EB]">
+                      <PopoverContent align="end" className="w-44 p-1.5 bg-white border-[#E4E7EB] rounded-xl">
                         {([
                           { value: 'timecode' as const, label: 'Timecode' },
                           { value: 'oldest' as const, label: 'Oldest' },
@@ -5117,8 +5127,6 @@ export function ReviewViewer({
                                         Copy Link
                                       </DropdownMenuItem>
                                       {!guestMode && (
-                                        <>
-                                          <DropdownMenuSeparator />
                                           <DropdownMenuItem
                                             onClick={() => handleDeleteComment(comment.id)}
                                             className="text-destructive focus:text-destructive"
@@ -5126,7 +5134,6 @@ export function ReviewViewer({
                                             <Trash2 className="h-4 w-4 mr-2" />
                                             Delete
                                           </DropdownMenuItem>
-                                        </>
                                       )}
                                     </DropdownMenuContent>
                                   </DropdownMenu>
@@ -5539,7 +5546,7 @@ export function ReviewViewer({
                       }}
                       rows={3}
                       autoComplete="off"
-                      className="relative z-[1] min-h-[4.5rem] resize-y border-none shadow-none bg-transparent px-3.5 py-3 text-sm text-gray-900 placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-0"
+                      className="relative z-[1] min-h-[4.5rem] resize-none border-none shadow-none bg-transparent px-3.5 py-3 text-sm text-gray-900 placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-0"
                     />
 
                     {showGuestReviewerPrompt && guestMode && !viewOnly && (
@@ -5726,7 +5733,7 @@ export function ReviewViewer({
                                           setIsPanning(false);
                                           setCommentMarker(null);
                                           setPinComment("");
-                                          setIsPlacingMarker(true);
+                                          setIsPlacingMarker(false);
                                           setMarkerMode("region");
                                         });
                                       }
@@ -5762,7 +5769,7 @@ export function ReviewViewer({
                                           setIsPanning(false);
                                           setCommentMarker(null);
                                           setPinComment("");
-                                          setIsPlacingMarker(true);
+                                          setIsPlacingMarker(false);
                                           setMarkerMode("click");
                                         });
                                       }

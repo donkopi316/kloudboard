@@ -208,6 +208,8 @@ export default function ProjectDrivePage() {
         }
       } else if (activeSection === "starred") {
         params.set("starred", "true");
+      } else if (activeSection === "kloudboard-uploads") {
+        params.set("all_files", "true");
       } else {
         if (debouncedSearch.trim()) {
           params.set("q", debouncedSearch.trim());

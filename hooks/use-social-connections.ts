@@ -6,7 +6,13 @@ import { apiFetch } from "@/lib/api-client";
 import type {
   SocialConnection,
   SocialChannelStats,
+  SocialPlatform,
 } from "@/lib/types/social.types";
+import { pickLatestChannelStat } from "@/lib/social/pick-latest-channel-stat";
+import {
+  SOCIAL_CHANNEL_STATS_QUERY_TIMEOUT_MS,
+  withTimeout,
+} from "@/lib/utils/promise-timeout";
 
 export const SOCIAL_CONNECTIONS_QUERY_KEY = "socialConnections";
 
@@ -44,63 +50,46 @@ async function fetchSocialConnections(projectId?: string): Promise<SocialConnect
   eighteenMonthsAgo.setMonth(eighteenMonthsAgo.getMonth() - 18);
   const since = eighteenMonthsAgo.toISOString();
 
-  const PER_CONNECTION_LIMIT = 550;
+  const STATS_CAP = 8000;
 
-  const [latestRows, historicalResponses] = await Promise.all([
-    Promise.all(
-      connectionIds.map((connectionId) =>
-        supabase
-          .from("social_channel_stats")
-          .select("*")
-          .eq("connection_id", connectionId)
-          .gte("fetched_at", since)
-          .order("fetched_at", { ascending: false })
-          .limit(1)
-          .maybeSingle()
-          .then(({ data, error }) => {
-            if (error) {
-              console.warn(
-                "[socialConnections] latest stat for connection",
-                connectionId,
-                error.message,
-              );
-              return null;
-            }
-            return data as SocialChannelStats | null;
-          }),
-      ),
-    ),
-    Promise.all(
-      connectionIds.map((connectionId) =>
-        supabase
-          .from("social_channel_stats")
-          .select("*")
-          .eq("connection_id", connectionId)
-          .gte("fetched_at", since)
-          .order("fetched_at", { ascending: false })
-          .limit(PER_CONNECTION_LIMIT)
-          .then(({ data, error }) => {
-            if (error) {
-              console.warn(
-                "[socialConnections] history for connection",
-                connectionId,
-                error.message,
-              );
-              return [] as SocialChannelStats[];
-            }
-            return (data ?? []) as SocialChannelStats[];
-          }),
-      ),
-    ),
-  ]);
+  let statsRows: SocialChannelStats[] = [];
+  try {
+    const res = await withTimeout(
+      supabase
+        .from("social_channel_stats")
+        .select("*")
+        .in("connection_id", connectionIds)
+        .gte("fetched_at", since)
+        .order("fetched_at", { ascending: false })
+        .limit(STATS_CAP),
+      SOCIAL_CHANNEL_STATS_QUERY_TIMEOUT_MS,
+      "social_channel_stats",
+    );
+    if (res.error) {
+      console.warn("[socialConnections] stats load:", res.error.message);
+    }
+    statsRows = (res.data ?? []) as SocialChannelStats[];
+  } catch (e) {
+    console.warn(
+      "[socialConnections] stats load failed or timed out:",
+      e instanceof Error ? e.message : e,
+    );
+    statsRows = [];
+  }
+
+  const allHistoricalStats = statsRows as SocialChannelStats[];
+  const byConn = new Map<string, SocialChannelStats[]>();
+  for (const s of allHistoricalStats) {
+    if (!byConn.has(s.connection_id)) byConn.set(s.connection_id, []);
+    byConn.get(s.connection_id)!.push(s);
+  }
 
   const latestStats: Record<string, SocialChannelStats> = {};
-  connectionIds.forEach((id, i) => {
-    const row = latestRows[i];
-    if (row) latestStats[id] = row;
-  });
-
-  const allHistoricalStats = historicalResponses.flat();
+  for (const c of connections) {
+    const list = byConn.get(c.id) ?? [];
+    const picked = pickLatestChannelStat(list, c.platform as SocialPlatform);
+    if (picked) latestStats[c.id] = picked;
+  }
 
   return { connections, stats: latestStats, allHistoricalStats };
 }

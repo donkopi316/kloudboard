@@ -402,7 +402,7 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       const res = await apiFetch(`/api/projects/${projectId}/economy/payout-lines/payout`, {
         method: "POST",
         credentials: "include",
-        body: JSON.stringify({ payout_line_ids: ids }),
+        body: JSON.stringify({ payout_line_ids: ids, payment_method: "dots" }),
       });
       if (res.ok) {
         await Promise.all([loadOverview(), loadPayoutCounts()]);

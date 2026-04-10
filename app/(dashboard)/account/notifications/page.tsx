@@ -58,9 +58,11 @@ export default function NotificationSettingsPage() {
     if (loadingPreferences) return;
     if (preferences !== null || originalPreferences !== null) return;
 
-    const base =
-      (serverPreferences as NotificationPreferences | null) ??
-      getDefaultPreferences();
+    const defaults = getDefaultPreferences();
+    const server = serverPreferences as NotificationPreferences | null;
+    const base = server
+      ? { ...defaults, ...server, audio_volume: server.audio_volume || defaults.audio_volume }
+      : defaults;
 
     setPreferences(base);
     setOriginalPreferences(base);
@@ -133,7 +135,7 @@ export default function NotificationSettingsPage() {
     email_meeting_added: false,
     email_system_announcement: false,
     audio_enabled: true,
-    audio_volume: 0.25,
+    audio_volume: 0.5,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   });
@@ -253,7 +255,7 @@ export default function NotificationSettingsPage() {
   const testSound = () => {
     console.log("[Sound] NotificationSettings: test sound (user clicked)");
     const audio = new Audio("/chatsound.mp3");
-    audio.volume = preferences?.audio_volume || 0.25;
+    audio.volume = preferences?.audio_volume || 0.5;
     audio.play().catch(console.error);
   };
 

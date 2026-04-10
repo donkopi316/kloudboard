@@ -65,6 +65,13 @@ export function GeneralSection({
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
+  // Re-sync local form state when the project prop changes (e.g. switching projects)
+  useEffect(() => {
+    setProjectName(project?.name || "");
+    setProjectDescription(project?.description || "");
+    setLogoUrl(project?.logo_url || null);
+  }, [project?.id]);
+
   // Notify parent when unsaved changes state changes (for navbar Save button visibility)
   useEffect(() => {
     onHasUnsavedChangesChange?.(hasUnsavedChanges);

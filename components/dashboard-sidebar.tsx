@@ -32,6 +32,8 @@ import {
   Lock,
   FolderOpen,
   Gift,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
 import { cn, getCurrentUserId } from "@/lib/utils";
@@ -69,6 +71,8 @@ import { useNotificationPreferences } from "@/hooks/use-notification-preferences
 import { useAccountProfile } from "@/hooks/use-account-profile";
 import { AvatarImage as ProfileAvatarImage } from "@/components/ui/avatar-image";
 import { useRouteTransition } from "@/contexts/route-transition-context";
+import { useSidebar } from "@/contexts/sidebar-context";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /** Must render as a descendant of `<Link>` (Next.js useLinkStatus). Fixed 16×16 slot to avoid layout shift. */
 function NavLinkPendingIndicator() {
@@ -105,6 +109,7 @@ type DashboardSidebarNavLinkProps = {
   setMobileOpen: (open: boolean) => void;
   beginRouteTransition: () => void;
   prefetchDataForRoute: (path: string) => void;
+  compact?: boolean;
 };
 
 /** Module-level so React does not remount the whole sidebar on every parent re-render. */
@@ -123,15 +128,17 @@ function DashboardSidebarNavLink({
   setMobileOpen,
   beginRouteTransition,
   prefetchDataForRoute,
+  compact = false,
 }: DashboardSidebarNavLinkProps) {
   if (inactive) {
-    return (
+    const inactiveEl = (
       <div
         className={cn(
-          "w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] text-gray-600 cursor-not-allowed select-none"
+          "w-full flex items-center h-10 rounded-lg text-[13px] text-gray-600 cursor-not-allowed select-none",
+          compact ? "justify-center px-0" : "gap-2 px-3"
         )}
         aria-disabled
-        title="You don't have access"
+        title={compact ? undefined : "You don't have access"}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -142,11 +149,30 @@ function DashboardSidebarNavLink({
         }}
         role="presentation"
       >
-        <Icon size={18} strokeWidth={1.25} className="shrink-0 opacity-50" />
-        <span className="flex-1 truncate">{label}</span>
-        <Lock className="size-3.5 shrink-0 opacity-50" aria-hidden />
+        {compact ? (
+          <span className="inline-flex size-9 shrink-0 items-center justify-center">
+            <Icon size={18} strokeWidth={1.25} className="opacity-50" />
+          </span>
+        ) : (
+          <>
+            <Icon size={18} strokeWidth={1.25} className="shrink-0 opacity-50" />
+            <span className="flex-1 truncate">{label}</span>
+            <Lock className="size-3.5 shrink-0 opacity-50" aria-hidden />
+          </>
+        )}
       </div>
     );
+    if (compact) {
+      return (
+        <Tooltip delayDuration={300}>
+          <TooltipTrigger asChild>{inactiveEl}</TooltipTrigger>
+          <TooltipContent side="right" className="max-w-[220px]">
+            {label} — You don&apos;t have access
+          </TooltipContent>
+        </Tooltip>
+      );
+    }
+    return inactiveEl;
   }
 
   const prefetchRoute = () => {
@@ -158,7 +184,7 @@ function DashboardSidebarNavLink({
     prefetchDataForRoute(path);
   };
 
-  return (
+  const link = (
     <Link
       href={path}
       prefetch
@@ -172,31 +198,67 @@ function DashboardSidebarNavLink({
       onMouseEnter={prefetchRoute}
       onFocus={prefetchRoute}
       className={cn(
-        "w-full flex items-center gap-2.5 h-10 px-3 rounded-xl text-[13px] transition-all duration-150",
+        "w-full flex items-center h-10 rounded-xl text-[13px] transition-all duration-150 relative",
+        compact ? "justify-center px-0" : "gap-2.5 px-3",
         active
           ? "bg-white/[0.1] text-white font-medium shadow-sm shadow-white/[0.03]"
           : "text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] active:bg-white/[0.1]"
       )}
     >
-      <Icon size={18} strokeWidth={1.25} className={cn("shrink-0", active ? "opacity-100" : "opacity-70")} />
-      <span className="flex-1 truncate">{label}</span>
-      <NavLinkPendingIndicator />
-      {shortcut && (
-        <span className="text-[11px] text-gray-500 font-medium">
-          {shortcut}
-        </span>
+      {compact ? (
+        <>
+          <span className="relative inline-flex size-9 shrink-0 items-center justify-center">
+            <Icon size={18} strokeWidth={1.25} className={cn(active ? "opacity-100" : "opacity-70")} />
+            {typeof badge === "number" && badge > 0 && (
+              <span
+                className="pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-[#3B82F6] ring-2 ring-[#1a1a2e] animate-pulse"
+                aria-label={`${badge} unread`}
+              />
+            )}
+            {typeof badge === "string" && (
+              <span className="pointer-events-none absolute -right-0.5 -top-1 max-w-[30px] truncate text-[8px] font-semibold leading-none text-blue-200 bg-white/15 px-0.5 py-px rounded">
+                {badge}
+              </span>
+            )}
+          </span>
+          <span className="pointer-events-none absolute left-0.5 top-1/2 z-[1] -translate-y-1/2 inline-flex h-4 w-4 items-center justify-center">
+            <NavLinkPendingIndicator />
+          </span>
+        </>
+      ) : (
+        <>
+          <Icon size={18} strokeWidth={1.25} className={cn("shrink-0", active ? "opacity-100" : "opacity-70")} />
+          <span className="flex-1 truncate">{label}</span>
+          <NavLinkPendingIndicator />
+          {shortcut && (
+            <span className="text-[11px] text-gray-500 font-medium">
+              {shortcut}
+            </span>
+          )}
+          {badge !== undefined && (typeof badge === "string" ? (
+            <span className="shrink-0 text-[10px] font-semibold text-blue-200 bg-white/10 px-2 py-0.5 rounded-md">
+              {badge}
+            </span>
+          ) : badge > 0 ? (
+            <span className="text-[11px] font-medium bg-[#3B82F6] text-white rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center">
+              {badge}
+            </span>
+          ) : null)}
+        </>
       )}
-      {badge !== undefined && (typeof badge === "string" ? (
-        <span className="shrink-0 text-[10px] font-semibold text-blue-200 bg-white/10 px-2 py-0.5 rounded-md">
-          {badge}
-        </span>
-      ) : badge > 0 ? (
-        <span className="text-[11px] font-medium bg-white text-gray-900 rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center">
-          {badge}
-        </span>
-      ) : null)}
     </Link>
   );
+
+  if (compact) {
+    return (
+      <Tooltip delayDuration={300}>
+        <TooltipTrigger asChild>{link}</TooltipTrigger>
+        <TooltipContent side="right">{label}</TooltipContent>
+      </Tooltip>
+    );
+  }
+
+  return link;
 }
 
 function FeedbackForm({ onClose }: { onClose: () => void }) {
@@ -261,7 +323,6 @@ function FeedbackForm({ onClose }: { onClose: () => void }) {
 }
 
 interface DashboardSidebarProps {
-  collapsed?: boolean;
   projects?: Array<{ id: string; name: string; logo_url?: string | null; user_id?: string | null }>;
   currentProjectId?: string;
   userEmail?: string;
@@ -269,14 +330,16 @@ interface DashboardSidebarProps {
 }
 
 const SIDEBAR_WIDTH = 272;
+const SIDEBAR_RAIL_WIDTH = 72;
 
 export function DashboardSidebar({
-  collapsed = false,
   projects = [],
   currentProjectId,
   userEmail,
   userName,
 }: DashboardSidebarProps) {
+  const { mode, setMode } = useSidebar();
+  const compact = mode === "mini";
   const [hasMounted, setHasMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [projectDropdownOpen, setProjectDropdownOpen] = useState(false);
@@ -342,8 +405,9 @@ export function DashboardSidebar({
     "";
 
   useEffect(() => {
-    if (user?.user?.id) {
-      setUserId(user.user.id);
+    const id = user?.user?.id || user?.id;
+    if (id) {
+      setUserId(id);
     }
   }, [user]);
 
@@ -600,13 +664,13 @@ export function DashboardSidebar({
     } catch { /* ignore */ }
   }, [permissionsLoading, currentProjectId, isOwner, can]);
 
-  function renderSidebarPanel() {
+  function renderSidebarPanel({ compact: panelCompact }: { compact: boolean }) {
     return (
       <div
-        className="flex flex-col h-full bg-[#0f1117] group/sidebar"
+        className={cn("flex flex-col h-full bg-[#0f1117] group/sidebar", panelCompact && "items-stretch")}
       >
         {/* Bank Information Connected — shown after onboarding redirect */}
-        {showBankConnected && (
+        {showBankConnected && !panelCompact && (
           <div className="mx-3 mt-2 mb-1 flex items-center gap-2 rounded-lg border border-green-900/50 bg-green-950/30 px-3 py-2">
             <CheckCircle className="h-4 w-4 shrink-0 text-green-400" />
             <span className="text-xs font-medium text-green-200">
@@ -615,16 +679,28 @@ export function DashboardSidebar({
           </div>
         )}
         {/* Project Selector */}
-        <div className="px-3 pt-2 pb-1">
+        <div className={cn("pt-2 pb-1", panelCompact ? "px-0" : "px-3")}>
+          <div className={cn(panelCompact ? "flex flex-col items-stretch gap-2" : "flex items-center gap-1")}>
+            <div className={cn("min-w-0", panelCompact ? "flex w-full justify-center" : "flex-1")}>
           {projects.length === 0 ? (
-            <div className="w-full flex items-center gap-2.5 px-3 py-2.5">
+            <div className={cn(
+              "w-full flex items-center py-2.5",
+              panelCompact ? "justify-center px-0" : "gap-2.5 px-3",
+            )}>
               <Skeleton className="h-7 w-7 rounded-lg shrink-0 bg-white/10" />
-              <Skeleton className="h-4 flex-1 bg-white/10" />
+              {!panelCompact && <Skeleton className="h-4 flex-1 bg-white/10" />}
             </div>
           ) : (
             <DropdownMenu open={projectDropdownOpen} onOpenChange={setProjectDropdownOpen}>
               <DropdownMenuTrigger asChild>
-                <button suppressHydrationWarning className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded hover:bg-white/[0.08] active:bg-white/[0.12] transition-all duration-150 cursor-pointer group">
+                <button
+                  suppressHydrationWarning
+                  title={panelCompact ? (currentProject?.name || "Select Workspace") : undefined}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded hover:bg-white/[0.08] active:bg-white/[0.12] transition-all duration-150 cursor-pointer group",
+                    panelCompact ? "h-10 w-full justify-center px-0 py-0" : "w-full px-3 py-2.5",
+                  )}
+                >
                   {currentProject?.logo_url ? (
                     <Avatar className="h-7 w-7 rounded-lg shrink-0">
                       <AvatarImage
@@ -648,10 +724,14 @@ export function DashboardSidebar({
                       </AvatarFallback>
                     </Avatar>
                   )}
-                  <span className="flex-1 text-left text-sm font-semibold truncate text-gray-200 group-hover:text-white transition-colors">
-                    {currentProject?.name || "Select Workspace"}
-                  </span>
-                  <ChevronDown size={16} className="text-gray-500 shrink-0 group-hover:text-gray-400 transition-colors" />
+                  {!panelCompact && (
+                    <>
+                      <span className="flex-1 text-left text-sm font-semibold truncate text-gray-200 group-hover:text-white transition-colors">
+                        {currentProject?.name || "Select Workspace"}
+                      </span>
+                      <ChevronDown size={16} className="text-gray-500 shrink-0 group-hover:text-gray-400 transition-colors" />
+                    </>
+                  )}
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent variant="dark" align="start" sideOffset={0} className="w-56">
@@ -713,16 +793,36 @@ export function DashboardSidebar({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+            </div>
+            <button
+              type="button"
+              aria-label={mode === "mini" ? "Expand sidebar" : "Collapse sidebar"}
+              className={cn(
+                "hidden lg:flex items-center justify-center rounded-lg text-gray-400 hover:bg-white/[0.08] hover:text-gray-200 transition-colors",
+                panelCompact ? "h-10 w-full shrink-0" : "h-9 w-9 shrink-0",
+              )}
+              onClick={() => setMode(mode === "expanded" ? "mini" : "expanded")}
+            >
+              {mode === "mini" ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Main Navigation */}
-        <div className="flex-1 overflow-y-auto px-3 pt-1 pb-4">
+        <div className={cn("flex-1 overflow-y-auto pt-1 pb-4", panelCompact ? "px-0" : "px-3")}>
           <div className="space-y-0.5">
             {navItems.map((item, index) => {
               if ('divider' in item) {
-                return <div key={`divider-${index}`} className="h-3" />;
+                return <div key={`divider-${index}`} className={panelCompact ? "h-2" : "h-3"} />;
               }
               if ('sectionLabel' in item) {
+                if (panelCompact) {
+                  return <div key={`section-${index}`} className="h-2" aria-hidden />;
+                }
                 return (
                   <div key={`section-${index}`} className="pt-2 pb-1 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">
                     {item.sectionLabel}
@@ -730,21 +830,43 @@ export function DashboardSidebar({
                 );
               }
               if ('action' in item && item.action === 'search') {
-                return (
+                const searchBtn = (
                   <button
                     key="search"
                     onClick={() => setSearchOpen(true)}
-                    className="w-full flex items-center gap-2.5 h-10 px-3 rounded-xl text-[13px] transition-all duration-150 text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] active:bg-white/[0.1]"
+                    className={cn(
+                      "w-full flex items-center h-10 rounded-xl text-[13px] transition-all duration-150 text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] active:bg-white/[0.1]",
+                      panelCompact ? "justify-center px-0" : "gap-2.5 px-3",
+                    )}
                   >
-                    <Search size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
-                    <span className="flex-1 truncate text-left">{item.label}</span>
-                    {item.shortcut && (
-                      <span className="text-[13px] text-gray-500 transition-opacity duration-200 opacity-0 group-hover/sidebar:opacity-100">
-                        {item.shortcut}
+                    {panelCompact ? (
+                      <span className="inline-flex size-9 shrink-0 items-center justify-center">
+                        <Search size={18} strokeWidth={1.25} className="opacity-70" />
                       </span>
+                    ) : (
+                      <Search size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
+                    )}
+                    {!panelCompact && (
+                      <>
+                        <span className="flex-1 truncate text-left">{item.label}</span>
+                        {item.shortcut && (
+                          <span className="text-[13px] text-gray-500 transition-opacity duration-200 opacity-0 group-hover/sidebar:opacity-100">
+                            {item.shortcut}
+                          </span>
+                        )}
+                      </>
                     )}
                   </button>
                 );
+                if (panelCompact) {
+                  return (
+                    <Tooltip key="search" delayDuration={300}>
+                      <TooltipTrigger asChild>{searchBtn}</TooltipTrigger>
+                      <TooltipContent side="right">{item.label}</TooltipContent>
+                    </Tooltip>
+                  );
+                }
+                return searchBtn;
               }
               const hasPermissionKey = "permissionKey" in item && item.permissionKey != null;
               const inactive = Boolean(
@@ -773,6 +895,7 @@ export function DashboardSidebar({
                   setMobileOpen={setMobileOpen}
                   beginRouteTransition={beginRouteTransition}
                   prefetchDataForRoute={prefetchDataForRoute}
+                  compact={panelCompact}
                 />
               );
             })}
@@ -780,7 +903,9 @@ export function DashboardSidebar({
         </div>
 
         {/* Footer */}
-        <div className="px-3 pb-3 space-y-2.5">
+        <div className={cn("pb-3 space-y-2.5", panelCompact ? "px-0" : "px-3")}>
+          {!panelCompact && (
+            <>
           {/* Affiliate — opens share modal */}
           <button
             onClick={() => setShowShareModal(true)}
@@ -806,16 +931,61 @@ export function DashboardSidebar({
               <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
             </svg>
           </button>
+            </>
+          )}
+          {panelCompact && (
+            <div className="flex flex-col items-stretch gap-2">
+              <Tooltip delayDuration={300}>
+                <TooltipTrigger asChild>
+                  <a
+                    href="https://kloudboard.firstpromoter.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex h-10 w-full items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-gray-400 transition-colors hover:bg-white/[0.08] hover:text-gray-200"
+                  >
+                    <span className="inline-flex size-9 items-center justify-center">
+                      <Gift className="h-4 w-4 shrink-0" />
+                    </span>
+                  </a>
+                </TooltipTrigger>
+                <TooltipContent side="right">Share kloudboard</TooltipContent>
+              </Tooltip>
+              <Tooltip delayDuration={300}>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={() => setShowDiscordModal(true)}
+                    className="flex h-10 w-full items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-gray-400 transition-colors hover:bg-white/[0.08] hover:text-gray-200"
+                  >
+                    <span className="inline-flex size-9 items-center justify-center">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="shrink-0">
+                        <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
+                      </svg>
+                    </span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right">Join Discord</TooltipContent>
+              </Tooltip>
+            </div>
+          )}
 
           {/* Bottom row: Avatar + Give feedback */}
-          <div className="flex items-center gap-1.5 pt-1.5">
+          <div className={cn("flex pt-1.5", panelCompact ? "w-full flex-col items-stretch gap-2" : "items-center gap-1.5")}>
             {/* Avatar / Account */}
             {!effectiveUserEmail && !user?.id ? (
-              <Skeleton className="h-10 w-10 rounded-lg bg-white/10 shrink-0" />
+              <div className={cn(panelCompact && "flex w-full justify-center")}>
+                <Skeleton className="h-10 w-10 rounded-lg bg-white/10 shrink-0" />
+              </div>
             ) : (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button suppressHydrationWarning className="h-10 w-10 shrink-0 flex items-center justify-center rounded-lg hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors">
+                  <button
+                    suppressHydrationWarning
+                    className={cn(
+                      "flex shrink-0 items-center justify-center rounded-lg hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors",
+                      panelCompact ? "h-10 w-full" : "h-10 w-10",
+                    )}
+                  >
                     <ProfileAvatarImage
                       src={sidebarAvatarUrl}
                       alt={sidebarProfileLabel}
@@ -855,8 +1025,8 @@ export function DashboardSidebar({
             )}
 
             {/* Give feedback — takes remaining space */}
-            <div className="flex-1 min-w-0">
-              <FeedbackWidget sidebarMode="expanded" dark />
+            <div className={cn("min-w-0", !panelCompact && "flex-1", panelCompact && "flex w-full justify-center")}>
+              <FeedbackWidget sidebarMode={panelCompact ? "collapsed" : "expanded"} dark />
             </div>
           </div>
         </div>
@@ -886,20 +1056,26 @@ export function DashboardSidebar({
             <VisuallyHidden>
               <SheetTitle>Navigation Menu</SheetTitle>
             </VisuallyHidden>
-            {renderSidebarPanel()}
+            {renderSidebarPanel({ compact: false })}
           </SheetContent>
         </Sheet>
       </div>
 
-      {/* Sidebar (always rendered; no lg breakpoint) */}
+      {/* Desktop sidebar — hidden below lg (mobile uses Sheet above) */}
       <aside
         className={cn(
-          "flex flex-col h-full shrink-0 transition-all duration-300 ease-in-out",
-          collapsed && "w-0 overflow-hidden opacity-0"
+          "hidden lg:flex flex-col h-full shrink-0 transition-all duration-300 ease-in-out",
+          mode === "hidden" && "w-0 overflow-hidden opacity-0 pointer-events-none",
         )}
-        style={collapsed ? undefined : { width: `${SIDEBAR_WIDTH}px` }}
+        style={
+          mode === "hidden"
+            ? undefined
+            : mode === "mini"
+              ? { width: SIDEBAR_RAIL_WIDTH }
+              : { width: SIDEBAR_WIDTH }
+        }
       >
-        {renderSidebarPanel()}
+        {renderSidebarPanel({ compact: compact })}
       </aside>
 
       {/* Global Search Modal */}
