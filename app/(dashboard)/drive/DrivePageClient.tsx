@@ -31,7 +31,7 @@ import {
   levelAllowsManage,
   levelAllowsUpload,
 } from "@/lib/drive-folder-access";
-import { useStorageQuota } from "@/hooks/use-storage-quota";
+import { useWorkspaceStorageQuota } from "@/hooks/use-workspace-storage-quota";
 import { useDriveRecentFiles } from "@/hooks/use-drive-recent-files";
 import { formatBytes } from "@/lib/storage";
 import { getAuthHeaders, apiFetch } from "@/lib/api-client";
@@ -397,7 +397,7 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
   }, [loading]);
 
   const { quota, warningLevel, refresh: refreshQuota } =
-    useStorageQuota(currentProjectId);
+    useWorkspaceStorageQuota(currentProjectId);
 
   const [debouncedSearch, setDebouncedSearch] = useState("");
 

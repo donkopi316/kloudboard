@@ -8,6 +8,7 @@ import { FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialo
 import { useAccountMembers } from "@/hooks/use-account-members";
 import { useAccountBilling } from "@/hooks/use-account-billing";
 import { PLAN_LIMITS } from "@/lib/pricing";
+import { calculateWorkspaceStorageLimitBytes } from "@/lib/storage";
 
 export function WorkspaceUsageButton() {
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -60,17 +61,18 @@ export function WorkspaceUsageButton() {
       ? PLAN_LIMITS.pro.aiTokensPerSeat * seatCount
       : PLAN_LIMITS.free.aiTokens;
 
-    const GB = 1024 * 1024 * 1024;
-    const freeStorageLimitBytes = PLAN_LIMITS.free.storageGB * GB;
-    const proStorageLimitBytes = freeStorageLimitBytes + (PLAN_LIMITS.pro.storageGBPerSeat * seatCount * GB);
-    const baseStorageLimitBytes = isPro ? proStorageLimitBytes : freeStorageLimitBytes;
-
     const extraPacks = storageQuota?.extraPacks ?? 0;
+    const storageLimitBytes = calculateWorkspaceStorageLimitBytes({
+      isPro,
+      seatCount,
+      extraPacks,
+      freeStorageGB: PLAN_LIMITS.free.storageGB,
+      proStorageGBPerSeat: PLAN_LIMITS.pro.storageGBPerSeat,
+    });
+
     let activeStorageAddon = null;
-    let addonStorageBytes = 0;
     if (extraPacks > 0) {
       const tbCount = extraPacks;
-      addonStorageBytes = tbCount * 1024 * 1024 * 1024 * 1024;
       activeStorageAddon = {
         tier: `${tbCount}tb`,
         label: `${tbCount} TB`,
@@ -83,7 +85,7 @@ export function WorkspaceUsageButton() {
       seats: { used: seatCount, limit: seatLimit },
       storage: {
         usedBytes: storageQuota?.used ?? 0,
-        limitBytes: baseStorageLimitBytes + addonStorageBytes,
+        limitBytes: storageLimitBytes,
       },
       aiTokens: { used: 0, limit: aiTokenLimit },
       activeStorageAddon,

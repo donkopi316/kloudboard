@@ -4,6 +4,32 @@ export const STORAGE_PER_SEAT = 10 * 1024 * 1024 * 1024; // 10 GB
 /** Default pool when treating workspace as a single bucket (fallbacks / copy) */
 export const STORAGE_FREE_BASE = 10 * 1024 * 1024 * 1024; // 10 GB
 
+const GB = 1024 * 1024 * 1024;
+const TB = 1024 * GB;
+
+/**
+ * Plan-aware workspace storage limit. Must match the calculation in
+ * `components/dashboard/workspace-usage-button.tsx`.
+ *
+ * - Free: 10 GB flat (PLAN_LIMITS.free.storageGB)
+ * - Pro: 10 GB base + 50 GB × seat count (PLAN_LIMITS.pro.storageGBPerSeat)
+ * - Plus any extra TB storage packs
+ */
+export function calculateWorkspaceStorageLimitBytes(options: {
+  isPro: boolean;
+  seatCount: number;
+  extraPacks?: number;
+  freeStorageGB: number;
+  proStorageGBPerSeat: number;
+}): number {
+  const { isPro, seatCount, extraPacks = 0, freeStorageGB, proStorageGBPerSeat } = options;
+  const freeLimit = freeStorageGB * GB;
+  const baseLimit = isPro
+    ? freeLimit + proStorageGBPerSeat * Math.max(1, seatCount) * GB
+    : freeLimit;
+  return baseLimit + extraPacks * TB;
+}
+
 export const STORAGE_PER_ROLE = {
   owner: STORAGE_PER_SEAT,
   member: STORAGE_PER_SEAT,

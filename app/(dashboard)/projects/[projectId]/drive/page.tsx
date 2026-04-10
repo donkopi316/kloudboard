@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button as UIButton } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { useStorageQuota } from "@/hooks/use-storage-quota";
+import { useWorkspaceStorageQuota } from "@/hooks/use-workspace-storage-quota";
 import { useDriveRecent } from "@/hooks/use-drive-recent";
 import { formatBytes } from "@/lib/storage";
 import { DriveFile, SortBy, SortOrder } from "@/lib/types/drive.types";
@@ -169,7 +169,7 @@ export default function ProjectDrivePage() {
     teamCounts,
     warningLevel,
     refresh: refreshQuota,
-  } = useStorageQuota(projectId);
+  } = useWorkspaceStorageQuota(projectId);
   const { recentFiles, addToRecent } = useDriveRecent(projectId);
 
   // Dev-only performance logging for project Drive page

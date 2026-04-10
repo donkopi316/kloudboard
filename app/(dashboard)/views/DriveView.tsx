@@ -20,7 +20,7 @@ import {
 } from "@/components/page-layout";
 import { DriveFile, SortBy, SortOrder } from "@/lib/types/drive.types";
 import { usePersistedDriveViewMode } from "@/hooks/use-drive-view-mode";
-import { useStorageQuota } from "@/hooks/use-storage-quota";
+import { useWorkspaceStorageQuota } from "@/hooks/use-workspace-storage-quota";
 import { useDriveRecentFiles } from "@/hooks/use-drive-recent-files";
 import { formatBytes, getStorageWarningLevel } from "@/lib/storage";
 import { getAuthHeaders } from "@/lib/api-client";
@@ -81,7 +81,7 @@ export default function DrivePage() {
     quota,
     warningLevel,
     refresh: refreshQuota,
-  } = useStorageQuota(currentProjectId);
+  } = useWorkspaceStorageQuota(currentProjectId);
 
   const [debouncedSearch, setDebouncedSearch] = useState("");
 
