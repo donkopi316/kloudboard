@@ -76,7 +76,7 @@ console.log(
 const serverAppDir = path.join(nextDir, "server", "app");
 const rootNft = path.join(nextDir, "next-server.js.nft.json");
 
-function collectNftFiles(dir) {
+function collectNftRuntimeRefs(dir) {
   const allFiles = new Set();
   function walk(d) {
     let entries;
@@ -89,7 +89,11 @@ function collectNftFiles(dir) {
           const data = JSON.parse(fs.readFileSync(full, "utf8"));
           if (Array.isArray(data.files)) {
             for (const f of data.files) {
-              if (typeof f === "string") {
+              if (typeof f !== "string") continue;
+              // Only collect node_modules refs (packages needed by server code).
+              // Skip chunks (already in .next artifact) and project files
+              // (images, docs, etc. that traces accidentally pick up).
+              if (f.includes("node_modules")) {
                 allFiles.add(f);
               }
             }
@@ -103,7 +107,7 @@ function collectNftFiles(dir) {
 }
 
 if (fs.existsSync(rootNft) && fs.existsSync(serverAppDir)) {
-  const routeRefs = collectNftFiles(serverAppDir);
+  const routeRefs = collectNftRuntimeRefs(serverAppDir);
   if (routeRefs.size > 0) {
     try {
       const rootData = JSON.parse(fs.readFileSync(rootNft, "utf8"));
@@ -122,7 +126,7 @@ if (fs.existsSync(rootNft) && fs.existsSync(serverAppDir)) {
       }
       if (added > 0) {
         fs.writeFileSync(rootNft, JSON.stringify(rootData));
-        console.log("[postbuild] Merged", added, "per-route refs into root nft.json");
+        console.log("[postbuild] Merged", added, "runtime refs into root nft.json (skipped project files)");
       }
     } catch (e) {
       console.warn("[postbuild] Warning: could not patch root nft.json:", e.message);
