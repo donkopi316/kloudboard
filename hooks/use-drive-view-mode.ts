@@ -1,19 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import type { ViewMode } from "@/lib/types/drive.types";
 
 const STORAGE_KEY = "kloudboard-drive-view-mode";
 
-function readStoredViewMode(): ViewMode | null {
-  if (typeof window === "undefined") return null;
+function getSnapshot(): ViewMode {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw === "list" || raw === "grid") return raw;
   } catch {
     // private mode / quota
   }
-  return null;
+  return "grid";
+}
+
+function getServerSnapshot(): ViewMode {
+  return "grid";
+}
+
+const listeners = new Set<() => void>();
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
 }
 
 /**
@@ -24,20 +33,15 @@ export function usePersistedDriveViewMode(): [
   ViewMode,
   (mode: ViewMode) => void,
 ] {
-  const [viewMode, setViewModeState] = useState<ViewMode>("grid");
-
-  useEffect(() => {
-    const stored = readStoredViewMode();
-    if (stored) setViewModeState(stored);
-  }, []);
+  const viewMode = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   const setViewMode = useCallback((mode: ViewMode) => {
-    setViewModeState(mode);
     try {
       localStorage.setItem(STORAGE_KEY, mode);
     } catch {
       // ignore
     }
+    listeners.forEach((cb) => cb());
   }, []);
 
   return [viewMode, setViewMode];

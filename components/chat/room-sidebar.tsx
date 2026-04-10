@@ -467,7 +467,6 @@ export function RoomSidebar({
           const t = await res.text();
           throw new Error(t || res.statusText);
         }
-        onChannelsRefresh();
       } catch {
         onChannelsRefresh();
         toast({
@@ -1633,7 +1632,7 @@ function ChannelConversationItem({ channel, isSelected, onClick, userId, teamMem
             {lastMessagePreview}
           </p>
           {hasUnread && (
-            <span className="text-[10px] font-medium text-muted-foreground bg-gray-200 rounded-full min-w-[18px] h-[18px] px-1.5 flex items-center justify-center flex-shrink-0">
+            <span className="text-[10px] font-medium text-white bg-[#3B82F6] rounded-full min-w-[18px] h-[18px] px-1.5 flex items-center justify-center flex-shrink-0">
               {channel.unread_count}
             </span>
           )}
@@ -1709,7 +1708,7 @@ function DMConversationItem({ member, existingChannel, isSelected, hasUnread, on
               {lastMessagePreview}
             </p>
             {hasUnread && existingChannel && (
-              <span className="text-[10px] font-medium text-muted-foreground bg-gray-200 rounded-full min-w-[18px] h-[18px] px-1.5 flex items-center justify-center flex-shrink-0">
+              <span className="text-[10px] font-medium text-white bg-[#3B82F6] rounded-full min-w-[18px] h-[18px] px-1.5 flex items-center justify-center flex-shrink-0">
                 {existingChannel.unread_count}
               </span>
             )}

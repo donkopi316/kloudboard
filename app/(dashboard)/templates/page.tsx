@@ -377,7 +377,7 @@ export default function TemplatesPage() {
         <div className="h-full flex flex-col">
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList>
-              <TabsTrigger value="templates">Templates</TabsTrigger>
+              <TabsTrigger value="templates">Board Templates</TabsTrigger>
               <TabsTrigger value="checklist">Checklist Templates</TabsTrigger>
             </TabsList>
 
@@ -551,7 +551,7 @@ export default function TemplatesPage() {
                     <Globe className="h-5 w-5 text-gray-400" />
                   </div>
                   <h3 className="text-sm font-semibold text-gray-900 mb-1">Coming soon</h3>
-                  <p className="text-xs text-gray-500 text-center max-w-xs">
+                  <p className="text-xs text-gray-500 text-center max-w-sm">
                     Browse and use templates shared by others to get started faster.
                   </p>
                 </div>

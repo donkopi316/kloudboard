@@ -517,7 +517,13 @@ export function FinancialGraphWidget({
                 axisLine={{ stroke: '#E5E7EB' }}
               />
               <YAxis
-                tickFormatter={(value: number) => `$${value / 1000}k`}
+                tickFormatter={(value: number) => {
+                  const abs = Math.abs(value);
+                  const sign = value < 0 ? "-" : "";
+                  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(1)}M`;
+                  if (abs >= 1_000) return `${sign}$${(abs / 1_000).toFixed(0)}K`;
+                  return `${sign}$${abs}`;
+                }}
                 stroke="#9CA3AF"
                 fontSize={12}
                 tickLine={false}
@@ -567,7 +573,13 @@ export function FinancialGraphWidget({
                 axisLine={{ stroke: '#E5E7EB' }}
               />
               <YAxis
-                tickFormatter={(value: number) => `$${value / 1000}k`}
+                tickFormatter={(value: number) => {
+                  const abs = Math.abs(value);
+                  const sign = value < 0 ? "-" : "";
+                  if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(1)}M`;
+                  if (abs >= 1_000) return `${sign}$${(abs / 1_000).toFixed(0)}K`;
+                  return `${sign}$${abs}`;
+                }}
                 stroke="#9CA3AF"
                 fontSize={12}
                 tickLine={false}

@@ -175,27 +175,25 @@ export function DriveListView({
               </td>
               <td className="px-3 py-2">
                 <div className="flex items-center gap-2">
-                  {file.type === "folder" ? (
-                    dragOverRowId === file.id ? (
-                      <FolderInput className="h-4 w-4 text-primary animate-pulse" />
-                    ) : (
-                      <Folder className="h-4 w-4 text-primary" fill="currentColor" />
-                    )
-                  ) : file.type === "doc" ? (
-                    <FileText className="h-4 w-4 text-blue-500" />
-                  ) : (
-                    <div className="relative h-6 w-6 flex-shrink-0 flex items-center justify-center">
-                      {file.thumbnail ? (
-                        <img
-                          src={file.thumbnail}
-                          alt={file.name}
-                          className="h-full w-full rounded object-cover"
-                        />
+                  <div className="relative h-6 w-6 flex-shrink-0 flex items-center justify-center">
+                    {file.type === "folder" ? (
+                      dragOverRowId === file.id ? (
+                        <FolderInput className="h-4 w-4 text-primary animate-pulse" />
                       ) : (
-                        <File className="h-4 w-4 text-muted-foreground" />
-                      )}
-                    </div>
-                  )}
+                        <Folder className="h-4 w-4 text-primary" fill="currentColor" />
+                      )
+                    ) : file.type === "doc" ? (
+                      <FileText className="h-4 w-4 text-blue-500" />
+                    ) : file.thumbnail ? (
+                      <img
+                        src={file.thumbnail}
+                        alt={file.name}
+                        className="h-full w-full rounded object-cover"
+                      />
+                    ) : (
+                      <File className="h-4 w-4 text-muted-foreground" />
+                    )}
+                  </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className={cn("truncate text-xs font-medium", dragOverRowId === file.id && file.type === "folder" && "text-primary")}>

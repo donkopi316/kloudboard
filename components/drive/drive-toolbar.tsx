@@ -126,13 +126,13 @@ export function DriveToolbar({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-48">
                     {onCreateFolder && (
-                      <DropdownMenuItem onClick={onCreateFolder}>
+                      <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(onCreateFolder, 0); }}>
                         <FolderPlus className="h-4 w-4 mr-2" />
                         New Folder
                       </DropdownMenuItem>
                     )}
                     {onCreateDocument && (
-                      <DropdownMenuItem onClick={onCreateDocument}>
+                      <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(onCreateDocument, 0); }}>
                         <FileText className="h-4 w-4 mr-2 text-blue-500" />
                         Document
                       </DropdownMenuItem>
@@ -221,7 +221,7 @@ export function DriveToolbar({
               size="icon"
               onClick={() => onViewModeChange("grid")}
               className={cn(
-                "h-8 w-8 rounded-none",
+                "h-9 w-9 rounded-none",
                 viewMode === "grid" ? "bg-gray-100" : "bg-white hover:bg-gray-50",
               )}
             >
@@ -238,7 +238,7 @@ export function DriveToolbar({
               size="icon"
               onClick={() => onViewModeChange("list")}
               className={cn(
-                "h-8 w-8 rounded-none",
+                "h-9 w-9 rounded-none",
                 viewMode === "list" ? "bg-gray-100" : "bg-white hover:bg-gray-50",
               )}
             >

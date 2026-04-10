@@ -420,14 +420,13 @@ function BoardPageContent() {
             onOpenChange={(open) => {
               if (!open) {
                 setDashboardEditBoard(null);
-                refreshBoards();
-                setRefreshKey(prev => prev + 1);
               }
             }}
             projectId={projectId}
             board={dashboardEditBoardObj}
             onSuccess={async (updated) => {
               await refreshBoards();
+              setRefreshKey(prev => prev + 1);
               if (updated) mergeBoard(updated);
             }}
             onDelete={(boardId) => {

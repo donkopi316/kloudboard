@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { X, Check, ChevronUp, RotateCcw, FileIcon, ImageIcon, FileVideo, FileAudio, FileText, Loader2 } from "lucide-react";
+import { X, Check, ChevronUp, ChevronDown, RotateCcw, FileIcon, ImageIcon, FileVideo, FileAudio, FileText, Loader2 } from "lucide-react";
 import { useUploadContextSafe } from "@/contexts/upload-context";
 import { captureVideoPosterJpeg } from "@/lib/drive/capture-video-poster";
 
@@ -165,7 +165,7 @@ export function GlobalUploadPanel() {
             {minimized ? (
               <ChevronUp className="h-5 w-5 text-gray-600" />
             ) : (
-              <Check className="h-5 w-5 text-gray-600" />
+              <ChevronDown className="h-5 w-5 text-gray-600" />
             )}
           </button>
           <button

@@ -407,7 +407,7 @@ export const VideoCard = React.memo(function VideoCard({
         ...style,
         transform: isOverlay ? "rotate(1deg) scale(1.02)" : style?.transform,
       }}
-      className={`group/card bg-white rounded-xl transition-all duration-150 border min-h-[100px] cursor-pointer
+      className={`group/card bg-white rounded-xl transition-all duration-150 border min-h-[100px] cursor-pointer flex flex-col
         ${isOverlay
           ? "shadow-xl z-50 border-gray-200"
           : "shadow-sm hover:shadow-md hover:bg-gray-50/50 border-gray-100 hover:border-gray-200"
@@ -543,72 +543,11 @@ export const VideoCard = React.memo(function VideoCard({
           </div>
         )}
 
-        {/* Status + title column: title uses full width (no avatars beside it); footer row for meta + members */}
-        <div className="flex items-start gap-2 min-w-0">
-          <div className="relative shrink-0 mt-[3px]" data-sortable-no-drag>
-            {stages.length > 0 && onStatusChange ? (
-              <DropdownMenu modal>
-                <SimpleTooltip content="Change status" side="top">
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                      className={`rounded-full hover:bg-blue-50 p-0.5 -m-0.5 transition-colors group/status ${checklistComplete ? 'text-blue-500' : 'text-gray-300 hover:text-blue-500'
-                        }`}
-                    >
-                      <Circle className="h-[14px] w-[14px] stroke-[2] group-hover/status:hidden" />
-                      <Check className="h-[14px] w-[14px] stroke-[2.5] hidden group-hover/status:block" />
-                    </button>
-                  </DropdownMenuTrigger>
-                </SimpleTooltip>
-                <DropdownMenuContent
-                  align="start"
-                  side="bottom"
-                  sideOffset={4}
-                  className="min-w-[140px]"
-                  onCloseAutoFocus={(e) => e.preventDefault()}
-                >
-                  {stages.map((stage) => (
-                    <DropdownMenuItem
-                      key={stage.id}
-                      disabled={isCardInStage(stage)}
-                      className="text-[12px] gap-2"
-                      onSelect={() => {
-                        if (!isCardInStage(stage)) {
-                          suppressCardOpenUntilRef.current = Date.now() + 400;
-                          onStatusChange(stage.id, stage.name);
-                        }
-                      }}
-                    >
-                      <Circle className={`h-3 w-3 stroke-[2] ${isCardInStage(stage) ? 'text-gray-700' : 'text-gray-300'}`} />
-                      <span>{stage.name}</span>
-                      {isCardInStage(stage) && (
-                        <Check className="h-3 w-3 ml-auto text-gray-500" />
-                      )}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <SimpleTooltip content="Change status" side="top">
-                <button
-                  type="button"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => e.stopPropagation()}
-                  className={`rounded-full hover:bg-blue-50 p-0.5 -m-0.5 transition-colors group/status ${checklistComplete ? 'text-blue-500' : 'text-gray-300 hover:text-blue-500'
-                    }`}
-                >
-                  <Circle className="h-[14px] w-[14px] stroke-[2] group-hover/status:hidden" />
-                  <Check className="h-[14px] w-[14px] stroke-[2.5] hidden group-hover/status:block" />
-                </button>
-              </SimpleTooltip>
-            )}
-          </div>
-
+        {/* Title column: title uses full width (no avatars beside it); footer row for meta + members */}
+        <div className="min-w-0 flex-1 flex flex-col">
           <div className="flex-1 min-w-0 flex flex-col gap-1.5">
             <div className="flex items-start gap-0.5 min-w-0">
-              <h4 className="text-[13px] font-medium text-gray-800 leading-snug min-w-0 flex-1 line-clamp-3 break-words">
+              <h4 className="text-[13px] font-medium text-gray-800 leading-snug min-w-0 flex-1 line-clamp-2 break-words">
                 {video.title}
               </h4>
               <button
@@ -630,8 +569,8 @@ export const VideoCard = React.memo(function VideoCard({
               <div
                 className={
                   hasFooterMeta && hasAssigneeFooter
-                    ? "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-w-0"
-                    : `flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 ${hasAssigneeFooter ? "justify-end" : ""}`
+                    ? "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-w-0 mt-auto pt-0.5"
+                    : `flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 mt-auto pt-0.5 ${hasAssigneeFooter ? "justify-end" : ""}`
                 }
               >
                 {hasFooterMeta && (

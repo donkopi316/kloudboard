@@ -210,7 +210,7 @@ function DashboardSidebarNavLink({
             <Icon size={18} strokeWidth={1.25} className={cn(active ? "opacity-100" : "opacity-70")} />
             {typeof badge === "number" && badge > 0 && (
               <span
-                className="pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-sky-400 ring-2 ring-[#1a1a2e] animate-pulse"
+                className="pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-[#3B82F6] ring-2 ring-[#1a1a2e] animate-pulse"
                 aria-label={`${badge} unread`}
               />
             )}
@@ -239,7 +239,7 @@ function DashboardSidebarNavLink({
               {badge}
             </span>
           ) : badge > 0 ? (
-            <span className="text-[11px] font-medium bg-white text-gray-900 rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center">
+            <span className="text-[11px] font-medium bg-[#3B82F6] text-white rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center">
               {badge}
             </span>
           ) : null)}
@@ -403,8 +403,9 @@ export function DashboardSidebar({
     "";
 
   useEffect(() => {
-    if (user?.user?.id) {
-      setUserId(user.user.id);
+    const id = user?.user?.id || user?.id;
+    if (id) {
+      setUserId(id);
     }
   }, [user]);
 
@@ -677,7 +678,7 @@ export function DashboardSidebar({
         )}
         {/* Project Selector */}
         <div className={cn("pt-2 pb-1", panelCompact ? "px-0" : "px-3")}>
-          <div className={cn(panelCompact ? "flex flex-col items-stretch gap-2" : "flex items-start gap-1")}>
+          <div className={cn(panelCompact ? "flex flex-col items-stretch gap-2" : "flex items-center gap-1")}>
             <div className={cn("min-w-0", panelCompact ? "flex w-full justify-center" : "flex-1")}>
           {projects.length === 0 ? (
             <div className={cn(
@@ -796,7 +797,7 @@ export function DashboardSidebar({
               aria-label={mode === "mini" ? "Expand sidebar" : "Collapse sidebar"}
               className={cn(
                 "hidden lg:flex items-center justify-center rounded-lg text-gray-400 hover:bg-white/[0.08] hover:text-gray-200 transition-colors",
-                panelCompact ? "h-10 w-full shrink-0" : "mt-0.5 h-9 w-9 shrink-0",
+                panelCompact ? "h-10 w-full shrink-0" : "h-9 w-9 shrink-0",
               )}
               onClick={() => setMode(mode === "expanded" ? "mini" : "expanded")}
             >

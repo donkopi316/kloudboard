@@ -347,7 +347,12 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
         <Checkbox
           checked={selected}
           onCheckedChange={onSelect}
-          className="h-4 w-4 bg-background shadow-sm opacity-0 group-hover:opacity-100 transition-opacity"
+          className={cn(
+            "h-4 w-4 rounded shadow-sm transition-opacity data-[state=checked]:bg-[#3B82F6] data-[state=checked]:border-[#3B82F6] data-[state=checked]:text-white",
+            selected
+              ? "opacity-100"
+              : "bg-background opacity-0 group-hover:opacity-100"
+          )}
         />
       </div>
 

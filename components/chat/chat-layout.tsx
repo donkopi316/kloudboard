@@ -174,22 +174,16 @@ export function ChatLayout({
       let totalUnread = 0;
       inboxData.forEach((item: { channel_id: string; type: string }) => {
         totalUnread++;
-        if (item.type !== 'dm') {
-          const count = unreadByChannel.get(item.channel_id) || 0;
-          unreadByChannel.set(item.channel_id, count + 1);
-        }
+        const count = unreadByChannel.get(item.channel_id) || 0;
+        unreadByChannel.set(item.channel_id, count + 1);
       });
       setUnreadInboxCount(totalUnread);
 
       // Filter channels to only show ones where the current user is a member
       // This prevents showing DMs between other users
       const userChannels = (channelsWithMembers || []).filter((channel) => {
-        // For DM channels, only show if the current user is a member
-        if (channel.type === 'dm') {
-          return channel.members?.some((m: any) => m.user_id === userId);
-        }
-        // For regular channels, show all (or you could also filter by membership)
-        return true;
+        // Only show channels where the current user is a member
+        return channel.members?.some((m: any) => m.user_id === userId);
       });
 
       const channelsWithUnread = userChannels.map((channel) => ({
@@ -310,6 +304,45 @@ export function ChatLayout({
       localStorage.setItem(`chatChannel_${projectId}`, selectedChannelId);
     }
   }, [selectedChannelId, projectId]);
+
+  // Mark inbox items as read when opening a channel
+  useEffect(() => {
+    if (!selectedChannelId || !projectId || !userId) return;
+
+    const markChannelRead = async () => {
+      try {
+        const supabaseClient = createClient();
+        const { data: items } = await supabaseClient
+          .from("chat_inbox")
+          .select("id")
+          .eq("user_id", userId)
+          .eq("project_id", projectId)
+          .eq("channel_id", selectedChannelId)
+          .eq("read", false);
+
+        if (!items || items.length === 0) return;
+
+        const itemIds = items.map((i: any) => i.id);
+
+        // Optimistically clear the unread count for this channel
+        setChannels((prev) =>
+          prev.map((ch) =>
+            ch.id === selectedChannelId ? { ...ch, unread_count: 0 } : ch
+          )
+        );
+
+        await apiFetch(`/api/projects/${projectId}/chat/inbox/mark-read-bulk`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ item_ids: itemIds }),
+        });
+      } catch {
+        // best-effort
+      }
+    };
+
+    markChannelRead();
+  }, [selectedChannelId, projectId, userId]);
 
   useEffect(() => {
     setActiveChatChannelId(selectedChannelId);

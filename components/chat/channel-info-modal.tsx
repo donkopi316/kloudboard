@@ -1300,7 +1300,7 @@ function MemberItem({
   return (
     <div className="rounded-lg hover:bg-gray-50/80 transition-colors group">
       <div
-        className="flex items-center gap-3 px-2 py-2 cursor-pointer"
+        className="flex items-start gap-3 px-2 py-2 cursor-pointer"
         onClick={() => setExpanded(!expanded)}
       >
         <div className="relative flex-shrink-0">

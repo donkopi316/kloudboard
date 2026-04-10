@@ -148,7 +148,7 @@ export function MyTasksWidget({ tasks, onAdd, onToggle, onDelete, onEdit, member
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden h-full flex flex-col">
-      <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
+      <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
           <ListTodo className="h-4 w-4 text-gray-500" />
           <h3 className="text-sm font-semibold text-gray-900">My Tasks</h3>

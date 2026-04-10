@@ -633,6 +633,15 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     }).format(Number(amount));
   };
 
+  const formatCompact = (value: number): string => {
+    const abs = Math.abs(value);
+    const sign = value < 0 ? "-" : "";
+    if (abs >= 1_000_000_000) return `${sign}$${(abs / 1_000_000_000).toFixed(1)}B`;
+    if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(1)}M`;
+    if (abs >= 1_000) return `${sign}$${(abs / 1_000).toFixed(1)}K`;
+    return `${sign}$${abs.toFixed(0)}`;
+  };
+
   const captureAnalyticsToPngDataUrl = useCallback(async (): Promise<string> => {
     if (!captureRef.current) {
       throw new Error("Capture target missing");
@@ -1242,10 +1251,10 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
 
   // Stat cards visibility
   const statCards: { key: string; label: string; value: string; icon: any }[] = [];
-  if (showIncomeCard) statCards.push({ key: "income", label: "Total Income", value: formatCurrency(totalIncome), icon: Wallet });
-  if (showExpensesCard) statCards.push({ key: "expenses", label: "Total Expenses", value: formatCurrency(totalExpenses), icon: CreditCard });
+  if (showIncomeCard) statCards.push({ key: "income", label: "Total Income", value: formatCompact(totalIncome), icon: Wallet });
+  if (showExpensesCard) statCards.push({ key: "expenses", label: "Total Expenses", value: formatCompact(totalExpenses), icon: CreditCard });
   if (showIncomeCard && showExpensesCard) {
-    statCards.push({ key: "profit", label: "Net Profit", value: formatCurrency(netProfit), icon: PiggyBank });
+    statCards.push({ key: "profit", label: "Net Profit", value: formatCompact(netProfit), icon: PiggyBank });
     statCards.push({ key: "margin", label: "Profit Margin", value: `${profitMargin}%`, icon: Percent });
   }
 
