@@ -853,7 +853,7 @@ export default function PayoutsPage() {
           {/* Analytics + Status Cards + People */}
           <div className="grid grid-cols-12 gap-4 flex-shrink-0">
             {/* Chart */}
-            <div className="col-span-7 bg-white rounded-xl border border-[#E4E7EB] px-6 py-5 flex flex-col h-[280px]">
+            <div className="col-span-7 bg-white rounded-xl border border-[#E4E7EB] px-6 py-5 flex flex-col h-[320px]">
               <div className="flex items-start justify-between mb-4">
                 <div>
                   <p className="text-[11px] text-gray-400 uppercase tracking-widest font-medium mb-1">Total Payouts</p>
@@ -913,7 +913,7 @@ export default function PayoutsPage() {
             </div>
 
             {/* Right column: Status Cards + People */}
-            <div className="col-span-5 flex flex-col gap-4 h-[280px]">
+            <div className="col-span-5 flex flex-col gap-4 h-[320px]">
               {/* Status summary cards + Wallet */}
               <div className="grid grid-cols-3 gap-3 flex-shrink-0">
                 <button

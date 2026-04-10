@@ -532,7 +532,7 @@ function VoiceNoteInlinePlayer({
     <div
       data-voice-note-controls
       className={cn(
-        "pointer-events-auto mb-2 w-full min-w-0 max-w-full box-border",
+        "pointer-events-auto mb-1 w-full min-w-0 max-w-full box-border",
         className,
       )}
       onPointerDown={(e) => e.stopPropagation()}
@@ -592,21 +592,27 @@ function VoiceNoteInlinePlayer({
           >
             {formatVoicePlayerClock(currentTime)} / {formatVoicePlayerClock(totalDuration)}
           </span>
-          <div className="min-w-0 flex-1 self-stretch flex items-center">
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={0.25}
-              value={progressPct}
-              onChange={(e) => {
-                e.stopPropagation();
-                seekPercent(Number(e.target.value));
-              }}
-              onClick={(e) => e.stopPropagation()}
-              className="h-1.5 w-full min-w-0 max-w-full cursor-pointer accent-gray-700"
-              aria-label="Seek voice note"
-            />
+          <div
+            className="min-w-0 flex-1 self-stretch flex items-center cursor-pointer group/seek"
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              const pct = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+              seekPercent(pct);
+            }}
+            role="slider"
+            aria-label="Seek voice note"
+            aria-valuenow={Math.round(progressPct)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            tabIndex={0}
+          >
+            <div className="w-full h-1.5 rounded-full bg-gray-300 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gray-700 transition-[width] duration-75"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
           </div>
           <button
             type="button"
@@ -852,6 +858,8 @@ export function ReviewViewer({
   useEffect(() => { panRef.current = pan; }, [pan]);
   const [isPanning, setIsPanning] = useState(false);
   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
+  /** Track pointer-down position to distinguish click from drag on video element. */
+  const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
   const [interactionMode, setInteractionMode] = useState<"default" | "pan">("pan");
   const [fitMode, setFitMode] = useState<"fit" | "fill" | "actual">("fit");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -3796,7 +3804,17 @@ export function ReviewViewer({
                                 "This file could not be played here. Your browser may not support the codec, or the file failed to load. Try downloading it, or use an H.264/AAC MP4 for web playback.",
                               );
                             }}
-                            onClick={!isAnnotationMode ? togglePlayPause : undefined}
+                            onPointerDown={(e) => { pointerDownPos.current = { x: e.clientX, y: e.clientY }; }}
+                            onClick={(e) => {
+                              if (isAnnotationMode) return;
+                              const down = pointerDownPos.current;
+                              if (down) {
+                                const dx = e.clientX - down.x;
+                                const dy = e.clientY - down.y;
+                                if (dx * dx + dy * dy > 25) return; // dragged > 5px — skip toggle
+                              }
+                              togglePlayPause();
+                            }}
                             onPlay={() => {
                               // Safety: prevent video from playing during annotation mode
                               // (unless play was intentionally triggered via the play button)
@@ -5010,13 +5028,16 @@ export function ReviewViewer({
                                         </span>
                                       )}
                                       {comment.annotations && comment.annotations.length > 0 && (
-                                        <span className="inline-flex items-center gap-0.5 align-middle">
-                                          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-gray-900">
-                                            <Pencil className="h-2 w-2 text-white" />
-                                          </span>
-                                          <span className="text-[10px] font-medium text-gray-500">
-                                            {comment.annotations.length}
-                                          </span>
+                                        <span
+                                          className={cn(
+                                            "inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-medium leading-none",
+                                            selectedComments.has(comment.id)
+                                              ? "bg-purple-500 text-white"
+                                              : "bg-purple-50 text-purple-600"
+                                          )}
+                                        >
+                                          <Pencil className="h-2 w-2 shrink-0" />
+                                          Drawing
                                         </span>
                                       )}
                                     </span>
