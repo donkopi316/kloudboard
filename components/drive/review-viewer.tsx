@@ -76,6 +76,7 @@ import {
   Sparkles,
   UserPlus,
   Mic,
+  Menu,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiFetch } from "@/lib/api-client";
@@ -658,6 +659,8 @@ interface ReviewViewerProps {
    * Required when `guestMode` is enabled without an authenticated session.
    */
   shareToken?: string;
+  /** Optional callback to toggle the dashboard sidebar (burger menu) */
+  onToggleSidebar?: () => void;
 }
 
 type DrawingTool = "freehand" | "circle" | "rectangle" | "arrow" | "line" | null;
@@ -769,6 +772,7 @@ export function ReviewViewer({
   guestMode = false,
   guestReviewer,
   shareToken,
+  onToggleSidebar,
 }: ReviewViewerProps) {
   const { toast } = useToast();
   const { viewers: presenceViewers } = useReviewPresence(file.id, projectId, {
@@ -806,6 +810,7 @@ export function ReviewViewer({
   const [isMuted, setIsMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [videoReady, setVideoReady] = useState(false);
   const [newComment, setNewComment] = useState("");
   const [pinComment, setPinComment] = useState("");
   const [selectedTimestamp, setSelectedTimestamp] = useState<number | null>(null);
@@ -883,6 +888,8 @@ export function ReviewViewer({
   const voiceChunksRef = useRef<BlobPart[]>([]);
   const voiceRecordStartRef = useRef<number>(0);
   const voiceRecordingTargetRef = useRef<"main" | "reply" | null>(null);
+  const [voiceRecordElapsed, setVoiceRecordElapsed] = useState(0);
+  const voiceTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   /** When true, MediaRecorder `onstop` must not promote chunks to preview (abort / switch recorder). */
   const suppressVoiceRecorderOnStopRef = useRef(false);
   const [editingComment, setEditingComment] = useState<string | null>(null);
@@ -1073,6 +1080,7 @@ export function ReviewViewer({
 
   useEffect(() => {
     setVideoLoadError(null);
+    setVideoReady(false);
   }, [file.id, displayUrl]);
 
   // Guest identity is needed only when `guestMode` is enabled and the visitor can comment.
@@ -1278,6 +1286,7 @@ export function ReviewViewer({
           const media = videoRef.current || audioRef.current;
           if (media) {
             media.currentTime = comment.timestamp_seconds;
+            setCurrentTime(comment.timestamp_seconds);
             media.pause();
             setIsPlaying(false);
             setSelectedTimestamp(comment.timestamp_seconds);
@@ -1311,11 +1320,11 @@ export function ReviewViewer({
   };
 
   const handleZoomIn = () => {
-    setZoomClamped((z) => z * 1.25);
+    setZoomClamped((z) => z * 1.5);
   };
 
   const handleZoomOut = () => {
-    setZoomClamped((z) => z / 1.25);
+    setZoomClamped((z) => z / 1.5);
   };
 
   const computeBaseZoom = (
@@ -1360,7 +1369,7 @@ export function ReviewViewer({
   };
 
   // Wheel zoom: use non-passive listener so preventDefault() works.
-  // Always zoom about the viewport center (ignore cursor), matching toolbar +/- behavior.
+  // Zoom towards cursor position for natural scroll/pinch behavior.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -1378,13 +1387,13 @@ export function ReviewViewer({
       }
       e.preventDefault();
 
-      // Line-mode (mouse wheel): ~100 per notch — keep 0.003 and you get ~26% zoom/notch.
-      // Pixel-mode (trackpad): many events; dampen so gestures don't overshoot.
+      // Line-mode (mouse wheel): ~100 per notch.
+      // Pixel-mode (trackpad): dampen slightly so pinch gestures stay controllable.
       let dy = e.deltaY;
       if (e.deltaMode === WheelEvent.DOM_DELTA_PIXEL) {
-        dy *= 0.35;
+        dy *= 0.6;
       }
-      const ZOOM_SENSITIVITY = 0.0011;
+      const ZOOM_SENSITIVITY = 0.003;
       const factor = Math.exp(-dy * ZOOM_SENSITIVITY);
 
       const oldZ = zoomRef.current;
@@ -1393,9 +1402,12 @@ export function ReviewViewer({
       if (newZ === oldZ) return;
       const ratio = newZ / oldZ;
 
-      // Zoom anchor at container center: cx=cy=0 → newPan = oldPan * ratio
-      const newPanX = oldPan.x * ratio;
-      const newPanY = oldPan.y * ratio;
+      // Zoom anchor at cursor position relative to container center
+      const rect = el.getBoundingClientRect();
+      const cx = e.clientX - rect.left - rect.width / 2;
+      const cy = e.clientY - rect.top - rect.height / 2;
+      const newPanX = cx - ratio * (cx - oldPan.x);
+      const newPanY = cy - ratio * (cy - oldPan.y);
 
       setPan({ x: newPanX, y: newPanY });
       setZoom(newZ);
@@ -1861,6 +1873,7 @@ export function ReviewViewer({
           if (e.data.size > 0) voiceChunksRef.current.push(e.data);
         };
         rec.onerror = () => {
+          if (voiceTimerRef.current) { clearInterval(voiceTimerRef.current); voiceTimerRef.current = null; }
           toast({ title: "Recording error", variant: "destructive" });
           cleanupVoiceStream();
           if (target === "main") setMainVoice({ kind: "none" });
@@ -1893,6 +1906,10 @@ export function ReviewViewer({
           else setReplyVoice(draft);
         };
         rec.start();
+        setVoiceRecordElapsed(0);
+        voiceTimerRef.current = setInterval(() => {
+          setVoiceRecordElapsed(Math.floor((Date.now() - voiceRecordStartRef.current) / 1000));
+        }, 500);
         if (target === "main") setMainVoice({ kind: "recording" });
         else setReplyVoice({ kind: "recording" });
       } catch (e) {
@@ -1908,6 +1925,7 @@ export function ReviewViewer({
   );
 
   const stopVoiceRecording = useCallback(() => {
+    if (voiceTimerRef.current) { clearInterval(voiceTimerRef.current); voiceTimerRef.current = null; }
     const r = voiceRecorderRef.current;
     if (r && r.state !== "inactive") r.stop();
   }, []);
@@ -2535,27 +2553,31 @@ export function ReviewViewer({
       ctx.translate(x, y);
 
       // Shadow
-      ctx.shadowColor = "rgba(0,0,0,0.3)";
-      ctx.shadowBlur = 6;
-      ctx.shadowOffsetY = 2;
+      ctx.shadowColor = "rgba(0,0,0,0.18)";
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 3;
 
-      // Teardrop body
+      // Teardrop body — white fill with colored border
       ctx.beginPath();
-      // Draw a teardrop: wide top circle narrowing to bottom point
       const r = pinW / 2;
       ctx.moveTo(0, 0); // tip
       ctx.bezierCurveTo(-r * 0.9, -pinH * 0.4, -r, -pinH * 0.65, -r, -pinH * 0.55);
       ctx.arc(0, -pinH * 0.55, r, Math.PI, 0, false);
       ctx.bezierCurveTo(r, -pinH * 0.65, r * 0.9, -pinH * 0.4, 0, 0);
       ctx.closePath();
-      ctx.fillStyle = color;
+      ctx.fillStyle = "#ffffff";
       ctx.fill();
 
-      // White inner circle
+      // Colored border stroke on the teardrop
       ctx.shadowColor = "transparent";
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+
+      // Colored inner circle
       ctx.beginPath();
       ctx.arc(0, -pinH * 0.55, r * 0.35, 0, 2 * Math.PI);
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = color;
       ctx.fill();
 
       ctx.restore();
@@ -2736,6 +2758,7 @@ export function ReviewViewer({
     if (!media) return;
     if (isAnnotationMode) clearAllMarkup();
     media.currentTime = timestamp;
+    setCurrentTime(timestamp);
     media.pause();
     setIsPlaying(false);
     setSelectedTimestamp(timestamp);
@@ -3474,9 +3497,19 @@ export function ReviewViewer({
             </div>
           )}
           {/* Main content card */}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl ring-1 ring-black/6 dark:bg-white dark:border-gray-200">
-            <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 sm:px-5 dark:bg-white">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#E4E7EB] bg-white shadow-2xl ring-1 ring-black/6">
+            <div className="flex items-center justify-between border-b border-[#E4E7EB] bg-white px-4 py-3 sm:px-5">
               <div className="flex items-center gap-3 min-w-0">
+                {onToggleSidebar && (
+                  <button
+                    type="button"
+                    onClick={onToggleSidebar}
+                    className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-colors shrink-0"
+                    title="Toggle sidebar"
+                  >
+                    <Menu className="h-4 w-4 text-gray-500" />
+                  </button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -3726,7 +3759,7 @@ export function ReviewViewer({
                 <div
                   ref={containerRef}
                   className={cn(
-                    "relative flex-1 overflow-hidden bg-white dark:bg-white",
+                    "relative flex-1 overflow-hidden bg-white",
                     interactionMode === "pan" && !drawingTool && !isPlacingMarker && !commentMarker && "cursor-grab",
                     isPanning && "cursor-grabbing"
                   )}
@@ -3752,13 +3785,22 @@ export function ReviewViewer({
                       }}
                     >
                       {(!displayUrl && !isText) && (
-                        <div className="flex flex-col items-center justify-center gap-2 text-gray-400">
-                          <Loader2 className="h-10 w-10 animate-spin" />
-                          <span className="text-sm">Loading…</span>
+                        <div className="flex items-center justify-center w-full h-full">
+                          <div className="w-full h-full max-w-[80%] max-h-[80%] rounded-md bg-gray-100 animate-pulse flex items-center justify-center">
+                            <span className="text-sm text-gray-400">Loading asset...</span>
+                          </div>
                         </div>
                       )}
                       {isVideo && displayUrl && videoPlaybackUrl && (
                         <div className="relative flex h-full w-full min-h-0 min-w-0 items-center justify-center overflow-hidden">
+                          {/* Skeleton overlay while video loads */}
+                          {!videoReady && (
+                            <div className="absolute inset-0 z-10 flex items-center justify-center">
+                              <div className="w-full h-full max-w-[80%] max-h-[80%] rounded-md bg-gray-100 animate-pulse flex items-center justify-center">
+                                <span className="text-sm text-gray-400">Loading asset...</span>
+                              </div>
+                            </div>
+                          )}
                           {/* Video — fill bounded box so object-* scales inside viewport (max-h/w on flex + intrinsic size used to overflow). */}
                           <video
                             ref={videoRef}
@@ -3771,11 +3813,13 @@ export function ReviewViewer({
                                 ? "h-full w-full min-h-0 min-w-0 object-cover"
                                 : fitMode === "actual"
                                   ? "max-h-full max-w-full w-auto h-auto object-contain"
-                                  : "max-h-full max-w-full object-contain",
-                              isAnnotationMode && "pointer-events-none"
+                                  : "max-h-full max-w-full w-auto h-auto object-contain",
+                              isAnnotationMode && "pointer-events-none",
+                              !videoReady && "invisible"
                             )}
                             onLoadedMetadata={(e) => {
                               setVideoLoadError(null);
+                              setVideoReady(true);
                               const video = e.currentTarget;
                               if (!video.videoWidth || !video.videoHeight) return;
                               // CSS max-h-full/max-w-full object-contain handles initial fit.
@@ -3823,7 +3867,7 @@ export function ReviewViewer({
                                     ? "h-full w-full min-h-0 min-w-0 object-cover"
                                     : fitMode === "actual"
                                       ? "max-h-full max-w-full w-auto h-auto object-contain"
-                                      : "max-h-full max-w-full object-contain"
+                                      : "max-h-full max-w-full w-auto h-auto object-contain"
                                 )}
                                 draggable={false}
                               />
@@ -4010,7 +4054,7 @@ export function ReviewViewer({
                             );
                           })()}
                           {videoLoadError && (
-                            <div className="pointer-events-auto absolute inset-0 z-[28] flex flex-col items-center justify-center gap-4 rounded-md bg-white/95 p-6 text-center shadow-inner ring-1 ring-gray-200 backdrop-blur-sm dark:bg-white/95">
+                            <div className="pointer-events-auto absolute inset-0 z-[28] flex flex-col items-center justify-center gap-4 rounded-md bg-white/95 p-6 text-center shadow-inner ring-1 ring-gray-200 backdrop-blur-sm">
                               <p className="max-w-sm text-sm text-gray-900">{videoLoadError}</p>
                               <Button size="sm" className="gap-2" onClick={handleDownload}>
                                 <Download className="h-4 w-4" />
@@ -4288,7 +4332,7 @@ export function ReviewViewer({
 
                 {/* Unified Bottom Controls Bar */}
                 {(hasTimestamps || hasAnnotations || isImage) && (
-                  <div className="relative flex min-w-0 flex-col border-t border-gray-200 bg-white dark:bg-white">
+                  <div className="relative flex min-w-0 flex-col border-t border-gray-200 bg-white">
                     {/* Seek bar - video/audio only */}
                     {hasTimestamps && (
                       <div
@@ -4510,7 +4554,7 @@ export function ReviewViewer({
 
                     {/* Full-width draw toolbar — avoids clipping colors/tools in narrow modals */}
                     {hasAnnotations && showDrawingTools && (
-                      <div className="flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-2 border-t border-gray-100 bg-gray-50/60 px-2 py-2 sm:px-3 sm:py-2.5 [scrollbar-width:thin] dark:bg-gray-50/60">
+                      <div className="flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-2 border-t border-[#E4E7EB] bg-gray-50/60 px-2 py-2 sm:px-3 sm:py-2.5 [scrollbar-width:thin]">
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <button
@@ -4525,7 +4569,7 @@ export function ReviewViewer({
                         </Tooltip>
 
                         <span className="hidden text-[11px] text-gray-400 md:inline shrink-0">
-                          Click the image to drop a pin comment.
+                          {drawingTool ? "Click and drag to draw on the image." : "Click the image to drop a pin comment."}
                         </span>
 
                         <div className="h-5 w-px shrink-0 bg-gray-200 hidden sm:block" />
@@ -4638,7 +4682,7 @@ export function ReviewViewer({
               <div
                 data-review-sidebar
                 className={cn(
-                  "order-first relative z-100 flex min-h-0 min-w-0 flex-col border-r border-gray-200 bg-white transition-all duration-300 dark:bg-white",
+                  "order-first relative z-100 flex min-h-0 min-w-0 flex-col border-r border-gray-200 bg-white transition-all duration-300",
                   isMobile ? "hidden" : sidebarCollapsed ? "w-0 overflow-hidden border-r-0" : "w-[min(300px,32vw)] min-w-[280px] max-w-[440px] shrink-0"
                 )}
               >
@@ -5335,12 +5379,17 @@ export function ReviewViewer({
                                   )}
                                   {replyVoice.kind === "recording" && (
                                     <>
-                                      <span className="text-[10px] font-medium text-red-600 animate-pulse">Recording…</span>
+                                      <div className="flex items-center gap-1">
+                                        <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse" />
+                                        <span className="text-[10px] font-medium text-red-600 tabular-nums">
+                                          {Math.floor(voiceRecordElapsed / 60)}:{String(voiceRecordElapsed % 60).padStart(2, "0")}
+                                        </span>
+                                      </div>
                                       <Button
                                         type="button"
                                         size="sm"
                                         variant="outline"
-                                        className="h-7 text-[10px] px-2"
+                                        className="h-7 text-[10px] px-2 border-red-200 text-red-600 hover:bg-red-50"
                                         onClick={stopVoiceRecording}
                                       >
                                         Stop
@@ -5619,14 +5668,22 @@ export function ReviewViewer({
                           )}
                           {mainVoice.kind === "recording" && (
                             <>
-                              <span className="text-[11px] font-medium text-red-600 animate-pulse whitespace-nowrap">
-                                Recording…
-                              </span>
+                              <div className="flex items-center gap-1.5 whitespace-nowrap">
+                                <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
+                                <span className="text-[11px] font-medium text-red-600 tabular-nums">
+                                  {Math.floor(voiceRecordElapsed / 60)}:{String(voiceRecordElapsed % 60).padStart(2, "0")}
+                                </span>
+                                {hasTimestamps && (
+                                  <span className="text-[10px] text-gray-400 font-mono">
+                                    @ {formatTime(currentTime)}
+                                  </span>
+                                )}
+                              </div>
                               <Button
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                className="h-7 shrink-0 text-xs"
+                                className="h-7 shrink-0 text-xs border-red-200 text-red-600 hover:bg-red-50"
                                 onClick={stopVoiceRecording}
                               >
                                 Stop
@@ -5846,8 +5903,8 @@ export function ReviewViewer({
           {/* Mobile comments sheet */}
           {isMobile && (
             <Sheet open={!sidebarCollapsed} onOpenChange={(open) => setSidebarCollapsed(!open)}>
-              <SheetContent side="bottom" className="h-[60vh] p-0 rounded-t-2xl bg-white dark:bg-white">
-                <div className="flex h-full flex-col bg-white dark:bg-white">
+              <SheetContent side="bottom" className="h-[60vh] p-0 rounded-t-2xl bg-white">
+                <div className="flex h-full flex-col bg-white">
                   {/* Sheet header */}
                   <div className="border-b border-[#E4E7EB] px-5 py-3 flex items-center justify-between shrink-0">
                     <div className="flex items-center gap-2">
@@ -5967,8 +6024,13 @@ export function ReviewViewer({
                         )}
                         {mainVoice.kind === "recording" && (
                           <>
-                            <span className="text-[11px] font-medium text-red-600 animate-pulse">Recording…</span>
-                            <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={stopVoiceRecording}>
+                            <div className="flex items-center gap-1.5">
+                              <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
+                              <span className="text-[11px] font-medium text-red-600 tabular-nums">
+                                {Math.floor(voiceRecordElapsed / 60)}:{String(voiceRecordElapsed % 60).padStart(2, "0")}
+                              </span>
+                            </div>
+                            <Button type="button" size="sm" variant="outline" className="h-8 text-xs border-red-200 text-red-600 hover:bg-red-50" onClick={stopVoiceRecording}>
                               Stop
                             </Button>
                           </>

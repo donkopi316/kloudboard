@@ -613,6 +613,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
     return (
       <div
         ref={cardRef}
+        data-drive-item
         className={cardClassName}
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
@@ -630,6 +631,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
   return (
     <div
       ref={cardRef}
+      data-drive-item
       className={cardClassName}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}

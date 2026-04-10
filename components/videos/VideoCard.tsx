@@ -407,7 +407,7 @@ export const VideoCard = React.memo(function VideoCard({
         ...style,
         transform: isOverlay ? "rotate(1deg) scale(1.02)" : style?.transform,
       }}
-      className={`group/card bg-white rounded-xl transition-all duration-150 border min-h-[100px] cursor-pointer flex flex-col
+      className={`group/card bg-white rounded-xl transition-all duration-150 border cursor-pointer flex flex-col
         ${isOverlay
           ? "shadow-xl z-50 border-gray-200"
           : "shadow-sm hover:shadow-md hover:bg-gray-50/50 border-gray-100 hover:border-gray-200"

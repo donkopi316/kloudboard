@@ -13,7 +13,7 @@ import { TypingIndicator } from "./typing-indicator";
 import { TaskCreatedConfirmation, type CreatedTaskData } from "./task-created-confirmation";
 import { useTasks } from "@/hooks/use-tasks";
 import { useToast } from "@/hooks/use-toast";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, Plus } from "lucide-react";
 import {
   shouldPlayChatAudio,
   hasAnyChatSoundEnabled,
@@ -67,6 +67,7 @@ interface RoomViewProps {
   jumpToMessage?: { messageId: string; token: number } | null;
   onJumpHandled?: () => void;
   onCreateDM?: (userId: string) => void;
+  onCreateChannel?: () => void;
 }
 
 export function RoomView({
@@ -83,6 +84,7 @@ export function RoomView({
   jumpToMessage = null,
   onJumpHandled,
   onCreateDM,
+  onCreateChannel,
 }: RoomViewProps) {
   const [messages, setMessages] = useState<ChannelMessageWithUser[]>([]);
   const [initialLoading, setInitialLoading] = useState(false);
@@ -1750,6 +1752,16 @@ export function RoomView({
           <p className="text-[#7c8595] leading-relaxed">
             Select a channel from the sidebar to start chatting with your team, or create a new channel to start a conversation.
           </p>
+          {onCreateChannel && (
+            <button
+              type="button"
+              onClick={onCreateChannel}
+              className="mt-5 inline-flex items-center gap-2 bg-gray-900 text-white hover:bg-gray-800 rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+            >
+              <Plus className="h-4 w-4" />
+              Create channel
+            </button>
+          )}
         </div>
       </div>
     );

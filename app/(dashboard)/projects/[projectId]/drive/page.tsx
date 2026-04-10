@@ -10,8 +10,8 @@ import { DriveContent } from "@/components/drive/drive-content";
 import { DriveToolbar } from "@/components/drive/drive-toolbar";
 import { DriveSidebar, DriveSection } from "@/components/drive/drive-sidebar";
 import { MoveFileModal } from "@/components/drive/move-file-modal";
-import { UploadModal } from "@/components/drive/upload-modal";
-import { useProjectUploads } from "@/contexts/upload-context";
+import { useProjectUploads, useUploadContext } from "@/contexts/upload-context";
+import { MAX_FILE_SIZE_BYTES, isFileTooLarge, formatMaxFileSize } from "@/lib/file-upload";
 import { DriveUploadShell } from "@/components/drive/drive-upload-shell";
 import { CreateFolderModal } from "@/components/drive/create-folder-modal";
 import { CreateDocumentModal } from "@/components/drive/create-document-modal";
@@ -91,7 +91,6 @@ export default function ProjectDrivePage() {
   const [folderPath, setFolderPath] = useState<{ id: string; name: string }[]>(
     []
   );
-  const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [createFolderModalOpen, setCreateFolderModalOpen] = useState(false);
   const [createDocumentOpen, setCreateDocumentOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
@@ -123,6 +122,37 @@ export default function ProjectDrivePage() {
   const router = useRouter();
 
   const { isUploading, completedCount } = useProjectUploads(projectId);
+  const uploadContext = useUploadContext();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleDirectUpload = useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
+
+  const handleFileInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = e.target.files;
+    if (!selectedFiles?.length) return;
+
+    const validFiles: File[] = [];
+    for (const file of Array.from(selectedFiles)) {
+      if (isFileTooLarge(file, MAX_FILE_SIZE_BYTES)) {
+        toast({
+          title: "File too large",
+          description: `${file.name} exceeds the maximum size of ${formatMaxFileSize()}`,
+          variant: "destructive",
+        });
+        continue;
+      }
+      validFiles.push(file);
+    }
+
+    if (validFiles.length > 0) {
+      uploadContext.addUploads(validFiles, projectId, currentFolder);
+    }
+
+    e.target.value = "";
+  }, [projectId, currentFolder, uploadContext, toast]);
+
   const prevCompletedCountRef = useRef(0);
   const prevIsUploadingRef = useRef(false);
   const prevProjectIdRef = useRef<string | null>(null);
@@ -550,18 +580,6 @@ export default function ProjectDrivePage() {
     }
     prevIsUploadingRef.current = isUploading;
   }, [isUploading, completedCount, fetchFiles, refreshQuota]);
-
-  useEffect(() => {
-    if (!uploadModalOpen && completedCount > 0) {
-      const timeoutId = setTimeout(() => {
-        console.log('[Drive] Upload modal closed, refreshing files...');
-        fetchFiles();
-        refreshQuota();
-      }, 500);
-
-      return () => clearTimeout(timeoutId);
-    }
-  }, [uploadModalOpen, completedCount, fetchFiles, refreshQuota]);
 
   useEffect(() => {
     const handleUploadComplete = (event: CustomEvent) => {
@@ -1290,7 +1308,7 @@ export default function ProjectDrivePage() {
             <DriveSidebar
               activeSection={activeSection}
               onSectionChange={handleSectionChange}
-              onUpload={effectiveCanUpload ? () => setUploadModalOpen(true) : undefined}
+              onUpload={effectiveCanUpload ? handleDirectUpload : undefined}
               onCreateFolder={effectiveCanCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
               recentFiles={recentFiles}
               onOpenRecentFile={handleOpenRecentFile}
@@ -1319,7 +1337,7 @@ export default function ProjectDrivePage() {
                 onSortOrderChange={setSortOrder}
                 selectedCount={selectedItems.size}
                 onClearSelection={handleClearSelection}
-                onUpload={effectiveCanUpload ? () => setUploadModalOpen(true) : undefined}
+                onUpload={effectiveCanUpload ? handleDirectUpload : undefined}
                 onCreateFolder={effectiveCanCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
                 onCreateDocument={effectiveCanCreateFolder ? () => setCreateDocumentOpen(true) : undefined}
                 onDownloadSelected={handleDownloadSelected}
@@ -1396,7 +1414,7 @@ export default function ProjectDrivePage() {
                   onOpenFolder={handleOpenFolder}
                   onPreviewFile={handlePreviewFile}
                   onReviewFile={(file) => router.push(`/projects/${projectId}/drive/review/${file.id}`)}
-                  onUpload={effectiveCanUpload ? () => setUploadModalOpen(true) : undefined}
+                  onUpload={effectiveCanUpload ? handleDirectUpload : undefined}
                   onCreateFolder={effectiveCanCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
                   onDownload={canDownloadFiles ? handleDownload : undefined}
                   onRename={effectiveCanManageFolders ? (file) => setRenameFile(file) : undefined}
@@ -1434,11 +1452,12 @@ export default function ProjectDrivePage() {
           </div>
         </PageContentFullHeight>
 
-        <UploadModal
-          open={uploadModalOpen}
-          onOpenChange={setUploadModalOpen}
-          projectId={projectId}
-          folders={files.filter((f) => f.type === "folder")}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={handleFileInputChange}
         />
 
         <CreateFolderModal

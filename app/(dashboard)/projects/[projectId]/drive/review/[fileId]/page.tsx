@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getSafeSession } from "@/lib/supabase/client";
 import { ReviewViewer } from "@/components/drive/review-viewer";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSidebar } from "@/contexts/sidebar-context";
 import type { DriveFile } from "@/lib/types/drive.types";
 
 export default function ReviewPage() {
@@ -12,10 +13,21 @@ export default function ReviewPage() {
   const router = useRouter();
   const projectId = params.projectId as string;
   const fileId = params.fileId as string;
+  const { mode, setMode } = useSidebar();
 
   const [file, setFile] = useState<DriveFile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Hide sidebar on mount, restore on unmount
+  useEffect(() => {
+    setMode("hidden");
+    return () => setMode("expanded");
+  }, [setMode]);
+
+  const handleToggleSidebar = useCallback(() => {
+    setMode(mode === "hidden" ? "expanded" : "hidden");
+  }, [mode, setMode]);
 
   useEffect(() => {
     setError(null);
@@ -100,6 +112,7 @@ export default function ReviewPage() {
       }}
       projectId={projectId}
       onClose={handleClose}
+      onToggleSidebar={handleToggleSidebar}
     />
   );
 }

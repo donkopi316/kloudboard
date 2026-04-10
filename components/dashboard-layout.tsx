@@ -11,7 +11,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarProvider, useSidebar } from "@/contexts/sidebar-context";
 import { AiPanelProvider, useAiPanel } from "@/contexts/ai-panel-context";
 import { cn } from "@/lib/utils";
-import { PanelLeftOpen } from "lucide-react";
 
 const GlobalAiChatPanel = lazy(() =>
   import("@/components/ai-chat-panel").then((mod) => ({ default: mod.GlobalAiChatPanel }))
@@ -223,16 +222,6 @@ function DashboardLayoutInner({
       </div>
 
       <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-2xl bg-[#fafbfc] shadow-xl shadow-black/5 transition-[margin] duration-300">
-        {mode === "hidden" && (
-          <button
-            type="button"
-            aria-label="Expand sidebar"
-            className="hidden lg:flex absolute left-4 top-4 z-30 h-9 w-9 items-center justify-center rounded-lg border border-[#E4E7EB] bg-white shadow-sm text-gray-500 hover:bg-gray-50 hover:text-gray-900"
-            onClick={() => setMode("expanded")}
-          >
-            <PanelLeftOpen className="h-4 w-4" />
-          </button>
-        )}
         <RouteTransitionMainBar />
         {children}
 

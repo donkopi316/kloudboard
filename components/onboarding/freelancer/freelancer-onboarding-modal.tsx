@@ -23,7 +23,6 @@ import { AvatarImage } from "@/components/ui/avatar-image";
 import { AvailabilityStep } from "@/components/profile-onboarding/steps/availability-step";
 import { DEFAULT_AVAILABILITY } from "@/components/profile-onboarding/config";
 import type { ProfileOnboardingFormData } from "@/components/profile-onboarding/types";
-import { invalidateOnboardingChecklist } from "@/components/onboarding-checklist/use-onboarding-checklist";
 
 function PayPalIcon({ className }: { className?: string }) {
   return (
@@ -659,7 +658,6 @@ export function FreelancerOnboardingModal({
         const data = await res.json().catch(() => ({}));
         throw new Error(data.message ?? data.error ?? "Failed to save schedule");
       }
-      await invalidateOnboardingChecklist(queryClient);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Failed to save schedule";
       toast({

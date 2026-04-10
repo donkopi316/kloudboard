@@ -587,6 +587,7 @@ export function ChatLayout({
           jumpToMessage={jumpToMessage}
           onJumpHandled={handleJumpHandled}
           onCreateDM={handleCreateDM}
+          onCreateChannel={() => setCreateChannelOpen(true)}
         />
       )}
 

@@ -33,13 +33,6 @@ const OnboardingModal = dynamic(
   { ssr: false },
 );
 
-const OnboardingChecklistWidget = dynamic(
-  () =>
-    import("@/components/onboarding-checklist").then((m) => ({
-      default: m.OnboardingChecklistWidget,
-    })),
-  { ssr: false },
-);
 
 const SupportBubble = dynamic(
   () =>
@@ -389,19 +382,6 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
 
           <SupportBubble />
 
-          {betaStatus === "allowed" && (
-            <OnboardingChecklistWidget
-              projectId={currentProjectId || ""}
-              isOwner={
-                isFirstProject ||
-                projects.length === 0 ||
-                !projects.some(
-                  (p: { user_id?: string }) =>
-                    p.user_id && user?.id && p.user_id !== user.id,
-                )
-              }
-            />
-          )}
           {betaStatus === "allowed" && <ChatInboxToastListener />}
         </ActiveChatChannelProvider>
       </TasksProvider>

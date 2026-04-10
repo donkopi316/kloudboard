@@ -32,8 +32,6 @@ import {
   Lock,
   FolderOpen,
   Gift,
-  PanelLeftClose,
-  PanelLeftOpen,
 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
 import { cn, getCurrentUserId } from "@/lib/utils";
@@ -794,21 +792,6 @@ export function DashboardSidebar({
             </DropdownMenu>
           )}
             </div>
-            <button
-              type="button"
-              aria-label={mode === "mini" ? "Expand sidebar" : "Collapse sidebar"}
-              className={cn(
-                "hidden lg:flex items-center justify-center rounded-lg text-gray-400 hover:bg-white/[0.08] hover:text-gray-200 transition-colors",
-                panelCompact ? "h-10 w-full shrink-0" : "h-9 w-9 shrink-0",
-              )}
-              onClick={() => setMode(mode === "expanded" ? "mini" : "expanded")}
-            >
-              {mode === "mini" ? (
-                <PanelLeftOpen className="h-4 w-4" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" />
-              )}
-            </button>
           </div>
         </div>
 

@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef } from "react";
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Folder, File, FileText, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FolderInput, Share2, Link2Off, Eye, GripVertical, Copy, Link2 } from "lucide-react";
+import { Folder, File, FileText, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FolderInput, Share2, Link2Off, Eye, Copy, Link2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import {
@@ -73,28 +73,28 @@ export function DriveListView({
   const { toast } = useToast();
 
   return (
-    <div className="rounded-lg border border-[#E4E7EB]">
-      <table className="w-full">
-        <thead className="border-b border-[#E4E7EB] bg-gray-50/50">
-          <tr>
-            <th className="w-10 px-3 py-2.5">
+    <div data-drive-item>
+      <table className="w-full border-collapse">
+        <thead>
+          <tr className="border-b border-[#E4E7EB]">
+            <th className="w-12 px-4 py-2.5">
               <Checkbox
                 checked={selectedItems.size === files.length && files.length > 0}
                 onCheckedChange={onSelectAll}
-                className="h-3.5 w-3.5"
+                className="h-4 w-4"
               />
             </th>
-            <th className="px-3 py-2.5 text-left text-xs font-medium text-muted-foreground">Name</th>
-            <th className="hidden px-3 py-2.5 text-left text-xs font-medium text-muted-foreground md:table-cell">
+            <th className="px-3 py-2.5 text-left text-xs font-medium text-gray-500">Name</th>
+            <th className="hidden px-3 py-2.5 text-left text-xs font-medium text-gray-500 md:table-cell">
               Owner
             </th>
-            <th className="hidden px-3 py-2.5 text-left text-xs font-medium text-muted-foreground lg:table-cell">
-              Last modified
+            <th className="hidden px-3 py-2.5 text-left text-xs font-medium text-gray-500 lg:table-cell">
+              Date modified
             </th>
-            <th className="hidden px-3 py-2.5 text-left text-xs font-medium text-muted-foreground sm:table-cell">
-              Size
+            <th className="hidden px-3 py-2.5 text-left text-xs font-medium text-gray-500 sm:table-cell">
+              File size
             </th>
-            <th className="w-10 px-3 py-2.5"></th>
+            <th className="w-12 px-3 py-2.5"></th>
           </tr>
         </thead>
         <tbody>
@@ -102,9 +102,11 @@ export function DriveListView({
             return (
             <tr
               key={file.id}
+              data-drive-item
               className={cn(
-                "group hover:bg-gray-50 border-b border-[#E4E7EB]",
+                "group border-b border-[#E4E7EB]/60 hover:bg-[#f8f9fa] transition-colors",
                 allowFileDrag && "cursor-grab active:cursor-grabbing",
+                selectedItems.has(file.id) && "bg-blue-50/40",
                 dragOverRowId === file.id && file.type === "folder" && "bg-primary/[0.06] ring-1 ring-inset ring-primary/30",
                 draggingRowId === file.id && "opacity-30"
               )}
@@ -163,71 +165,68 @@ export function DriveListView({
                 onDropMove(draggedFileId, file.id);
               }}
             >
-              <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                <div className="flex items-center gap-1">
-                  <GripVertical className="h-3.5 w-3.5 text-gray-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 -ml-1" />
-                  <Checkbox
-                    checked={selectedItems.has(file.id)}
-                    onCheckedChange={() => onSelectItem(file.id)}
-                    className="h-3.5 w-3.5"
-                  />
-                </div>
+              <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
+                <Checkbox
+                  checked={selectedItems.has(file.id)}
+                  onCheckedChange={() => onSelectItem(file.id)}
+                  className="h-4 w-4"
+                />
               </td>
-              <td className="px-3 py-2">
-                <div className="flex items-center gap-2">
-                  <div className="relative h-6 w-6 flex-shrink-0 flex items-center justify-center">
+              <td className="px-3 py-2.5">
+                <div className="flex items-center gap-3">
+                  <div className="relative h-5 w-5 flex-shrink-0 flex items-center justify-center">
                     {file.type === "folder" ? (
                       dragOverRowId === file.id ? (
-                        <FolderInput className="h-4 w-4 text-primary animate-pulse" />
+                        <FolderInput className="h-5 w-5 text-primary animate-pulse" />
                       ) : (
-                        <Folder className="h-4 w-4 text-primary" fill="currentColor" />
+                        <Folder className="h-5 w-5 text-gray-500" fill="currentColor" />
                       )
                     ) : file.type === "doc" ? (
-                      <FileText className="h-4 w-4 text-blue-500" />
+                      <FileText className="h-5 w-5 text-blue-500" />
                     ) : file.thumbnail ? (
                       <img
                         src={file.thumbnail}
                         alt={file.name}
-                        className="h-full w-full rounded object-cover"
+                        className="h-5 w-5 rounded-sm object-cover"
                       />
                     ) : (
-                      <File className="h-4 w-4 text-muted-foreground" />
+                      <File className="h-5 w-5 text-gray-400" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className={cn("truncate text-xs font-medium", dragOverRowId === file.id && file.type === "folder" && "text-primary")}>
+                    <div className="flex items-center gap-2">
+                      <span className={cn("truncate text-[13px] text-gray-900", dragOverRowId === file.id && file.type === "folder" && "text-primary")}>
                         {dragOverRowId === file.id && file.type === "folder" ? `Move into ${file.name}` : file.name}
                       </span>
                       {file.starred && (
-                        <Star className="h-3 w-3 flex-shrink-0 transition-none fill-yellow-500 text-yellow-500" />
+                        <Star className="h-3.5 w-3.5 flex-shrink-0 transition-none fill-yellow-500 text-yellow-500" />
                       )}
                       {file.shared && (
-                        <Users className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
+                        <Users className="h-3.5 w-3.5 flex-shrink-0 text-gray-400" />
                       )}
                     </div>
                   </div>
                 </div>
               </td>
-              <td className="hidden px-3 py-2 text-sm text-muted-foreground md:table-cell">
-                {file.owner || file.uploader?.full_name || file.uploader?.email?.split("@")[0] || "Unknown"}
+              <td className="hidden px-3 py-2.5 text-[13px] text-gray-500 md:table-cell">
+                {file.owner || file.uploader?.full_name || file.uploader?.email?.split("@")[0] || "me"}
               </td>
-              <td className="hidden px-3 py-2 text-sm text-muted-foreground lg:table-cell">
+              <td className="hidden px-3 py-2.5 text-[13px] text-gray-500 lg:table-cell">
                 {(file.modifiedAt || file.updated_at) ? formatDistanceToNow(new Date(file.modifiedAt || file.updated_at!), { addSuffix: true }) : "—"}
               </td>
-              <td className="hidden px-3 py-2 text-sm text-muted-foreground sm:table-cell">
+              <td className="hidden px-3 py-2.5 text-[13px] text-gray-500 sm:table-cell">
                 {formatFileSize(file.size)}
               </td>
-              <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+              <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
                 <DropdownMenu open={menuOpenId === file.id} onOpenChange={(open) => setMenuOpenId(open ? file.id : null)}>
                   <DropdownMenuTrigger asChild>
                     <Button
                       ref={(el) => { if (el) triggerRefs.current.set(file.id, el); }}
                       variant="ghost"
                       size="icon"
-                      className={cn("h-6 w-6", menuOpenId === file.id ? "opacity-100" : "opacity-0 group-hover:opacity-100")}
+                      className={cn("h-7 w-7", menuOpenId === file.id ? "opacity-100" : "opacity-0 group-hover:opacity-100")}
                     >
-                      <MoreVertical className="h-3 w-3" />
+                      <MoreVertical className="h-4 w-4 text-gray-500" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">

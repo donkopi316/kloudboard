@@ -50,13 +50,6 @@ const SupportBubble = dynamic(
   { ssr: false },
 );
 
-const OnboardingChecklistWidget = dynamic(
-  () =>
-    import("@/components/onboarding-checklist").then((m) => ({
-      default: m.OnboardingChecklistWidget,
-    })),
-  { ssr: false },
-);
 
 const ChatInboxToastListener = dynamic(
   () =>
@@ -404,14 +397,6 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
                 <SupportBubble />
 
-                <OnboardingChecklistWidget
-                  projectId={currentProjectId || ""}
-                  isOwner={
-                    isFirstProject ||
-                    projects.length === 0 ||
-                    !projects.some((p: { user_id?: string }) => p.user_id && user?.id && p.user_id !== user.id)
-                  }
-                />
                 <ChatInboxToastListener />
               </PermissionsGate>
             </ProjectProvider>

@@ -108,6 +108,7 @@ function FolderRow({
   return (
     <div
       ref={rowRef}
+      data-drive-item
       className={cn(
         "group flex items-center gap-3 px-4 h-[60px] rounded-xl border transition-all cursor-pointer",
         "hover:bg-gray-50",

@@ -4,8 +4,8 @@ import { Suspense, useState, useEffect, useCallback, useRef } from "react";
 import { Search } from "lucide-react";
 import { DriveSidebar, DriveSection } from "@/components/drive/drive-sidebar";
 import { DriveContent } from "@/components/drive/drive-content";
-import { UploadModal } from "@/components/drive/upload-modal";
-import { useProjectUploads } from "@/contexts/upload-context";
+import { useProjectUploads, useUploadContext } from "@/contexts/upload-context";
+import { MAX_FILE_SIZE_BYTES, isFileTooLarge, formatMaxFileSize } from "@/lib/file-upload";
 import { CreateFolderModal } from "@/components/drive/create-folder-modal";
 import { FilePreviewModal } from "@/components/drive/file-preview-modal";
 import { FolderPermissionsDialog } from "@/components/drive/folder-permissions-dialog";
@@ -64,7 +64,6 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
   const [folderPath, setFolderPath] = useState<{ id: string; name: string }[]>(
     [],
   );
-  const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [createFolderModalOpen, setCreateFolderModalOpen] =
     useState(false);
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
@@ -324,6 +323,8 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
     [currentProjectId, toast]
   );
   const { completedCount, isUploading } = useProjectUploads(currentProjectId);
+  const uploadContext = useUploadContext();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { recentFiles, addRecent } = useDriveRecentFiles(currentProjectId);
   const { can, isOwner } = useProjectPermissionsContext();
   const canShareFiles = !!currentProjectId && can("drive_share_files");
@@ -341,6 +342,34 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
   const effectiveCanShareFolder = canShareFiles && levelAllowsManage(shareCap);
   const effectiveCanShareReviewLink = canShareFiles && levelAllowsManage(shareCap);
   const effectiveCanStar = levelAllowsEdit(shareCap);
+
+  const handleDirectUpload = useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
+
+  const handleFileInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = e.target.files;
+    if (!selectedFiles?.length || !currentProjectId) return;
+
+    const validFiles: File[] = [];
+    for (const file of Array.from(selectedFiles)) {
+      if (isFileTooLarge(file, MAX_FILE_SIZE_BYTES)) {
+        toast({
+          title: "File too large",
+          description: `${file.name} exceeds the maximum size of ${formatMaxFileSize()}`,
+          variant: "destructive",
+        });
+        continue;
+      }
+      validFiles.push(file);
+    }
+
+    if (validFiles.length > 0) {
+      uploadContext.addUploads(validFiles, currentProjectId, currentFolder);
+    }
+
+    e.target.value = "";
+  }, [currentProjectId, currentFolder, uploadContext, toast]);
 
   useEffect(() => {
     console.log("[Drive] Upload tracking state:", {
@@ -1010,7 +1039,7 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
                   onSelectAll={handleSelectAll}
                   onOpenFolder={handleOpenFolder}
                   onPreviewFile={handlePreviewFile}
-                  onUpload={effectiveCanUpload ? () => setUploadModalOpen(true) : undefined}
+                  onUpload={effectiveCanUpload ? handleDirectUpload : undefined}
                   onCreateFolder={effectiveCanCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
                   onDownload={canDownloadFiles ? handleDownload : undefined}
                   onRename={effectiveCanManageFolders ? (file) => setRenameFile(file) : undefined}
@@ -1043,11 +1072,12 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
           />
         )}
 
-        <UploadModal
-          open={uploadModalOpen}
-          onOpenChange={setUploadModalOpen}
-          projectId={getProjectId() || undefined}
-          folders={files.filter((f) => f.type === "folder")}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={handleFileInputChange}
         />
 
         <CreateFolderModal

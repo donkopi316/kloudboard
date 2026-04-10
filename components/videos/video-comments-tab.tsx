@@ -219,10 +219,82 @@ export function VideoCommentsTab({
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
+  // @mention state
+  const [mentionOpen, setMentionOpen] = useState(false);
+  const [mentionStartIndex, setMentionStartIndex] = useState<number | null>(null);
+  const [mentionSearch, setMentionSearch] = useState("");
+  const [mentionTarget, setMentionTarget] = useState<"main" | "reply">("main");
+  const mainTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const mentionDropdownRef = useRef<HTMLDivElement>(null);
+
   /** After first non-empty activity payload or any successful fetch, refetch without skeleton. */
   const activitySilentEligibleRef = useRef(false);
   const logsRef = useRef(logs);
   logsRef.current = logs;
+
+  // @mention helpers
+  const handleMentionInput = useCallback(
+    (value: string, cursorPos: number, target: "main" | "reply") => {
+      const textBeforeCursor = value.substring(0, cursorPos);
+      const lastAtIndex = textBeforeCursor.lastIndexOf("@");
+      if (lastAtIndex !== -1) {
+        const textAfterAt = textBeforeCursor.substring(lastAtIndex + 1);
+        const charBeforeAt = lastAtIndex > 0 ? textBeforeCursor[lastAtIndex - 1] : " ";
+        if (
+          (charBeforeAt === " " || charBeforeAt === "\n" || lastAtIndex === 0) &&
+          !textAfterAt.includes(" ") &&
+          !textAfterAt.includes("\n")
+        ) {
+          setMentionOpen(true);
+          setMentionStartIndex(lastAtIndex);
+          setMentionSearch(textAfterAt.toLowerCase());
+          setMentionTarget(target);
+          return;
+        }
+      }
+      setMentionOpen(false);
+      setMentionStartIndex(null);
+    },
+    [],
+  );
+
+  const handleMentionSelect = useCallback(
+    (member: TeamMember) => {
+      if (mentionStartIndex === null) return;
+      const displayName = member.full_name || member.email?.split("@")[0] || "user";
+      const isMain = mentionTarget === "main";
+      const text = isMain ? newComment : replyText;
+      const textareaEl = isMain ? mainTextareaRef.current : replyTextareaRef.current;
+      const cursorPos = textareaEl?.selectionStart ?? text.length;
+      const beforeMention = text.substring(0, mentionStartIndex);
+      const afterMention = text.substring(cursorPos);
+      const updated = `${beforeMention}@${displayName} ${afterMention}`;
+      if (isMain) setNewComment(updated);
+      else setReplyText(updated);
+      setMentionOpen(false);
+      setMentionStartIndex(null);
+      setTimeout(() => {
+        if (textareaEl) {
+          const newPos = beforeMention.length + displayName.length + 2;
+          textareaEl.focus();
+          textareaEl.setSelectionRange(newPos, newPos);
+        }
+      }, 0);
+    },
+    [mentionStartIndex, mentionTarget, newComment, replyText],
+  );
+
+  const filteredMentionMembers = useMemo(() => {
+    const uid = viewerProfile?.userId;
+    return teamMembers.filter((m) => {
+      const memberId = m.user_id || m.user?.id;
+      if (memberId && uid && memberId === uid) return false;
+      const name = (m.full_name || m.user?.full_name || "").toLowerCase();
+      const email = (m.email || m.user?.email || "").toLowerCase();
+      return name.includes(mentionSearch) || email.includes(mentionSearch);
+    });
+  }, [teamMembers, mentionSearch, viewerProfile?.userId]);
 
   // Keep local tab state in sync when switching cards.
   useEffect(() => {
@@ -760,14 +832,54 @@ export function VideoCommentsTab({
               className="h-7 w-7 text-[10px]"
             />
           </div>
-          <div className="flex-1 space-y-2">
+          <div className="relative flex-1 space-y-2">
             <Textarea
+              ref={mainTextareaRef}
               placeholder="Write a comment... Use @ to mention"
               value={newComment}
-              onChange={(e) => setNewComment(e.target.value)}
+              onChange={(e) => {
+                setNewComment(e.target.value);
+                handleMentionInput(e.target.value, e.target.selectionStart || 0, "main");
+              }}
+              onKeyDown={(e) => {
+                if (mentionOpen && e.key === "Escape") {
+                  e.preventDefault();
+                  setMentionOpen(false);
+                }
+              }}
               rows={2}
               className="min-h-[52px] resize-none text-[12px] bg-white border border-gray-200 rounded-lg focus:border-gray-300 focus:ring-1 focus:ring-gray-300 py-2 px-3 placeholder:text-gray-400 transition-colors"
             />
+            {mentionOpen && mentionTarget === "main" && filteredMentionMembers.length > 0 && (
+              <div
+                ref={mentionDropdownRef}
+                className="absolute left-0 right-0 bottom-full mb-1 z-50 max-h-[160px] overflow-y-auto rounded-lg border border-[#E4E7EB] bg-white shadow-lg"
+              >
+                {filteredMentionMembers.slice(0, 6).map((member) => {
+                  const name = member.full_name || member.user?.full_name || member.email || "Unknown";
+                  return (
+                    <button
+                      key={member.user_id || member.user?.id}
+                      type="button"
+                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] text-gray-700 hover:bg-gray-50 transition-colors"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleMentionSelect(member);
+                      }}
+                    >
+                      <AvatarImage
+                        src={member.avatar_url || member.user?.avatar_url}
+                        alt={name}
+                        fallbackText={name}
+                        size="xs"
+                        className="h-5 w-5 text-[8px]"
+                      />
+                      <span className="truncate">{name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div className="flex justify-end">
               <Button
                 onClick={editingComment ? handleEditComment : handleAddComment}

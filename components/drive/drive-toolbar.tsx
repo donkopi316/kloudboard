@@ -76,24 +76,24 @@ export function DriveToolbar({
   return (
     <div className="flex flex-col border-b border-[#E4E7EB]">
       <div className="flex h-14 items-center justify-between gap-4 px-5">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           {selectedCount > 0 ? (
             <>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={onClearSelection}
-                className="h-9 gap-2 text-muted-foreground hover:text-foreground"
+                className="h-8 gap-2 text-gray-700 hover:text-gray-900 hover:bg-gray-100"
               >
                 <X className="h-4 w-4" />
-                <span>{selectedCount} selected</span>
+                <span className="font-medium">{selectedCount} selected</span>
               </Button>
-              <div className="h-6 w-px bg-[#E4E7EB]" />
+              <div className="h-5 w-px bg-gray-300" />
               {showDownloadSelected && onDownloadSelected && (
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-9"
+                  className="h-8 text-gray-700 hover:text-gray-900 hover:bg-gray-100 font-medium"
                   onClick={onDownloadSelected}
                 >
                   Download
@@ -103,7 +103,7 @@ export function DriveToolbar({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-9 text-destructive hover:text-destructive"
+                  className="h-8 text-gray-700 hover:text-gray-900 hover:bg-gray-100 font-medium"
                   onClick={onDeleteSelected}
                 >
                   Delete
@@ -116,9 +116,8 @@ export function DriveToolbar({
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
-                      variant="outline"
                       size="sm"
-                      className="h-9 gap-2 border-[#E4E7EB]"
+                      className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
                     >
                       <Plus className="h-4 w-4" />
                       <span className="hidden sm:inline">New</span>
@@ -150,7 +149,7 @@ export function DriveToolbar({
                 <Button
                   size="sm"
                   onClick={onUpload}
-                  className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
+                  className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
                 >
                   <Upload className="h-4 w-4" />
                   <span className="hidden sm:inline">Upload</span>
@@ -172,9 +171,9 @@ export function DriveToolbar({
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <Input
               type="search"
               value={searchQuery}
@@ -183,7 +182,7 @@ export function DriveToolbar({
                 if (e.key === "Enter") e.preventDefault();
               }}
               placeholder="Search files..."
-              className="h-9 w-48 pl-8 text-sm border-[#E4E7EB]"
+              className="h-9 w-52 pl-9 text-sm rounded-lg border-gray-300 bg-white shadow-sm focus:border-gray-400 focus:ring-gray-400/20"
             />
           </div>
 
@@ -192,10 +191,10 @@ export function DriveToolbar({
               <Button
                 variant="outline"
                 size="sm"
-                className="h-9 gap-2 border-[#E4E7EB]"
+                className="h-9 gap-2 border-gray-300 bg-white shadow-sm hover:bg-gray-50"
               >
-                <ArrowUpDown className="h-4 w-4" />
-                <span className="hidden sm:inline">Sort</span>
+                <ArrowUpDown className="h-3.5 w-3.5 text-gray-500" />
+                <span className="hidden sm:inline text-gray-700">Sort</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
@@ -221,39 +220,29 @@ export function DriveToolbar({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <div className="flex items-center rounded-md border border-[#E4E7EB] overflow-hidden">
+          <div className="flex items-center rounded-lg border border-gray-300 overflow-hidden shadow-sm">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => onViewModeChange("grid")}
               className={cn(
-                "h-9 w-9 rounded-none",
-                viewMode === "grid" ? "bg-gray-100" : "bg-white hover:bg-gray-50",
+                "h-9 w-9 rounded-none border-0",
+                viewMode === "grid" ? "bg-gray-100 text-gray-900" : "bg-white text-gray-400 hover:text-gray-700 hover:bg-gray-50",
               )}
             >
-              <Grid3x3
-                className={cn(
-                  "h-4 w-4",
-                  viewMode === "grid" ? "text-gray-900" : "text-muted-foreground",
-                )}
-              />
+              <Grid3x3 className="h-4 w-4" />
             </Button>
-            <div className="h-5 w-px bg-[#E4E7EB]" />
+            <div className="h-5 w-px bg-gray-300" />
             <Button
               variant="ghost"
               size="icon"
               onClick={() => onViewModeChange("list")}
               className={cn(
-                "h-9 w-9 rounded-none",
-                viewMode === "list" ? "bg-gray-100" : "bg-white hover:bg-gray-50",
+                "h-9 w-9 rounded-none border-0",
+                viewMode === "list" ? "bg-gray-100 text-gray-900" : "bg-white text-gray-400 hover:text-gray-700 hover:bg-gray-50",
               )}
             >
-              <List
-                className={cn(
-                  "h-4 w-4",
-                  viewMode === "list" ? "text-gray-900" : "text-muted-foreground",
-                )}
-              />
+              <List className="h-4 w-4" />
             </Button>
           </div>
         </div>

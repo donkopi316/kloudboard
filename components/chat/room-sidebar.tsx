@@ -258,6 +258,9 @@ export function RoomSidebar({
   const [contextMenuChannel, setContextMenuChannel] = useState<ChatChannelWithMembers | null>(null);
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  // Background context menu (right-click empty space)
+  const [bgContextMenuPos, setBgContextMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const [bgContextMenuOpen, setBgContextMenuOpen] = useState(false);
   // Channel info modal (opened from context menu)
   const [infoModalChannel, setInfoModalChannel] = useState<ChatChannelWithMembers | null>(null);
   const [infoModalOpen, setInfoModalOpen] = useState(false);
@@ -619,6 +622,17 @@ export function RoomSidebar({
     []
   );
 
+  const handleBgContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      // Only trigger on direct clicks on the background, not on channels/buttons
+      if ((e.target as HTMLElement).closest("button, [role='menuitem'], [data-channel-item]")) return;
+      e.preventDefault();
+      setBgContextMenuPos({ x: e.clientX, y: e.clientY });
+      setBgContextMenuOpen(true);
+    },
+    []
+  );
+
   const handleToggleStarFromMenu = useCallback(async (channel: ChatChannelWithMembers) => {
     const membership = channel.members.find((m: any) => m.user_id === userId);
     const currentlyStarred = membership?.is_starred === true;
@@ -721,7 +735,7 @@ export function RoomSidebar({
         </div>
 
         {/* Native overflow so @dnd-kit drags work (Radix ScrollArea viewport often blocks them). */}
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden" onContextMenu={handleBgContextMenu}>
           <div className="px-3 pb-4">
             {loading ? (
               <div className="space-y-1">
@@ -1168,6 +1182,56 @@ export function RoomSidebar({
             )}
           </DropdownMenuContent>
         )}
+      </DropdownMenu>
+
+      {/* Background right-click context menu (empty space) */}
+      <DropdownMenu open={bgContextMenuOpen} onOpenChange={(open) => {
+        if (!open) {
+          setBgContextMenuOpen(false);
+          setBgContextMenuPos(null);
+        }
+      }}>
+        <DropdownMenuTrigger asChild>
+          <div
+            style={{
+              position: "fixed",
+              left: bgContextMenuPos?.x ?? 0,
+              top: bgContextMenuPos?.y ?? 0,
+              width: 0,
+              height: 0,
+              pointerEvents: "none",
+            }}
+          />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          side="bottom"
+          sideOffset={2}
+          className="w-48"
+        >
+          {can("chat_create_channels") && (
+            <DropdownMenuItem
+              onClick={() => {
+                setBgContextMenuOpen(false);
+                onCreateChannel();
+              }}
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Create Channel
+            </DropdownMenuItem>
+          )}
+          {can("chat_create_channels") && isOwner && (
+            <DropdownMenuItem
+              onClick={() => {
+                setBgContextMenuOpen(false);
+                setCreateCategoryOpen(true);
+              }}
+            >
+              <FolderPlus className="h-4 w-4 mr-2" />
+              Create Category
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
       </DropdownMenu>
 
       {/* Channel delete confirmation */}
