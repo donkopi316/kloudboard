@@ -1,3 +1,4 @@
+export const dynamic = "force-dynamic";
 import { Metadata } from "next";
 import { getAllPosts } from "@/lib/blog/posts";
 import { BLOG_CATEGORIES } from "@/lib/blog/types";

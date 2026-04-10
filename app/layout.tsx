@@ -1,3 +1,4 @@
+export const dynamic = "force-dynamic";
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { Inter } from "next/font/google";
