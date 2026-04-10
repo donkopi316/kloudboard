@@ -148,6 +148,62 @@ export function BillingSection({ projectId }: BillingSectionProps) {
 
       <div className="border-t border-gray-200" />
 
+      {/* Limits */}
+      <div className="py-6">
+        <div className="flex gap-8">
+          <div className="w-44 shrink-0 pt-0.5">
+            <h3 className="text-sm font-medium text-foreground">Limits</h3>
+          </div>
+          <div className="flex-1">
+            <div className="border border-gray-200 rounded-xl overflow-hidden">
+              <div className="flex items-center justify-between py-3.5 px-4 border-b border-gray-100">
+                <div>
+                  <p className="text-sm font-medium text-gray-900">Storage</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {isPro
+                      ? `${PLAN_LIMITS.pro.storageGBPerSeat} GB per seat`
+                      : `${PLAN_LIMITS.free.storageGB} GB total`}
+                  </p>
+                </div>
+                <span className="text-sm font-medium text-gray-500">
+                  {isPro
+                    ? `${totalSeats * PLAN_LIMITS.pro.storageGBPerSeat} GB`
+                    : `${PLAN_LIMITS.free.storageGB} GB`}
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-3.5 px-4 border-b border-gray-100">
+                <div>
+                  <p className="text-sm font-medium text-gray-900">AI Credits</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {isPro
+                      ? `${PLAN_LIMITS.pro.aiTokensPerSeat.toLocaleString()} per seat`
+                      : `${PLAN_LIMITS.free.aiTokens.toLocaleString()} total`}
+                  </p>
+                </div>
+                <span className="text-sm font-medium text-gray-500">
+                  {isPro
+                    ? `${(totalSeats * PLAN_LIMITS.pro.aiTokensPerSeat).toLocaleString()}`
+                    : `${PLAN_LIMITS.free.aiTokens.toLocaleString()}`}
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-3.5 px-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-900">Projects</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {isPro ? "Unlimited" : `${PLAN_LIMITS.free.projects} projects`}
+                  </p>
+                </div>
+                <span className="text-sm font-medium text-gray-500">
+                  {isPro ? "∞" : PLAN_LIMITS.free.projects}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="border-t border-gray-200" />
+
       {/* Link to pricing / manage */}
       <div className="py-4 flex gap-2">
         {isPro && (
