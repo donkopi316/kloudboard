@@ -3,7 +3,6 @@
  * Post-build for AWS Amplify: keep artifact under ~230MB.
  * - Drop cache + standalone (if present)
  * - Strip all *.map (source maps still slip into server chunks — large)
- * - Strip all *.nft.json (file traces for standalone mode — not used on Amplify)
  * - Remove dev-only / non-runtime dirs
  */
 const fs = require("fs");
@@ -62,8 +61,8 @@ if (fs.existsSync(standalone)) {
 rm(path.join(nextDir, "types"));
 rm(path.join(nextDir, "diagnostics"));
 
-// Strip source maps and .nft.json trace files (not needed on Amplify)
-const { freed, count } = walkRemoveByExt(nextDir, [".map", ".nft.json"]);
+// Strip source maps only — .nft.json trace files are required by Amplify for SSR
+const { freed, count } = walkRemoveByExt(nextDir, [".map"]);
 console.log(
   "[postbuild] Stripped",
   count,
