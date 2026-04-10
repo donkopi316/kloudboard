@@ -125,6 +125,12 @@ export function DriveToolbar({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-48">
+                    {onUpload && (
+                      <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(onUpload, 0); }}>
+                        <Upload className="h-4 w-4 mr-2" />
+                        Upload File
+                      </DropdownMenuItem>
+                    )}
                     {onCreateFolder && (
                       <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(onCreateFolder, 0); }}>
                         <FolderPlus className="h-4 w-4 mr-2" />
@@ -140,7 +146,7 @@ export function DriveToolbar({
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
-              {onUpload && (
+              {onUpload && !showNewButton && (
                 <Button
                   size="sm"
                   onClick={onUpload}
