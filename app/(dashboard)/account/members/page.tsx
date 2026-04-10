@@ -218,12 +218,11 @@ export default function MembersOverviewPage() {
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
-                        {getTierBadge(member.role_tier, member.is_owner)}
                         {!member.is_owner && (
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-6 w-6 p-0 text-gray-400 hover:text-red-500 hover:bg-red-50 opacity-0 group-hover/row:opacity-100 transition-opacity"
+                            className="h-6 w-6 p-0 text-gray-400 hover:text-red-500 hover:bg-red-50"
                             onClick={() => setRemovingMember({
                               id: member.id,
                               email: member.email,
@@ -234,6 +233,7 @@ export default function MembersOverviewPage() {
                             <X className="h-3.5 w-3.5" />
                           </Button>
                         )}
+                        {getTierBadge(member.role_tier, member.is_owner)}
                       </div>
                     </div>
                   ))}
