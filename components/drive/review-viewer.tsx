@@ -1110,13 +1110,11 @@ export function ReviewViewer({
     }
   }, [guestMode, viewOnly, guestReviewer, shareToken, file.id]);
 
-  // When the reviewed file changes, reset zoom/pan and drawing state so each asset opens clean
+  // When the reviewed file changes, reset zoom/pan so each asset opens in a sensible fit view
   useEffect(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setFitMode("fit");
-    setShowDrawingTools(false);
-    setDrawingTool(null);
   }, [file.id, fileMimeType]);
 
   const localComments = viewOnly ? comments.filter(c => c.id.startsWith("local-")) : [];
@@ -5791,17 +5789,18 @@ export function ReviewViewer({
                           </>
                         )}
 
-                        {hasTimestamps && (
-                          <div className="flex shrink-0 items-center gap-0.5 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 sm:text-[11px] sm:px-2 sm:py-1">
-                            <Clock className="h-2 w-2 shrink-0 sm:h-2.5 sm:w-2.5" />
-                            <span className="whitespace-nowrap tabular-nums">
-                              {formatTime(annotationTimestamp ?? currentTime)}
-                            </span>
-                          </div>
-                        )}
                       </div>
 
-                      <div className="ml-auto flex w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-1 sm:w-auto sm:justify-start sm:gap-1.5">
+                      {hasTimestamps && (
+                        <div className="flex shrink-0 items-center gap-0.5 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 sm:text-[11px] sm:px-2 sm:py-1">
+                          <Clock className="h-2 w-2 shrink-0 sm:h-2.5 sm:w-2.5" />
+                          <span className="whitespace-nowrap tabular-nums">
+                            {formatTime(annotationTimestamp ?? currentTime)}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="ml-auto flex shrink-0 items-center justify-end gap-1 sm:justify-start sm:gap-1.5">
                         {(newComment.trim() || mainVoice.kind !== "none") && (
                           <Button
                             size="sm"
