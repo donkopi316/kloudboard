@@ -6,8 +6,6 @@ import {
   APP_DOMAIN,
   hostnameFromRequestHeaders,
   isMarketingHost,
-  isAppHost,
-  isAppHostnameFromUrl,
 } from "@/lib/domains";
 
 function isMarketingRoute(pathname: string): boolean {
@@ -72,28 +70,22 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (isAppHost(host)) {
-    // On app.kloudboard.com — redirect root to /dashboard (same-origin URL so CloudFront Host matches)
-    if (pathname === "/") {
-      const url = request.nextUrl.clone();
-      url.pathname = "/dashboard";
-      return NextResponse.redirect(url, 308);
-    }
-    // Redirect marketing-only routes to kloudboard.com
-    if (isMarketingRoute(pathname) && !isSharedRoute(pathname)) {
-      return NextResponse.redirect(
-        `${MARKETING_DOMAIN}${pathname}${request.nextUrl.search}`,
-        308,
-      );
-    }
-  } else if (
-    pathname === "/" &&
-    isAppHostnameFromUrl(request.nextUrl.hostname)
-  ) {
-    // Proxy sent a non-public Host / X-Forwarded-Host but the browser URL is still app.kloudboard.com
+  // Any non-marketing host is treated as the app host.
+  // This covers app.kloudboard.com, internal Amplify/CloudFront hostnames,
+  // and localhost — all should show the dashboard, not marketing pages.
+
+  // Redirect root to /dashboard
+  if (pathname === "/") {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     return NextResponse.redirect(url, 308);
+  }
+  // Redirect marketing-only routes to kloudboard.com
+  if (isMarketingRoute(pathname) && !isSharedRoute(pathname)) {
+    return NextResponse.redirect(
+      `${MARKETING_DOMAIN}${pathname}${request.nextUrl.search}`,
+      308,
+    );
   }
 
   // --- Session refresh for protected routes ---

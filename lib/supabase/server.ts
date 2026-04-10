@@ -90,13 +90,11 @@ export async function createClient() {
 }
 
 export function createServiceClient() {
-  const serviceRoleKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!serviceRoleKey || serviceRoleKey.trim() === "") {
     console.warn(
-      "[supabase] SUPABASE_SERVICE_ROLE_KEY (or NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY) is not set. Falling back to anon key for service client – some APIs may be restricted by RLS.",
+      "[supabase] SUPABASE_SERVICE_ROLE_KEY is not set. Falling back to anon key for service client – some APIs may be restricted by RLS.",
     );
 
     return createSupabaseClient(

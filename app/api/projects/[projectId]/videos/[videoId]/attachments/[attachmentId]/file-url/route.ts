@@ -11,7 +11,7 @@ interface RouteContext {
 
 function getServiceClientIfAvailable(): ReturnType<typeof createServiceClient> | null {
   try {
-    if (process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY)
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY)
       return createServiceClient();
   } catch {
     // ignore
