@@ -113,7 +113,7 @@ export default function TemplatesPage() {
   const supabase = createClient();
   const { toast } = useToast();
   const { user: authUser, loading: authLoading } = useAuth();
-  const { currentBoard } = useBoard(projectId || undefined);
+  const { currentBoard, boards, boardId } = useBoard(projectId || undefined);
   const { can, loading: permissionsLoading } = useProjectPermissionsContext();
   const {
     templates: boardTemplates,
@@ -757,6 +757,8 @@ export default function TemplatesPage() {
         open={createModalOpen}
         onOpenChange={setCreateModalOpen}
         projectId={projectId}
+        boards={boards}
+        defaultBoardId={boardId}
         onSuccess={() => fetchTemplates(projectId)}
       />
 
@@ -764,6 +766,8 @@ export default function TemplatesPage() {
         open={!!editingTemplate}
         onOpenChange={(open) => !open && setEditingTemplate(null)}
         projectId={projectId}
+        boards={boards}
+        defaultBoardId={boardId}
         template={editingTemplate}
         onSuccess={() => {
           fetchTemplates(projectId);

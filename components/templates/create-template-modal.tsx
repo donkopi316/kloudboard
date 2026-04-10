@@ -18,12 +18,21 @@ import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Plus, X, ChevronDown, CheckSquare } from "lucide-react";
-import { KanbanStage } from "@/lib/types/video.types";
+import { KanbanStage, Board } from "@/lib/types/video.types";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface CreateTemplateModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
+  boards?: Board[];
+  defaultBoardId?: string;
   template?: any;
   onSuccess: () => void;
 }
@@ -39,11 +48,14 @@ export function CreateTemplateModal({
   open,
   onOpenChange,
   projectId,
+  boards = [],
+  defaultBoardId,
   template,
   onSuccess,
 }: CreateTemplateModalProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [selectedBoardId, setSelectedBoardId] = useState(defaultBoardId || "");
   const [checklistItems, setChecklistItems] = useState<ChecklistItemForm[]>([]);
   const [stages, setStages] = useState<KanbanStage[]>([]);
   const [expandedStages, setExpandedStages] = useState<Set<string>>(new Set());
@@ -53,7 +65,7 @@ export function CreateTemplateModal({
 
   useEffect(() => {
     if (open) {
-      fetchStages();
+      setSelectedBoardId(defaultBoardId || (boards.length > 0 ? boards[0].id : ""));
       if (template) {
         setName(template.name || "");
         setDescription(template.description || "");
@@ -71,7 +83,15 @@ export function CreateTemplateModal({
         setChecklistItems([]);
       }
     }
-  }, [open, template]);
+  }, [open, template, defaultBoardId, boards]);
+
+  // Re-fetch stages when selected board changes
+  useEffect(() => {
+    if (open) {
+      fetchStages();
+      setExpandedStages(new Set());
+    }
+  }, [selectedBoardId]);
 
   useEffect(() => {
     if (stages.length > 0 && expandedStages.size === 0) {
@@ -111,7 +131,10 @@ export function CreateTemplateModal({
         headers.Authorization = `Bearer ${token}`;
       }
 
-      const response = await apiFetch(`/api/projects/${projectId}/stages`, {
+      const stagesUrl = selectedBoardId
+        ? `/api/projects/${projectId}/stages?board_id=${encodeURIComponent(selectedBoardId)}`
+        : `/api/projects/${projectId}/stages`;
+      const response = await apiFetch(stagesUrl, {
         credentials: "include",
         headers,
       });
@@ -277,6 +300,23 @@ export function CreateTemplateModal({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Board selector */}
+          {boards.length > 1 && (
+            <div className="space-y-2">
+              <Label>Board</Label>
+              <Select value={selectedBoardId} onValueChange={(v) => { setSelectedBoardId(v); setChecklistItems([]); }}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a board" />
+                </SelectTrigger>
+                <SelectContent>
+                  {boards.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
           {/* Name */}
           <div className="space-y-2">
             <Label htmlFor="template-name">Name</Label>
