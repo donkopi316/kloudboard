@@ -606,6 +606,7 @@ function MessageContent({
   messageType,
   voiceMetadata,
   rawAttachments,
+  onCreateDM,
 }: {
   content: string;
   projectId: string;
