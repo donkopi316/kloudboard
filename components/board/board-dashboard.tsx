@@ -11,6 +11,8 @@ import {
   CheckSquare,
   Paperclip,
   UserPlus,
+  ChevronDown,
+  ChevronRight,
   UserMinus,
   CalendarDays,
   FileText,
@@ -228,6 +230,18 @@ export function BoardDashboard({
   }
 
   const [activeTab, setActiveTab] = useState<"activity" | "team">("activity");
+  const [expandedMember, setExpandedMember] = useState<string | null>(null);
+
+  /** Reverse map: userId → board names the user has access to */
+  const userBoardNames = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const row of boardMemberRows) {
+      if (!map.has(row.user_id)) map.set(row.user_id, []);
+      const board = boards.find((b) => b.id === row.board_id);
+      if (board) map.get(row.user_id)!.push(board.name);
+    }
+    return map;
+  }, [boardMemberRows, boards]);
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -375,40 +389,66 @@ export function BoardDashboard({
                     {teamActivity.map((member) => {
                       const isActive = member.lastActiveAt && (Date.now() - new Date(member.lastActiveAt).getTime()) < 5 * 60 * 1000;
                       return (
-                        <div key={member.userId} className="flex items-center gap-3 px-6 py-3 hover:bg-gray-50/50 transition-colors">
-                          <div className="relative">
-                            <Avatar className="h-8 w-8">
-                              {member.avatar_url && <AvatarImage src={member.avatar_url} />}
-                              <AvatarFallback className="text-[11px] font-medium bg-gray-100 text-gray-600">
-                                {getInitials(member.name)}
-                              </AvatarFallback>
-                            </Avatar>
-                            <span
-                              className={cn(
-                                "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white",
-                                isActive ? "bg-green-500" : "bg-gray-300"
-                              )}
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[13px] font-medium text-gray-900 truncate">{member.name}</span>
-                              {member.roleTier === "owner" && (
-                                <span className="text-[9px] font-medium text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">Owner</span>
-                              )}
-                              {member.roleTier === "guest" && (
-                                <span className="text-[9px] font-medium text-blue-500 bg-blue-50 px-1.5 py-0.5 rounded">Guest</span>
-                              )}
-                              {member.actionsToday > 0 && (
-                                <span className="text-[11px] font-semibold text-gray-900 tabular-nums ml-1">{member.actionsToday} today</span>
+                        <div key={member.userId}>
+                          <button
+                            type="button"
+                            className="w-full flex items-center gap-3 px-6 py-3 hover:bg-gray-50/50 transition-colors text-left"
+                            onClick={() => setExpandedMember(expandedMember === member.userId ? null : member.userId)}
+                          >
+                            <div className="relative">
+                              <Avatar className="h-8 w-8">
+                                {member.avatar_url && <AvatarImage src={member.avatar_url} />}
+                                <AvatarFallback className="text-[11px] font-medium bg-gray-100 text-gray-600">
+                                  {getInitials(member.name)}
+                                </AvatarFallback>
+                              </Avatar>
+                              <span
+                                className={cn(
+                                  "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white",
+                                  isActive ? "bg-green-500" : "bg-gray-300"
+                                )}
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[13px] font-medium text-gray-900 truncate">{member.name}</span>
+                                {member.roleTier === "owner" && (
+                                  <span className="text-[9px] font-medium text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">Owner</span>
+                                )}
+                                {member.roleTier === "guest" && (
+                                  <span className="text-[9px] font-medium text-blue-500 bg-blue-50 px-1.5 py-0.5 rounded">Guest</span>
+                                )}
+                                {member.actionsToday > 0 && (
+                                  <span className="text-[11px] font-semibold text-gray-900 tabular-nums ml-1">{member.actionsToday} today</span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-gray-400">
+                                {member.lastActiveAt
+                                  ? `Active ${formatDistanceToNow(new Date(member.lastActiveAt), { addSuffix: true })}`
+                                  : "No activity yet"}
+                              </p>
+                            </div>
+                            {expandedMember === member.userId
+                              ? <ChevronDown className="h-3.5 w-3.5 text-gray-400 shrink-0" />
+                              : <ChevronRight className="h-3.5 w-3.5 text-gray-400 shrink-0" />}
+                          </button>
+                          {expandedMember === member.userId && (
+                            <div className="pl-[4.25rem] pr-6 pb-3">
+                              <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wider mb-1.5">Board access</p>
+                              {(userBoardNames.get(member.userId) ?? []).length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {(userBoardNames.get(member.userId) ?? []).map((name) => (
+                                    <span key={name} className="inline-flex items-center gap-1 text-[11px] text-gray-600 bg-gray-100 px-2 py-1 rounded-md">
+                                      <LayoutGrid className="h-3 w-3 text-gray-400" />
+                                      {name}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="text-[11px] text-gray-400">No board assignments</p>
                               )}
                             </div>
-                            <p className="text-[11px] text-gray-400">
-                              {member.lastActiveAt
-                                ? `Active ${formatDistanceToNow(new Date(member.lastActiveAt), { addSuffix: true })}`
-                                : "No activity yet"}
-                            </p>
-                          </div>
+                          )}
                         </div>
                       );
                     })}

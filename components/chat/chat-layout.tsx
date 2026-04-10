@@ -586,6 +586,7 @@ export function ChatLayout({
           channelPermissions={channelPermissions}
           jumpToMessage={jumpToMessage}
           onJumpHandled={handleJumpHandled}
+          onCreateDM={handleCreateDM}
         />
       )}
 

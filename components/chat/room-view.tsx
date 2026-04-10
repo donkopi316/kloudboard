@@ -66,6 +66,7 @@ interface RoomViewProps {
   /** When set (e.g. search or inbox open), scroll to this message and highlight after load. */
   jumpToMessage?: { messageId: string; token: number } | null;
   onJumpHandled?: () => void;
+  onCreateDM?: (userId: string) => void;
 }
 
 export function RoomView({
@@ -81,6 +82,7 @@ export function RoomView({
   channelPermissions = null,
   jumpToMessage = null,
   onJumpHandled,
+  onCreateDM,
 }: RoomViewProps) {
   const [messages, setMessages] = useState<ChannelMessageWithUser[]>([]);
   const [initialLoading, setInitialLoading] = useState(false);
@@ -1791,6 +1793,7 @@ export function RoomView({
               channelName={channel.name ?? undefined}
               lastReadAt={lastReadAtRef.current}
               highlightMessageId={highlightMessageId}
+              onCreateDM={onCreateDM}
             />
           </div>
           {newMessageCount > 0 && !isAtBottom && (

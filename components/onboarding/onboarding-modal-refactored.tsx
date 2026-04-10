@@ -224,6 +224,15 @@ export function OnboardingModal({
                 >
                   Back
                 </button>
+              ) : onClose ? (
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  disabled={loading}
+                  className="text-sm text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                  Cancel
+                </button>
               ) : (
                 <div />
               )}

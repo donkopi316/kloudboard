@@ -4,12 +4,27 @@ export const dynamic = "force-dynamic";
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Users, Crown, FolderOpen } from "lucide-react";
+import { Users, Crown, FolderOpen, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
 import { MembersSkeleton } from "@/components/skeletons/account-skeleton";
 import { useAuth } from "@/contexts/auth-context";
 import { useAccountMembers } from "@/hooks/use-account-members";
+import { useQueryClient } from "@tanstack/react-query";
 import { getRoleLabel } from "@/lib/permissions/role-labels";
+import { useToast } from "@/hooks/use-toast";
+import { createClient } from "@/lib/supabase/client";
 
 interface ProjectMember {
   id: string;
@@ -42,6 +57,40 @@ export default function MembersOverviewPage() {
   const router = useRouter();
   const { user: authUser, loading: authLoading } = useAuth();
   const { data, isLoading } = useAccountMembers();
+  const [removingMember, setRemovingMember] = useState<{ id: string; email: string; projectId: string; projectName: string } | null>(null);
+  const [removeLoading, setRemoveLoading] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const supabase = createClient();
+
+  const handleRemoveMember = async () => {
+    if (!removingMember) return;
+    setRemoveLoading(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const baseUrl = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "";
+      const response = await fetch(`${baseUrl}/projects/${removingMember.projectId}/team/${removingMember.id}`, {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
+        credentials: "include",
+      });
+      if (response.ok) {
+        toast({ title: "Member removed", description: `Removed from ${removingMember.projectName}` });
+        queryClient.invalidateQueries({ queryKey: ["accountMembers"] });
+      } else {
+        const err = await response.json().catch(() => ({}));
+        toast({ title: "Error", description: err.error || "Failed to remove member", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Error", description: "An error occurred", variant: "destructive" });
+    } finally {
+      setRemoveLoading(false);
+      setRemovingMember(null);
+    }
+  };
 
   useEffect(() => {
     if (!authLoading && !authUser) {
@@ -155,7 +204,7 @@ export default function MembersOverviewPage() {
                   {project.members.map((member, idx) => (
                     <div
                       key={member.id}
-                      className={`flex items-center justify-between px-5 py-2.5 ${idx < project.members.length - 1 ? 'border-b border-gray-100' : ''
+                      className={`group/row flex items-center justify-between px-5 py-2.5 ${idx < project.members.length - 1 ? 'border-b border-gray-100' : ''
                         }`}
                     >
                       <div className="flex items-center gap-3">
@@ -168,7 +217,24 @@ export default function MembersOverviewPage() {
                           {member.display_name || member.email}
                         </span>
                       </div>
-                      {getTierBadge(member.role_tier, member.is_owner)}
+                      <div className="flex items-center gap-2">
+                        {!member.is_owner && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 w-6 p-0 text-gray-400 hover:text-red-500 hover:bg-red-50"
+                            onClick={() => setRemovingMember({
+                              id: member.id,
+                              email: member.email,
+                              projectId: project.project_id,
+                              projectName: project.project_name,
+                            })}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                        {getTierBadge(member.role_tier, member.is_owner)}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -202,6 +268,29 @@ export default function MembersOverviewPage() {
           </div>
         </div>
       )}
+      {/* Remove Member Confirmation */}
+      <AlertDialog open={!!removingMember} onOpenChange={(open) => !open && setRemovingMember(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove team member</AlertDialogTitle>
+            <AlertDialogDescription>
+              Remove <span className="font-medium text-gray-900">{removingMember?.email}</span> from{" "}
+              <span className="font-medium text-gray-900">{removingMember?.projectName}</span>?
+              They will lose access to all project resources.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removeLoading}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleRemoveMember}
+              disabled={removeLoading}
+              className="bg-red-600 hover:bg-red-700 text-white"
+            >
+              {removeLoading ? "Removing..." : "Remove"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

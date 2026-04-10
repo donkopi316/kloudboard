@@ -27,7 +27,7 @@ import { KANBAN_QUERY_KEY, useInvalidateKanban, type KanbanData, type KanbanVide
 export default function BoardPage() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
-  const { boardId, loading: boardSelectionLoading } = useBoard(projectId ?? undefined);
+  const { boardId, boards, loading: boardSelectionLoading } = useBoard(projectId ?? undefined);
   const { can, loading: permissionsLoading } = useProjectPermissionsContext();
   const { toast } = useToast();
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -357,6 +357,8 @@ export default function BoardPage() {
         open={!!editingTemplate}
         onOpenChange={(open) => !open && setEditingTemplate(null)}
         projectId={projectId ?? ""}
+        boards={boards}
+        defaultBoardId={boardId}
         template={editingTemplate}
         onSuccess={() => {
           handleCreateVideoSuccess();

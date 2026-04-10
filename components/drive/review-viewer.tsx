@@ -522,28 +522,33 @@ function VoiceNoteInlinePlayer({
       ? Math.min(100, Math.max(0, (currentTime / totalDuration) * 100))
       : 0;
 
-  const barH = size === "compact" ? "h-8" : "h-9";
-  const iconSize = size === "compact" ? "h-3 w-3" : "h-3.5 w-3.5";
-  const hitBtn = size === "compact" ? "h-8 w-8" : "h-9 w-9";
-
-  const gapClass = size === "compact" ? "gap-1 px-1.5" : "gap-1.5 px-2";
+  // Generate deterministic waveform bars from src
+  const barCount = size === "compact" ? 28 : 36;
+  const waveformBars = useMemo(() => {
+    let hash = 0;
+    for (let i = 0; i < (playbackSrc ?? src).length; i++) {
+      hash = (hash << 5) - hash + (playbackSrc ?? src).charCodeAt(i);
+      hash |= 0;
+    }
+    const bars: number[] = [];
+    for (let i = 0; i < barCount; i++) {
+      hash = (hash * 16807 + 7) % 2147483647;
+      bars.push(0.15 + (Math.abs(hash) % 100) / 100 * 0.85);
+    }
+    return bars;
+  }, [playbackSrc, src, barCount]);
 
   return (
     <div
       data-voice-note-controls
       className={cn(
-        "pointer-events-auto mb-2 w-full min-w-0 max-w-full box-border",
+        "pointer-events-auto mb-1 w-full min-w-0 max-w-full box-border",
         className,
       )}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
-      <div
-        className={cn(
-          "relative w-full min-w-0 max-w-full overflow-hidden rounded-lg border border-gray-200 bg-gray-100",
-          barH,
-        )}
-      >
+      <div className="flex items-center gap-2 rounded-xl bg-gray-100 border border-gray-200 px-3 py-2">
         <audio
           ref={audioRef}
           src={playbackSrc || undefined}
@@ -551,79 +556,64 @@ function VoiceNoteInlinePlayer({
           playsInline
           aria-hidden
           tabIndex={-1}
-          className="pointer-events-none absolute inset-0 z-0 h-full w-full opacity-0"
+          className="hidden"
         />
-        <div
-          className={cn(
-            "relative z-10 flex h-full w-full min-w-0 max-w-full touch-manipulation select-none box-border items-center",
-            gapClass,
-          )}
-          onMouseDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          role="group"
-          aria-label="Voice note playback"
+        {/* Play/pause button */}
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            if (e.pointerType === "mouse" && e.button !== 0) return;
+            lastToggleFromPointerAtRef.current = Date.now();
+            togglePlay();
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (Date.now() - lastToggleFromPointerAtRef.current < 500) return;
+            togglePlay();
+          }}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-900 text-white transition-colors hover:bg-gray-700 active:scale-95"
+          aria-label={playing ? "Pause voice note" : "Play voice note"}
         >
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              if (e.pointerType === "mouse" && e.button !== 0) return;
-              lastToggleFromPointerAtRef.current = Date.now();
-              togglePlay();
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (Date.now() - lastToggleFromPointerAtRef.current < 500) return;
-              togglePlay();
-            }}
-            className={cn(
-              "flex shrink-0 items-center justify-center rounded-md text-gray-700 transition-transform active:scale-95 hover:bg-gray-200/80",
-              hitBtn,
-            )}
-            aria-label={playing ? "Pause voice note" : "Play voice note"}
-          >
-            {playing ? <Pause className={iconSize} /> : <Play className={cn(iconSize, "ml-0.5")} />}
-          </button>
-          <span
-            className={cn(
-              "shrink-0 font-mono tabular-nums text-gray-600 whitespace-nowrap",
-              size === "compact" ? "text-[10px] min-w-[3.5rem]" : "text-[11px] min-w-[4rem]",
-            )}
-          >
-            {formatVoicePlayerClock(currentTime)} / {formatVoicePlayerClock(totalDuration)}
-          </span>
-          <div className="min-w-0 flex-1 self-stretch flex items-center">
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={0.25}
-              value={progressPct}
-              onChange={(e) => {
-                e.stopPropagation();
-                seekPercent(Number(e.target.value));
-              }}
-              onClick={(e) => e.stopPropagation()}
-              className="h-1.5 w-full min-w-0 max-w-full cursor-pointer accent-gray-700"
-              aria-label="Seek voice note"
-            />
-          </div>
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              setMuted((m) => !m);
-            }}
-            className={cn(
-              "flex shrink-0 items-center justify-center rounded-md text-gray-600 transition-transform active:scale-95 hover:bg-gray-200/80",
-              hitBtn,
-            )}
-            aria-label={muted ? "Unmute" : "Mute"}
-          >
-            {muted ? <VolumeX className={iconSize} /> : <Volume2 className={iconSize} />}
-          </button>
+          {playing ? <Pause className="h-3 w-3" fill="currentColor" /> : <Play className="h-3 w-3 ml-0.5" fill="currentColor" />}
+        </button>
+        {/* Waveform */}
+        <div
+          className="flex-1 flex items-center gap-[2px] cursor-pointer h-6"
+          onClick={(e) => {
+            e.stopPropagation();
+            const rect = e.currentTarget.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            seekPercent(ratio * 100);
+          }}
+          role="slider"
+          aria-label="Seek voice note"
+          aria-valuenow={Math.round(progressPct)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          tabIndex={0}
+        >
+          {waveformBars.map((height, i) => {
+            const barProgress = i / waveformBars.length;
+            const isActive = barProgress < progressPct / 100;
+            return (
+              <div
+                key={i}
+                className={cn(
+                  "rounded-full transition-colors duration-100 w-[2px]",
+                  isActive ? "bg-gray-900" : "bg-gray-300",
+                )}
+                style={{ height: `${Math.round(height * 20)}px` }}
+              />
+            );
+          })}
         </div>
+        {/* Duration */}
+        <span className="text-[11px] font-medium text-gray-500 tabular-nums shrink-0 min-w-[36px] text-right">
+          {playing || currentTime > 0
+            ? formatVoicePlayerClock(currentTime)
+            : formatVoicePlayerClock(totalDuration)}
+        </span>
       </div>
       {mediaError ? (
         <p className="mt-1 text-[10px] text-red-600" role="alert">
@@ -852,6 +842,8 @@ export function ReviewViewer({
   useEffect(() => { panRef.current = pan; }, [pan]);
   const [isPanning, setIsPanning] = useState(false);
   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
+  /** Track pointer-down position to distinguish click from drag on video element. */
+  const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
   const [interactionMode, setInteractionMode] = useState<"default" | "pan">("pan");
   const [fitMode, setFitMode] = useState<"fit" | "fill" | "actual">("fit");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -3796,7 +3788,17 @@ export function ReviewViewer({
                                 "This file could not be played here. Your browser may not support the codec, or the file failed to load. Try downloading it, or use an H.264/AAC MP4 for web playback.",
                               );
                             }}
-                            onClick={!isAnnotationMode ? togglePlayPause : undefined}
+                            onPointerDown={(e) => { pointerDownPos.current = { x: e.clientX, y: e.clientY }; }}
+                            onClick={(e) => {
+                              if (isAnnotationMode) return;
+                              const down = pointerDownPos.current;
+                              if (down) {
+                                const dx = e.clientX - down.x;
+                                const dy = e.clientY - down.y;
+                                if (dx * dx + dy * dy > 25) return; // dragged > 5px — skip toggle
+                              }
+                              togglePlayPause();
+                            }}
                             onPlay={() => {
                               // Safety: prevent video from playing during annotation mode
                               // (unless play was intentionally triggered via the play button)
@@ -5010,13 +5012,16 @@ export function ReviewViewer({
                                         </span>
                                       )}
                                       {comment.annotations && comment.annotations.length > 0 && (
-                                        <span className="inline-flex items-center gap-0.5 align-middle">
-                                          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-gray-900">
-                                            <Pencil className="h-2 w-2 text-white" />
-                                          </span>
-                                          <span className="text-[10px] font-medium text-gray-500">
-                                            {comment.annotations.length}
-                                          </span>
+                                        <span
+                                          className={cn(
+                                            "inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-medium leading-none",
+                                            selectedComments.has(comment.id)
+                                              ? "bg-purple-500 text-white"
+                                              : "bg-purple-50 text-purple-600"
+                                          )}
+                                        >
+                                          <Pencil className="h-2 w-2 shrink-0" />
+                                          Drawing
                                         </span>
                                       )}
                                     </span>
@@ -5784,17 +5789,18 @@ export function ReviewViewer({
                           </>
                         )}
 
-                        {hasTimestamps && (
-                          <div className="flex shrink-0 items-center gap-0.5 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 sm:text-[11px] sm:px-2 sm:py-1">
-                            <Clock className="h-2 w-2 shrink-0 sm:h-2.5 sm:w-2.5" />
-                            <span className="whitespace-nowrap tabular-nums">
-                              {formatTime(annotationTimestamp ?? currentTime)}
-                            </span>
-                          </div>
-                        )}
                       </div>
 
-                      <div className="ml-auto flex w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-1 sm:w-auto sm:justify-start sm:gap-1.5">
+                      {hasTimestamps && (
+                        <div className="flex shrink-0 items-center gap-0.5 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 sm:text-[11px] sm:px-2 sm:py-1">
+                          <Clock className="h-2 w-2 shrink-0 sm:h-2.5 sm:w-2.5" />
+                          <span className="whitespace-nowrap tabular-nums">
+                            {formatTime(annotationTimestamp ?? currentTime)}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="ml-auto flex shrink-0 items-center justify-end gap-1 sm:justify-start sm:gap-1.5">
                         {(newComment.trim() || mainVoice.kind !== "none") && (
                           <Button
                             size="sm"
