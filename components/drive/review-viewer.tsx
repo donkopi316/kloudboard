@@ -1110,11 +1110,13 @@ export function ReviewViewer({
     }
   }, [guestMode, viewOnly, guestReviewer, shareToken, file.id]);
 
-  // When the reviewed file changes, reset zoom/pan so each asset opens in a sensible fit view
+  // When the reviewed file changes, reset zoom/pan and drawing state so each asset opens clean
   useEffect(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setFitMode("fit");
+    setShowDrawingTools(false);
+    setDrawingTool(null);
   }, [file.id, fileMimeType]);
 
   const localComments = viewOnly ? comments.filter(c => c.id.startsWith("local-")) : [];
