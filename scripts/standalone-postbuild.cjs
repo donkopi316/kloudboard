@@ -3,6 +3,7 @@
  * Post-build for AWS Amplify: keep artifact under ~230MB.
  * - Drop cache + standalone (if present)
  * - Strip all *.map (source maps still slip into server chunks — large)
+ * - Strip all *.nft.json (file traces for standalone mode — not used on Amplify)
  * - Remove dev-only / non-runtime dirs
  */
 const fs = require("fs");
@@ -17,7 +18,7 @@ function rm(p) {
   } catch (_) {}
 }
 
-function walkRemoveMaps(dir) {
+function walkRemoveByExt(dir, extensions) {
   let freed = 0;
   let count = 0;
   function walk(d) {
@@ -30,7 +31,7 @@ function walkRemoveMaps(dir) {
     for (const e of entries) {
       const full = path.join(d, e.name);
       if (e.isDirectory()) walk(full);
-      else if (e.name.endsWith(".map")) {
+      else if (extensions.some((ext) => e.name.endsWith(ext))) {
         try {
           const st = fs.statSync(full);
           freed += st.size;
@@ -61,11 +62,12 @@ if (fs.existsSync(standalone)) {
 rm(path.join(nextDir, "types"));
 rm(path.join(nextDir, "diagnostics"));
 
-const { freed, count } = walkRemoveMaps(nextDir);
+// Strip source maps and .nft.json trace files (not needed on Amplify)
+const { freed, count } = walkRemoveByExt(nextDir, [".map", ".nft.json"]);
 console.log(
   "[postbuild] Stripped",
   count,
-  "source map files (~" + Math.round(freed / 1024 / 1024) + " MB)",
+  "files (~" + Math.round(freed / 1024 / 1024) + " MB)",
 );
 
 const serverDir = path.join(nextDir, "server");
