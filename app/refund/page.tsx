@@ -135,8 +135,8 @@ export default function RefundPage() {
               <h2 className="text-2xl font-semibold mb-4">6. How to Request a Refund</h2>
               <p className="text-gray-600 leading-relaxed mb-4">
                 To request a refund, please contact us at{" "}
-                <a href="mailto:support@app.kloudboard.com" className="text-blue-600 hover:underline">
-                  support@app.kloudboard.com
+                <a href="mailto:support@kloudboard.com" className="text-blue-600 hover:underline">
+                  support@kloudboard.com
                 </a>
                 {" "}with the following information:
               </p>
@@ -183,8 +183,8 @@ export default function RefundPage() {
               <h2 className="text-2xl font-semibold mb-4">10. Contact Us</h2>
               <p className="text-gray-600 leading-relaxed">
                 If you have any questions about this policy or need assistance with billing, please contact us at:{" "}
-                <a href="mailto:support@app.kloudboard.com" className="text-blue-600 hover:underline">
-                  support@app.kloudboard.com
+                <a href="mailto:support@kloudboard.com" className="text-blue-600 hover:underline">
+                  support@kloudboard.com
                 </a>
               </p>
             </section>

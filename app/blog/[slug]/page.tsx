@@ -26,7 +26,7 @@ export async function generateMetadata({
     openGraph: {
       title: post.title,
       description: post.description,
-      url: `https://app.kloudboard.com/blog/${post.slug}`,
+      url: `https://kloudboard.com/blog/${post.slug}`,
       type: "article",
       publishedTime: post.publishedAt,
       ...(post.updatedAt && { modifiedTime: post.updatedAt }),
@@ -34,7 +34,7 @@ export async function generateMetadata({
       tags: post.tags,
       images: [
         {
-          url: "https://app.kloudboard.com/og-image.png",
+          url: "https://kloudboard.com/og-image.png",
           width: 1200,
           height: 630,
           alt: post.title,
@@ -45,10 +45,10 @@ export async function generateMetadata({
       card: "summary_large_image",
       title: post.title,
       description: post.description,
-      images: ["https://app.kloudboard.com/og-image.png"],
+      images: ["https://kloudboard.com/og-image.png"],
     },
     alternates: {
-      canonical: `https://app.kloudboard.com/blog/${post.slug}`,
+      canonical: `https://kloudboard.com/blog/${post.slug}`,
     },
   };
 }
@@ -63,7 +63,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
     "@type": "BlogPosting",
     headline: post.title,
     description: post.description,
-    url: `https://app.kloudboard.com/blog/${post.slug}`,
+    url: `https://kloudboard.com/blog/${post.slug}`,
     datePublished: post.publishedAt,
     ...(post.updatedAt && { dateModified: post.updatedAt }),
     author: {
@@ -73,16 +73,16 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
     publisher: {
       "@type": "Organization",
       name: "kloudboard",
-      url: "https://app.kloudboard.com",
+      url: "https://kloudboard.com",
       logo: {
         "@type": "ImageObject",
-        url: "https://app.kloudboard.com/icon-512x512.png",
+        url: "https://kloudboard.com/icon-512x512.png",
       },
     },
-    image: "https://app.kloudboard.com/og-image.png",
+    image: "https://kloudboard.com/og-image.png",
     mainEntityOfPage: {
       "@type": "WebPage",
-      "@id": `https://app.kloudboard.com/blog/${post.slug}`,
+      "@id": `https://kloudboard.com/blog/${post.slug}`,
     },
     wordCount: post.content.split(/\s+/).length,
     keywords: post.tags.join(", "),

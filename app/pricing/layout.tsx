@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Pricing | kloudboard",
     description: "Simple, transparent pricing. Free forever with 10 GB storage. Pay only as you scale.",
-    url: "https://app.kloudboard.com/pricing",
+    url: "https://kloudboard.com/pricing",
     images: ["/og-image.png"],
   },
   twitter: {
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     images: ["/og-image.png"],
   },
   alternates: {
-    canonical: "https://app.kloudboard.com/pricing",
+    canonical: "https://kloudboard.com/pricing",
   },
 };
 

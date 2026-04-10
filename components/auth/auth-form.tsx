@@ -14,6 +14,7 @@ import {
   getAccessToken,
   clearAccessToken,
 } from "@/lib/utils/token";
+import posthog from "posthog-js";
 
 export function AuthForm() {
   const searchParams = useSearchParams();
@@ -96,6 +97,7 @@ export function AuthForm() {
           if (typeof window !== "undefined" && (window as any).fpr) {
             (window as any).fpr("referral", { email });
           }
+          posthog.capture("user_signed_up", { method: "email", email_confirmed: false });
           toast({
             title: "Check your email",
             description:
@@ -107,6 +109,8 @@ export function AuthForm() {
           if (typeof window !== "undefined" && (window as any).fpr) {
             (window as any).fpr("referral", { email });
           }
+          posthog.identify(signUpData.session.user.id, { email });
+          posthog.capture("user_signed_up", { method: "email", email_confirmed: true });
           toast({
             title: "Success",
             description: "Account created successfully! Redirecting...",
@@ -170,13 +174,16 @@ export function AuthForm() {
 
         setAccessToken(accessToken);
 
+        posthog.identify(expectedUserId || email, { email });
+        posthog.capture("user_signed_in", { method: "email" });
+
         toast({
           title: "Success",
           description: "You've been successfully signed in!",
         });
 
         await new Promise((resolve) => setTimeout(resolve, 500));
-        router.push("/dashboard");
+        router.push(getSignupRedirectPath());
       }
     } catch (error: any) {
       if (
@@ -256,7 +263,7 @@ export function AuthForm() {
               });
 
               await new Promise((resolve) => setTimeout(resolve, 500));
-              router.push("/dashboard");
+              router.push(getSignupRedirectPath());
               return;
             }
           } catch (retryError) {
@@ -357,6 +364,7 @@ export function AuthForm() {
       } catch (_) { }
     }
 
+    posthog.capture("google_sign_in_clicked", { mode: isSignUp ? "signup" : "login" });
     await initiateGoogleOAuth();
   };
 

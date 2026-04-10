@@ -54,7 +54,7 @@ export function GuestAcceptModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50">
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm">
       <div className="w-full max-w-[420px] mx-4 animate-in fade-in zoom-in-95 duration-200">
         <div className="rounded-2xl shadow-2xl overflow-hidden bg-[#1c1c1e] border border-[#2c2c2e]">
           {/* Hero section — gradient bg with title and icon */}

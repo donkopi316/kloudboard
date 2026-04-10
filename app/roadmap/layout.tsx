@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     title: "Roadmap | kloudboard",
     description:
       "See what we're building next. Vote on features and help shape kloudboard.",
-    url: "https://app.kloudboard.com/roadmap",
+    url: "https://kloudboard.com/roadmap",
     images: ["/og-image.png"],
   },
   twitter: {
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
     images: ["/og-image.png"],
   },
   alternates: {
-    canonical: "https://app.kloudboard.com/roadmap",
+    canonical: "https://kloudboard.com/roadmap",
   },
 };
 

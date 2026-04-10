@@ -117,7 +117,7 @@ export default function MembersOverviewPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Organization</h1>
+        <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-gray-900">Organization</h1>
         <p className="text-sm text-gray-500 mt-1">
           Overview of all members across your projects
         </p>
@@ -136,7 +136,7 @@ export default function MembersOverviewPage() {
         </div>
 
         {ownedProjects.length === 0 ? (
-          <div className="border border-gray-200 rounded-xl p-10 text-center">
+          <div className="border border-gray-200/60 rounded-2xl bg-white shadow-sm p-10 text-center">
             <Users className="h-8 w-8 text-gray-300 mx-auto mb-3" />
             <p className="text-sm font-medium text-gray-900 mb-1">No team members yet</p>
             <p className="text-xs text-gray-500">Invite members to your projects to see them here</p>
@@ -144,7 +144,7 @@ export default function MembersOverviewPage() {
         ) : (
           <div className="space-y-3">
             {ownedProjects.map((project) => (
-              <div key={project.project_id} className="border border-gray-200 rounded-xl overflow-hidden">
+              <div key={project.project_id} className="border border-gray-200/60 rounded-2xl bg-white shadow-sm overflow-hidden">
                 <div className="px-5 py-3 bg-gray-50/50 flex items-center gap-2.5">
                   <FolderOpen className="h-4 w-4 text-gray-400" />
                   <h3 className="text-[13px] font-medium text-gray-700">{project.project_name}</h3>
@@ -182,7 +182,7 @@ export default function MembersOverviewPage() {
       {memberProjects.length > 0 && (
         <div>
           <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-3">Projects you&apos;re in</h2>
-          <div className="border border-gray-200 rounded-xl overflow-hidden">
+          <div className="border border-gray-200/60 rounded-2xl bg-white shadow-sm overflow-hidden">
             {memberProjects.map((project, idx) => (
               <div
                 key={project.project_id}

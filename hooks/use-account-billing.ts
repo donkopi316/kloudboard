@@ -114,9 +114,11 @@ export function useAccountBilling() {
 
           const planType =
             (userData?.subscription_plan || "monthly") as "monthly" | "annual";
+          const isProPlan = userData?.subscription_status === "active";
 
           const baseBilling = calculateBilling(
             adminCount + freelancerCount,
+            isProPlan ? "pro" : "free",
             planType,
           );
 

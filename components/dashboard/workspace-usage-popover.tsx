@@ -8,12 +8,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import {
   FolderOpen,
@@ -23,10 +17,9 @@ import {
   ChevronDown,
   Gauge,
   Check,
-  PartyPopper,
-  Mail,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { createStorageCheckout, createTokenPurchase } from "@/lib/stripe/checkout";
 
 export interface StorageAddon {
   tier: string;
@@ -85,11 +78,8 @@ const STORAGE_TIERS = [
 
 const TOKEN_PACKS = [
   { value: "10k", label: "10,000", price: "$10" },
-  { value: "25k", label: "25,000", price: "$25" },
   { value: "50k", label: "50,000", price: "$50" },
-  { value: "100k", label: "100,000", price: "$100" },
   { value: "250k", label: "250,000", price: "$250" },
-  { value: "500k", label: "500,000", price: "$500" },
   { value: "1m", label: "1,000,000", price: "$1,000" },
 ];
 
@@ -164,51 +154,17 @@ function InlineSelect({
   );
 }
 
-/* ── Open Beta modal ── */
-function BetaModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return (
-    <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="p-0 gap-0 max-w-sm overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
-        <DialogTitle className="sr-only">Open Beta</DialogTitle>
-        <DialogDescription className="sr-only">Add-ons are free during open beta</DialogDescription>
-        <div className="px-6 pt-8 pb-6 flex flex-col items-center text-center">
-          <div className="h-12 w-12 rounded-full bg-blue-50 flex items-center justify-center mb-4">
-            <PartyPopper className="h-6 w-6 text-blue-600" />
-          </div>
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">
-            Everything is free during Beta!
-          </h2>
-          <a href="mailto:support@kloudboard.com" className="text-[13px] text-gray-400 hover:text-gray-600 transition-colors">
-            support@kloudboard.com
-          </a>
-        </div>
-        <div className="px-6 py-3 border-t border-gray-100 bg-gray-50">
-          <Button
-            size="sm"
-            className="w-full bg-gray-900 text-white hover:bg-gray-800"
-            onClick={onClose}
-          >
-            Got it
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 /* ── Add-ons section ── */
 function AddOnsSection({ activeStorageAddon, onClosePopover }: { activeStorageAddon: StorageAddon | null; onClosePopover: () => void }) {
   const currentTier = activeStorageAddon?.tier ?? "none";
   const [storageTier, setStorageTier] = useState(currentTier);
-  const [tokenPack, setTokenPack] = useState("10k");
-  const [showBetaModal, setShowBetaModal] = useState(false);
+  const [tokenPack, setTokenPack] = useState("50k");
   const storageChanged = storageTier !== currentTier;
   const selectedToken = TOKEN_PACKS.find((t) => t.value === tokenPack) ?? TOKEN_PACKS[0];
   const selectedStorage = STORAGE_TIERS.find((t) => t.tier === storageTier);
 
   return (
     <>
-      <BetaModal open={showBetaModal} onClose={() => setShowBetaModal(false)} />
       <div className="border-t border-gray-100">
         {/* Storage add-on row */}
         <div className="px-4 py-3 flex items-center justify-between">
@@ -244,7 +200,10 @@ function AddOnsSection({ activeStorageAddon, onClosePopover }: { activeStorageAd
             <Button
               size="sm"
               className="w-full h-8 text-[12px] bg-gray-900 text-white hover:bg-gray-800"
-              onClick={() => { onClosePopover(); setShowBetaModal(true); }}
+              onClick={() => {
+                onClosePopover();
+                if (storageTier !== "none") createStorageCheckout(storageTier).catch(() => {});
+              }}
             >
               {storageTier === "none" ? "Remove add-on" : activeStorageAddon ? `Change to ${selectedStorage?.label}` : `Add ${selectedStorage?.label}`}
               <span className="ml-1 text-gray-400 font-normal">{storageTier !== "none" ? `· ${selectedStorage?.price}` : ""}</span>
@@ -277,7 +236,10 @@ function AddOnsSection({ activeStorageAddon, onClosePopover }: { activeStorageAd
           <Button
             size="sm"
             className="w-full h-8 text-[12px] bg-gray-900 text-white hover:bg-gray-800"
-            onClick={() => { onClosePopover(); setShowBetaModal(true); }}
+            onClick={() => {
+              onClosePopover();
+              createTokenPurchase(tokenPack).catch(() => {});
+            }}
           >
             Buy {selectedToken.label} tokens
             <span className="ml-1 text-gray-400 font-normal">· {selectedToken.price}</span>
@@ -332,10 +294,10 @@ export function WorkspaceUsagePopover({ usage }: WorkspaceUsagePopoverProps) {
         <div className="px-4 pt-4 pb-3 flex items-center justify-between">
           <h3 className="text-[13px] font-semibold text-gray-900">Workspace Usage</h3>
           <span className={cn(
-            "text-[9px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-md",
-            isFree ? "bg-gray-100 text-gray-500" : "bg-blue-50 text-blue-600",
+            "text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg",
+            isFree ? "bg-gray-100 text-gray-400" : "bg-gray-100 text-gray-900",
           )}>
-            {usage.plan === "free" ? "Free" : usage.plan === "pro" ? "Pro" : "Enterprise"}
+            {usage.plan === "free" ? "Free" : usage.plan === "pro" ? "PRO" : "Enterprise"}
           </span>
         </div>
 
@@ -349,7 +311,7 @@ export function WorkspaceUsagePopover({ usage }: WorkspaceUsagePopoverProps) {
                 <span className="text-[11px] font-medium text-gray-700">Seats</span>
               </div>
               <span className={cn("text-[11px] font-semibold tabular-nums", usage.seats.limit === Infinity ? "text-gray-900" : textColor[seatLevel])}>
-                {usage.seats.used}{usage.seats.limit === Infinity ? " · Unlimited" : ` / ${usage.seats.limit}`}
+                {usage.seats.used}{usage.seats.limit === Infinity ? " / Unlimited" : ` / ${usage.seats.limit}`}
               </span>
             </div>
             {usage.seats.limit !== Infinity ? (

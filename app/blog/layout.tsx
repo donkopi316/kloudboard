@@ -39,7 +39,7 @@ export default function BlogLayout({ children }: { children: ReactNode }) {
               Pricing
             </Link>
             <Link
-              href="/login?mode=signup"
+              href="https://app.kloudboard.com/login?mode=signup"
               className="text-sm font-medium bg-white text-[#2563eb] px-3.5 py-1.5 rounded-lg hover:bg-white/90 transition-colors"
             >
               Get started

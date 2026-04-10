@@ -5,6 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { clearAccessToken } from "@/lib/utils/token";
 import { tokenCall } from "@/lib/axios";
 import { createClient } from "@/lib/supabase/client";
+import posthog from "posthog-js";
 
 type AuthUser = any;
 
@@ -42,19 +43,20 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
   const [loading, setLoading] = useState<boolean>(!initialUser);
 
   const logout = () => {
+    posthog.capture("user_signed_out");
+    posthog.reset();
     try {
       const supabase = createClient();
       if (supabase) void supabase.auth.signOut();
     } catch (_) { }
     clearAccessToken();
     setUser(null);
-    // Don't redirect to login on invite page — allow unauthenticated users to view the invite
-    if (!pathname?.startsWith("/invite")) {
-      // Share/review pages should stay accessible for unauthenticated guests (guest identity prompt on submit).
-      if (!pathname?.startsWith("/share")) {
-        const redirect = pathname ? `?redirect=${encodeURIComponent(pathname)}` : "";
-        router.push(`/login${redirect}`);
-      }
+    // Don't redirect to login on public/marketing pages
+    const publicPrefixes = ["/invite", "/share", "/login", "/pricing", "/roadmap", "/blog", "/terms", "/privacy", "/refund", "/contact"];
+    const isPublicPage = pathname === "/" || publicPrefixes.some((p) => pathname?.startsWith(p));
+    if (!isPublicPage) {
+      const redirect = pathname ? `?redirect=${encodeURIComponent(pathname)}` : "";
+      router.push(`/login${redirect}`);
     }
   };
 
@@ -74,6 +76,12 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
       }
 
       setUser(nextUser);
+      if (nextUser.id) {
+        posthog.identify(nextUser.id, {
+          email: nextUser.email,
+          name: nextUser.full_name,
+        });
+      }
     } catch {
       logout();
     }

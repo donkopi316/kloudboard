@@ -23,6 +23,8 @@ import {
   INDEPENDENT_PROJECT_FORBIDDEN_DESCRIPTION,
   INDEPENDENT_PROJECT_FORBIDDEN_TITLE,
 } from "@/lib/project-creation-eligibility";
+import { useSubscription } from "@/hooks/use-subscription";
+import posthog from "posthog-js";
 
 interface CreateProjectDialogProps {
   children: React.ReactNode;
@@ -36,6 +38,7 @@ export function CreateProjectDialog({ children }: CreateProjectDialogProps) {
   const router = useRouter();
   const { toast } = useToast();
   const supabase = createClient();
+  const { isSubscribed } = useSubscription();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,20 +70,22 @@ export function CreateProjectDialog({ children }: CreateProjectDialogProps) {
         return;
       }
 
-      // Enforce free plan project limit
-      const { count, error: countError } = await supabase
-        .from("projects")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user.id);
+      // Enforce free plan project limit (Pro = unlimited)
+      if (!isSubscribed) {
+        const { count, error: countError } = await supabase
+          .from("projects")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user.id);
 
-      if (!countError && count !== null && count >= PLAN_LIMITS.free.projects) {
-        toast({
-          title: "Project limit reached",
-          description: `Free plan allows ${PLAN_LIMITS.free.projects} projects. Upgrade to Pro for unlimited projects.`,
-          variant: "destructive",
-        });
-        setLoading(false);
-        return;
+        if (!countError && count !== null && count >= PLAN_LIMITS.free.projects) {
+          toast({
+            title: "Project limit reached",
+            description: `Free plan allows ${PLAN_LIMITS.free.projects} projects. Upgrade to Pro for unlimited projects.`,
+            variant: "destructive",
+          });
+          setLoading(false);
+          return;
+        }
       }
 
       const { data, error } = await supabase
@@ -107,6 +112,12 @@ export function CreateProjectDialog({ children }: CreateProjectDialogProps) {
         });
 
       if (memberError) throw memberError;
+
+      posthog.capture("project_created", {
+        project_id: data.id,
+        has_description: !!description,
+        source: "create_project_dialog",
+      });
 
       toast({
         title: "Project created",

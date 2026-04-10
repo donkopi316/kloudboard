@@ -16,10 +16,13 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
+import { useToast } from "@/hooks/use-toast";
 import { MarketingFooter } from "@/components/marketing-footer";
+import { createProCheckout } from "@/lib/stripe/checkout";
 import Image from "next/image";
 import { getIcon } from "@/components/onboarding/utils";
 import { PenLine } from "lucide-react";
+import posthog from "posthog-js";
 
 function useAnimatedPrice(target: number, duration = 400) {
   const [value, setValue] = useState(target);
@@ -55,88 +58,115 @@ export default function PricingPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const router = useRouter();
   const { user } = useAuth();
+  const { toast } = useToast();
+
+  // Handle checkout cancelled redirect from Stripe
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("checkout") === "cancelled") {
+      toast({ title: "Checkout cancelled", description: "No changes were made to your account." });
+      window.history.replaceState({}, "", "/pricing");
+    }
+  }, [toast]);
 
   const monthlyPrice = 20;
-  const annualTotalPrice = 180;
-  const animatedPrice = useAnimatedPrice(isAnnual ? annualTotalPrice : monthlyPrice);
+  const annualMonthlyPrice = 15;
+  const animatedPrice = useAnimatedPrice(isAnnual ? annualMonthlyPrice : monthlyPrice);
 
   const handleGetStarted = () => {
-    router.push(user ? "/dashboard" : "/login?mode=signup");
+    router.push(user ? "/dashboard" : "/login?redirect=%2Fpricing");
   };
 
-  const handleUpgrade = () => {
+  const triggerCheckout = async () => {
+    setCheckoutLoading(true);
+    const billingPeriod = isAnnual ? "annual" : "monthly";
+    posthog.capture("checkout_started", { billing_period: billingPeriod });
+    try {
+      await createProCheckout(billingPeriod);
+    } catch (err) {
+      posthog.captureException(err);
+      toast({ title: "Checkout failed", description: (err as Error).message, variant: "destructive" });
+    } finally {
+      setCheckoutLoading(false);
+    }
+  };
+
+  const handleUpgrade = async () => {
     if (!user) {
-      router.push("/login?mode=signup");
+      router.push("/login?redirect=%2Fpricing%3Fupgrade%3Dtrue");
       return;
     }
-    router.push("/dashboard");
+    triggerCheckout();
   };
+
+  // Auto-trigger checkout if user just logged in from upgrade button
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("upgrade") === "true" && user) {
+      window.history.replaceState({}, "", "/pricing");
+      triggerCheckout();
+    }
+  }, [user]);
 
   return (
     <div className="h-screen overflow-y-auto bg-[#F0F2F8] flex flex-col min-h-screen">
-      {/* Nav — matches hero: text logo, simple links */}
-      <nav className="w-full px-6 md:px-12 lg:px-16 py-6 flex items-center justify-between">
-        <Link href="/" className="text-xl font-bold text-gray-900 tracking-tight">
-          kloudboard
-        </Link>
+      {/* Blue gradient hero header */}
+      <div className="relative bg-gradient-to-b from-[#2563eb] via-[#3b82f6] to-[#60a5fa] pb-16">
+        <nav className="relative z-10 w-full px-6 md:px-12 py-6 flex items-center justify-between gap-8">
+          <div className="w-8 sm:hidden" />
+          <Link href="/" className="inline-flex items-center gap-2.5">
+            <Image src="/logo-inverted.png" alt="kloudboard" width={32} height={32} className="object-contain" />
+            <span className="text-lg font-semibold text-white">kloudboard</span>
+          </Link>
+          <div className="hidden sm:flex items-center gap-8">
+            <Link href="/pricing" className="text-sm font-medium text-white transition-colors">Pricing</Link>
+            <Link href="/roadmap" className="text-sm text-white/90 hover:text-white transition-colors">Roadmap</Link>
+            <Link href="/#features" className="text-sm text-white/90 hover:text-white transition-colors">Features</Link>
+            <Link href="/#pricing" className="text-sm text-white/90 hover:text-white transition-colors">Beta Benefits</Link>
+            <Link href="/#faq" className="text-sm text-white/90 hover:text-white transition-colors">FAQ</Link>
+            <a href={user ? "/dashboard" : "/login"} className="text-sm font-medium text-white bg-white/20 hover:bg-white/30 backdrop-blur-sm px-4 py-2 rounded-full border border-white/30 transition-colors">
+              Dashboard
+            </a>
+          </div>
+          <button className="sm:hidden w-8 h-8 flex items-center justify-center text-white" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
+            {mobileMenuOpen ? (
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+            ) : (
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
+            )}
+          </button>
+        </nav>
 
-        <div className="hidden sm:flex items-center gap-8">
-          <Link href="/" className="text-sm text-gray-500 hover:text-gray-900 transition-colors">
-            Home
-          </Link>
-          <Link href="/#features" className="text-sm text-gray-500 hover:text-gray-900 transition-colors">
-            Features
-          </Link>
-          <Link href="/pricing" className="text-sm font-medium text-gray-900 transition-colors">
+        {mobileMenuOpen && (
+          <div className="sm:hidden absolute top-16 left-4 right-4 z-50 bg-white shadow-lg rounded-xl overflow-hidden border border-gray-200">
+            <Link href="/" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50 border-b border-gray-100">Home</Link>
+            <Link href="/pricing" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-900 font-medium hover:bg-gray-50 border-b border-gray-100">Pricing</Link>
+            <Link href="/roadmap" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50 border-b border-gray-100">Roadmap</Link>
+            <Link href="/#faq" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50">FAQ</Link>
+          </div>
+        )}
+
+        <div className="relative z-10 pt-10 md:pt-16 pb-4 px-6 text-center">
+          <h1 className="text-4xl md:text-5xl font-bold text-white tracking-tight mb-3" style={{ textShadow: "0 2px 10px rgba(0,0,0,0.1)" }}>
             Pricing
-          </Link>
-          <Link href="/#faq" className="text-sm text-gray-500 hover:text-gray-900 transition-colors">
-            FAQ&apos;s
-          </Link>
+          </h1>
+          <p className="text-base text-white/70 max-w-md mx-auto mb-8 text-balance">
+            Start free, pay as you scale.
+          </p>
         </div>
 
-        <button
-          className="sm:hidden w-8 h-8 flex items-center justify-center text-gray-700"
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-        >
-          {mobileMenuOpen ? (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          ) : (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          )}
-        </button>
-      </nav>
-
-      {/* Mobile menu */}
-      {mobileMenuOpen && (
-        <div className="sm:hidden absolute top-16 left-4 right-4 z-50 bg-white shadow-lg rounded-xl overflow-hidden border border-gray-200">
-          <Link href="/" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50 border-b border-gray-100">
-            Home
-          </Link>
-          <Link href="/#features" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50 border-b border-gray-100">
-            Features
-          </Link>
-          <Link href="/pricing" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-900 font-medium hover:bg-gray-50 border-b border-gray-100">
-            Pricing
-          </Link>
-          <Link href="/#faq" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50">
-            FAQ&apos;s
-          </Link>
+        {/* Wave transition */}
+        <div className="absolute bottom-0 left-0 right-0">
+          <svg viewBox="0 0 1440 60" className="w-full" preserveAspectRatio="none">
+            <path fill="#F0F2F8" d="M0,30 C360,60 720,0 1080,30 C1260,45 1350,35 1440,30 L1440,60 L0,60 Z" />
+          </svg>
         </div>
-      )}
+      </div>
 
       {/* Header + toggle */}
-      <div className="pt-10 md:pt-14 pb-8 md:pb-10 px-6 text-center">
-        <h1 className="text-4xl md:text-5xl font-bold text-gray-900 tracking-tight mb-3">
-          Pricing
-        </h1>
-        <p className="text-base text-gray-500 max-w-md mx-auto mb-8 text-balance">
-          Start free, pay as you scale.
-        </p>
+      <div className="pt-4 pb-8 md:pb-10 px-6 text-center">
 
         {/* Billing toggle */}
         <div className="flex justify-center">
@@ -230,13 +260,13 @@ export default function PricingPage() {
                   ${animatedPrice}
                 </span>
                 <span className="text-sm text-gray-400">
-                  {isAnnual ? "per seat/year" : "per seat/mo"}
+                  per seat/mo
                 </span>
               </div>
             </div>
             <p className="text-[13px] text-gray-400 mt-2">
               {isAnnual
-                ? "Billed annually, cancel anytime"
+                ? "Billed as $180/year, cancel anytime"
                 : "Billed monthly, cancel anytime"}
             </p>
 
@@ -565,7 +595,7 @@ export default function PricingPage() {
             Join creative teams already using kloudboard to manage projects, pay their team, and communicate — all in one place.
           </p>
           <Link
-            href={user ? "/dashboard" : "/login?mode=signup"}
+            href={user ? "https://app.kloudboard.com/dashboard" : "https://app.kloudboard.com/login?mode=signup"}
             className="inline-flex items-center gap-2 bg-gray-900 text-white hover:bg-gray-800 font-semibold px-8 py-3.5 rounded-full text-base transition-colors"
           >
             Get Early Access

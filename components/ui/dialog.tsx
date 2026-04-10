@@ -21,7 +21,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-200 bg-black/50",
+      "fixed inset-0 z-200 bg-black/50 backdrop-blur-[6px]",
       "data-[state=open]:animate-in data-[state=closed]:animate-out",
       "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       "duration-300 ease-out",
@@ -47,20 +47,20 @@ function DialogContentImpl(
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          "fixed left-[50%] top-[50%] z-210 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 bg-white p-6 shadow-2xl rounded-2xl",
+          "fixed left-[50%] top-[50%] z-210 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 bg-white p-6 rounded-2xl",
           "data-[state=open]:animate-in data-[state=closed]:animate-out",
           "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
           "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
-          "data-[state=closed]:slide-out-to-top-[2%] data-[state=open]:slide-in-from-top-[2%]",
-          "duration-350 ease-out",
+          "duration-300",
           className
         )}
+        style={{ boxShadow: "var(--shadow-dialog)" }}
         {...props}
       >
         {children}
         <DialogPrimitive.Close
           type="button"
-          className="absolute right-4 top-4 rounded-[5px] p-1 opacity-70 ring-offset-background transition-all hover:opacity-100 hover:bg-gray-100 focus:outline-none disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground"
+          className="absolute right-4 top-4 rounded-lg p-1.5 text-gray-400 transition-all duration-150 hover:text-gray-600 hover:bg-gray-100 focus:outline-none disabled:pointer-events-none"
         >
           <X className="h-4 w-4" />
           <span className="sr-only">Close</span>

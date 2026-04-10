@@ -24,7 +24,7 @@ const Checkbox = React.forwardRef<
       {props.checked === "indeterminate" ? (
         <Minus className="h-3 w-3" strokeWidth={3} />
       ) : (
-        <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+        <Check className="h-3 w-3" strokeWidth={2.5} />
       )}
     </CheckboxPrimitive.Indicator>
   </CheckboxPrimitive.Root>

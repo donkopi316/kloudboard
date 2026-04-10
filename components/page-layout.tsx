@@ -37,7 +37,7 @@ interface PageContentProps {
 export function PageLayout({ children, className = "" }: PageLayoutProps) {
   return (
     <div
-      className={`h-full w-full flex flex-col overflow-hidden bg-[#fbfbfb] ${className}`}
+      className={`h-full w-full flex flex-col overflow-hidden bg-[#fafbfc] ${className}`}
     >
       {children}
     </div>
@@ -55,7 +55,7 @@ export function PageNavbar({
 }: PageNavbarProps) {
   return (
     <header
-      className={`flex-shrink-0 py-2 pr-8 pl-16 lg:pl-8 bg-white flex items-center border-b border-[#E4E7EB] ${className}`}
+      className={`flex-shrink-0 py-2.5 pr-8 pl-16 lg:pl-8 bg-[#fafbfc] flex items-center border-b border-gray-200/50 ${className}`}
     >
       <div className="flex items-center justify-between gap-6 w-full">
         <div className="flex items-center gap-4 min-w-0">
@@ -66,12 +66,12 @@ export function PageNavbar({
                   {crumb.href ? (
                     <a
                       href={crumb.href}
-                      className="text-xs text-gray-500 hover:text-gray-700 transition-colors"
+                      className="text-[13px] text-gray-500 hover:text-gray-700 transition-colors"
                     >
                       {crumb.label}
                     </a>
                   ) : (
-                    <span className="text-xs font-semibold text-[#1a2530]">
+                    <span className="text-[13px] font-semibold text-gray-900">
                       {crumb.label}
                     </span>
                   )}
@@ -82,10 +82,7 @@ export function PageNavbar({
               ))}
             </div>
           ) : (
-            <h1
-              className="font-semibold text-[#1a2530] flex items-center gap-2"
-              style={{ fontSize: "13px" }}
-            >
+            <h1 className="font-semibold text-gray-900 flex items-center gap-2 text-[13px] tracking-[-0.01em]">
               {title}
             </h1>
           )}
@@ -117,7 +114,7 @@ export function PageNavbar({
 export function PageToolbar({ children, className = "" }: PageToolbarProps) {
   return (
     <div
-      className={`flex-shrink-0 h-12 pl-6 pr-8 bg-[#fbfbfb] flex items-center ${className}`}
+      className={`flex-shrink-0 h-12 pl-6 pr-8 bg-[#fafbfc] flex items-center ${className}`}
     >
       {children}
     </div>
@@ -147,7 +144,7 @@ export function PageContentWithSidebar({
 }: PageContentProps) {
   return (
     <div className={`flex-1 overflow-hidden ${className}`}>
-      <div className="w-full h-full bg-[#fbfbfb] overflow-hidden">{children}</div>
+      <div className="w-full h-full bg-[#fafbfc] overflow-hidden">{children}</div>
     </div>
   );
 }

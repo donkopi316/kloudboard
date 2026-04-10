@@ -70,14 +70,15 @@ const config: Config = {
       },
       borderRadius: {
         none: "0",
-        xs: "0.125rem", // 2px - Very subtle for small elements
-        sm: "0.25rem", // 4px - Buttons, inputs, chips
-        md: "0.375rem", // 6px - DEFAULT for most UI
-        DEFAULT: "0.375rem", // 6px
-        lg: "0.5rem", // 8px - Cards, modals, dialogs
-        xl: "0.625rem", // 10px - Large cards, panels
-        "2xl": "0.75rem", // 12px - Feature cards
-        "3xl": "1rem", // 16px - Premium cards
+        xs: "0.25rem", // 4px
+        sm: "0.375rem", // 6px
+        md: "0.5rem", // 8px
+        DEFAULT: "0.5rem", // 8px
+        lg: "0.75rem", // 12px - Cards, modals
+        xl: "1rem", // 16px - Large cards, panels
+        "2xl": "1rem", // 16px - Feature cards
+        "3xl": "1.25rem", // 20px - Premium cards
+        "4xl": "1.5rem", // 24px - Hero sections
         full: "9999px", // Avatars, pills
       },
     },

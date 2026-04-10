@@ -87,6 +87,23 @@ export interface GuestReviewer {
 /** Effective share level for the current listing folder (from API); re-exported for UI typing. */
 export type { DriveFolderPermissionLevel } from "@/lib/drive-folder-access";
 
+// File-level transcription (video/audio files)
+export interface TranscriptionSegment {
+  start: number;  // seconds
+  end: number;    // seconds
+  text: string;
+}
+
+export interface FileTranscription {
+  id: string;
+  file_id: string;
+  status: "pending" | "processing" | "completed" | "failed";
+  segments: TranscriptionSegment[];
+  full_text: string;
+  language?: string;
+  created_at: string;
+}
+
 export type ViewMode = "grid" | "list";
 export type SortBy = "name" | "modified" | "size" | "type";
 export type SortOrder = "asc" | "desc";

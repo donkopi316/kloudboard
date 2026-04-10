@@ -48,6 +48,8 @@ import {
   toDbPermissions,
 } from "@/lib/permissions";
 import { PLAN_LIMITS } from "@/lib/pricing";
+import { useSubscription } from "@/hooks/use-subscription";
+import posthog from "posthog-js";
 
 interface TemplateData {
   role: string;
@@ -115,7 +117,9 @@ export function InviteMemberDialog({
   const { toast } = useToast();
   const supabase = createClient();
 
-  const seatLimit = maxSeats ?? FREE_WORKSPACE_SEAT_LIMIT;
+  const { isSubscribed } = useSubscription();
+  const isPro = isSubscribed === true;
+  const seatLimit = isPro ? Infinity : (maxSeats ?? FREE_WORKSPACE_SEAT_LIMIT);
 
   const getAuthHeaders = useCallback(async () => {
     try {
@@ -424,8 +428,8 @@ export function InviteMemberDialog({
 
     setLoading(true);
     try {
-      // Enforce free plan seat limit
-      if (userType === 'member') {
+      // Enforce free plan seat limit (Pro = unlimited)
+      if (userType === 'member' && !isPro) {
         const teamRes = await fetch(`/api/projects/${projectId}/team`, {
           headers: await getAuthHeaders(),
         });
@@ -482,6 +486,11 @@ export function InviteMemberDialog({
 
       if (response.ok) {
         const inviteLink = `${window.location.origin}/invite/${data.invitation.token}`;
+
+        posthog.capture("member_invited", {
+          role_type: userType,
+          project_id: projectId,
+        });
 
         try {
           await navigator.clipboard.writeText(inviteLink);
@@ -778,8 +787,11 @@ export function InviteMemberDialog({
             </div>
             {maxSeatsReached && !seatReservedByPendingInvite && (
               <p className="mt-2 text-xs text-red-600 sm:mt-0 sm:ml-3">
-                You’ve reached the free plan limit of {seatLimit} team members. Remove a member or upgrade your
-                workspace to add more.
+                You’ve reached the free plan limit of {seatLimit} team members.{" "}
+                <a href="/pricing" className="underline font-medium hover:text-red-800">
+                  Upgrade to Pro
+                </a>{" "}
+                for unlimited seats.
               </p>
             )}
             {seatReservedByPendingInvite && (

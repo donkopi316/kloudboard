@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getPostHogClient } from "@/lib/posthog-server";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,19 @@ export async function POST(
     );
 
     const data = await res.json().catch(() => ({}));
+
+    if (res.ok && data?.member?.user_id) {
+      const posthog = getPostHogClient();
+      posthog.capture({
+        distinctId: data.member.user_id,
+        event: "invitation_accepted",
+        properties: {
+          project_id: data.member.project_id,
+          role_type: data.member.role_tier,
+        },
+      });
+    }
+
     return NextResponse.json(data, { status: res.status });
   } catch (e) {
     console.error("[invitations accept] proxy error:", e);

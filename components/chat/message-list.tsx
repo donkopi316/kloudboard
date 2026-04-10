@@ -269,7 +269,9 @@ import {
   X,
   Hash,
   ChevronRight,
+  Mic,
 } from "lucide-react";
+import { VoicePlayer } from "@/components/ui/voice-player";
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
 import { AddToBoardModal } from "@/components/chat/add-to-board-modal";
 import { ReviewViewer } from "@/components/drive/review-viewer";
@@ -601,6 +603,9 @@ function MessageContent({
   currentUserId,
   isOnline = () => false,
   getUserPresence = () => undefined,
+  messageType,
+  voiceMetadata,
+  rawAttachments,
 }: {
   content: string;
   projectId: string;
@@ -613,9 +618,56 @@ function MessageContent({
   currentUserId: string;
   isOnline?: (userId: string) => boolean;
   getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
+  messageType?: string;
+  voiceMetadata?: { url: string; duration: number; transcription?: string | null } | null;
+  rawAttachments?: string[];
 }) {
   const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+
+  // Voice message — detect from type field or content pattern fallback
+  // (backend may not persist type/voice_metadata yet, so infer from content + attachment)
+  const voiceContentMatch = content.match(/^🎙️\s*Voice note\s*\((\d+):(\d{2})\)$/);
+  const isVoiceMessage = messageType === "voice" || voiceContentMatch;
+
+  if (isVoiceMessage) {
+    const voiceUrl = voiceMetadata?.url || attachmentUrls[messageId] || rawAttachments?.[0];
+    const voiceDuration = voiceMetadata?.duration
+      ?? (voiceContentMatch ? parseInt(voiceContentMatch[1]) * 60 + parseInt(voiceContentMatch[2]) : 0);
+
+    if (voiceUrl) {
+      return (
+        <div className="max-w-[320px]">
+          <VoicePlayer
+            src={voiceUrl}
+            duration={voiceDuration}
+            transcription={voiceMetadata?.transcription}
+            compact
+          />
+        </div>
+      );
+    }
+
+    // Voice note detected but no URL available yet (loading or missing)
+    return (
+      <div className="max-w-[320px]">
+        <div className="flex items-center gap-2.5 rounded-xl bg-gray-100 border border-gray-200 px-3 py-2">
+          <div className="h-7 w-7 rounded-full bg-gray-200 flex items-center justify-center shrink-0">
+            <Mic className="h-3 w-3 text-gray-400" />
+          </div>
+          <div className="flex-1 flex items-center gap-[2px] h-5">
+            {Array.from({ length: 24 }).map((_, i) => (
+              <div key={i} className="w-[2px] rounded-full bg-gray-300" style={{ height: `${4 + Math.random() * 12}px` }} />
+            ))}
+          </div>
+          <span className="text-[11px] font-medium text-gray-400 tabular-nums shrink-0">
+            {voiceDuration > 0 ? `${Math.floor(voiceDuration / 60)}:${String(voiceDuration % 60).padStart(2, "0")}` : "0:00"}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   const reviewMatch = content.match(/^🔍 REVIEW_NOTIFICATION:(.+)$/);
   if (reviewMatch) {
     const fileId = reviewMatch[1];
@@ -701,8 +753,10 @@ function MessageContent({
     );
   }
 
+  let mentionIdx = 0;
   const formattedContent = parseMarkdown(content, projectId, onCardClick, {
     renderMention: (mentionText: string) => {
+      const idx = mentionIdx++;
       const lower = mentionText.toLowerCase();
       const member =
         teamMembers.find(
@@ -722,7 +776,7 @@ function MessageContent({
       if (!member) {
         return (
           <span
-            key={`mention-${mentionText}-${messageId}-${channelId}`}
+            key={`mention-${mentionText}-${messageId}-${idx}`}
             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-500/10 text-blue-500 font-semibold"
           >
             @{display}
@@ -741,7 +795,7 @@ function MessageContent({
         <button
           type="button"
           onClick={handleClick}
-          key={`mention-${member.user_id}-${messageId}`}
+          key={`mention-${member.user_id}-${messageId}-${idx}`}
           className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-500/10 text-blue-500 font-semibold hover:bg-blue-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60"
         >
           <span>@{display}</span>
@@ -1210,13 +1264,22 @@ export function MessageList({
     if (orderedMessages.length === 0 || !channelId) return;
 
     const attachmentMessages = orderedMessages.filter((m) =>
-      m.content?.startsWith("📎 "),
+      m.content?.startsWith("📎 ") || m.content?.startsWith("🎙️") || m.type === "voice",
     );
     if (attachmentMessages.length === 0) return;
 
     // Build URL map from inline attachments on each message
     const inlineUrls: Record<string, string> = {};
     for (const msg of attachmentMessages) {
+      // Voice messages: prefer voice_metadata URL, then attachments array
+      if (msg.type === "voice" || msg.content?.startsWith("🎙️")) {
+        const voiceUrl = msg.voice_metadata?.url
+          || (Array.isArray(msg.attachments) && msg.attachments.length > 0 ? msg.attachments[0] : undefined);
+        if (voiceUrl) {
+          inlineUrls[msg.id] = voiceUrl;
+          continue;
+        }
+      }
       if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
         inlineUrls[msg.id] = msg.attachments[0];
       }
@@ -2041,6 +2104,9 @@ const MessageItem = React.memo(function MessageItem({
                 currentUserId={userId}
                 isOnline={isOnline}
                 getUserPresence={getUserPresence}
+                messageType={message.type}
+                voiceMetadata={message.voice_metadata}
+                rawAttachments={message.attachments}
               />
               {reactions.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mt-1.5">

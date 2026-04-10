@@ -323,20 +323,20 @@ export default function AccountPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Profile</h1>
-        <p className="text-sm text-gray-600 mt-1">
+      <div className="animate-premium-in">
+        <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-gray-900">Profile</h1>
+        <p className="text-[15px] text-gray-500 mt-1.5">
           Manage your personal information and account settings
         </p>
       </div>
 
       {/* Profile Details Card */}
-      <div className="border border-gray-200 rounded-xl overflow-hidden">
+      <div className="border border-gray-200/60 rounded-2xl overflow-hidden bg-white shadow-sm animate-premium-in-delay-1">
         {/* Avatar Row */}
-        <div className="flex gap-8 px-6 py-5">
+        <div className="flex gap-10 px-8 py-6">
           <div className="w-48 flex-shrink-0 pt-1">
-            <h3 className="text-sm font-medium text-foreground">Profile Photo</h3>
-            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+            <h3 className="text-sm font-medium text-gray-800">Profile Photo</h3>
+            <p className="text-[13px] text-gray-400 mt-1.5 leading-relaxed">
               JPG, PNG, or WebP. Max 5MB. Will be resized to 400x400px.
             </p>
           </div>
@@ -383,12 +383,12 @@ export default function AccountPage() {
         </div>
 
         {/* Full Name Row */}
-        <div className="flex gap-8 px-6 py-5">
+        <div className="flex gap-10 px-8 py-6 border-t border-gray-100">
           <div className="w-48 flex-shrink-0 pt-2">
-            <Label htmlFor="fullName" className="text-sm font-medium text-foreground">
+            <Label htmlFor="fullName" className="text-sm font-medium text-gray-800">
               Full Name
             </Label>
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="text-[13px] text-gray-400 mt-1.5">
               Enter first name, space, then last name (e.g. John Smith)
             </p>
           </div>
@@ -404,12 +404,12 @@ export default function AccountPage() {
         </div>
 
         {/* Email Row */}
-        <div className="flex gap-8 px-6 py-5">
+        <div className="flex gap-10 px-8 py-6 border-t border-gray-100">
           <div className="w-48 flex-shrink-0 pt-2">
-            <Label htmlFor="email" className="text-sm font-medium text-foreground">
+            <Label htmlFor="email" className="text-sm font-medium text-gray-800">
               Email
             </Label>
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="text-[13px] text-gray-400 mt-1.5">
               Cannot be changed
             </p>
           </div>
@@ -419,27 +419,27 @@ export default function AccountPage() {
               type="email"
               value={email}
               disabled
-              className="bg-gray-50 text-muted-foreground"
+              className="bg-gray-100/60 text-gray-500 border-gray-200/40"
             />
           </div>
         </div>
 
         {/* Member Since Row */}
-        <div className="flex gap-8 px-6 py-5">
+        <div className="flex gap-10 px-8 py-6 border-t border-gray-100">
           <div className="w-48 flex-shrink-0 pt-2">
-            <Label className="text-sm font-medium text-foreground">
+            <Label className="text-sm font-medium text-gray-800">
               Member Since
             </Label>
           </div>
           <div className="flex-1 max-w-sm">
-            <p className="text-sm text-muted-foreground pt-2">
+            <p className="text-sm text-gray-500 pt-2">
               {user?.created_at ? new Date(user.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : "N/A"}
             </p>
           </div>
         </div>
 
         {/* Save Footer */}
-        <div className="border-t border-gray-200 bg-gray-50/50 px-6 py-3 flex items-center justify-between">
+        <div className="border-t border-gray-100 bg-gray-50/30 px-8 py-4 flex items-center justify-between">
           <div>
             {hasUnsavedChanges && (
               <p className="text-xs text-amber-600 font-medium">You have unsaved changes</p>

@@ -5,6 +5,7 @@ import Link, { useLinkStatus } from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { DiscordModal } from "@/components/discord-modal";
+import { ShareModal } from "@/components/share-modal";
 import {
   Sheet,
   SheetContent,
@@ -171,10 +172,10 @@ function DashboardSidebarNavLink({
       onMouseEnter={prefetchRoute}
       onFocus={prefetchRoute}
       className={cn(
-        "w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150",
+        "w-full flex items-center gap-2.5 h-10 px-3 rounded-xl text-[13px] transition-all duration-150",
         active
-          ? "bg-white/[0.12] text-white font-medium"
-          : "text-gray-300 hover:text-white hover:bg-white/[0.08] active:bg-white/[0.12]"
+          ? "bg-white/[0.1] text-white font-medium shadow-sm shadow-white/[0.03]"
+          : "text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] active:bg-white/[0.1]"
       )}
     >
       <Icon size={18} strokeWidth={1.25} className={cn("shrink-0", active ? "opacity-100" : "opacity-70")} />
@@ -286,6 +287,7 @@ export function DashboardSidebar({
   const [userId, setUserId] = useState<string | null>(null);
   const [showBankConnected, setShowBankConnected] = useState(false);
   const [showDiscordModal, setShowDiscordModal] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
 
   const pathname = usePathname();
   const [optimisticPath, setOptimisticPath] = useState<string | null>(null);
@@ -601,7 +603,7 @@ export function DashboardSidebar({
   function renderSidebarPanel() {
     return (
       <div
-        className="flex flex-col h-full bg-[#131525] group/sidebar"
+        className="flex flex-col h-full bg-[#0f1117] group/sidebar"
       >
         {/* Bank Information Connected — shown after onboarding redirect */}
         {showBankConnected && (
@@ -732,7 +734,7 @@ export function DashboardSidebar({
                   <button
                     key="search"
                     onClick={() => setSearchOpen(true)}
-                    className="w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150 text-gray-300 hover:text-white hover:bg-white/[0.08] active:bg-white/[0.12]"
+                    className="w-full flex items-center gap-2.5 h-10 px-3 rounded-xl text-[13px] transition-all duration-150 text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] active:bg-white/[0.1]"
                   >
                     <Search size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
                     <span className="flex-1 truncate text-left">{item.label}</span>
@@ -779,24 +781,22 @@ export function DashboardSidebar({
 
         {/* Footer */}
         <div className="px-3 pb-3 space-y-2.5">
-          {/* Affiliate link — card-like row */}
-          <a
-            href="https://kloudboard.firstpromoter.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-3 transition-colors hover:bg-white/[0.08]"
+          {/* Affiliate — opens share modal */}
+          <button
+            onClick={() => setShowShareModal(true)}
+            className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-3 transition-all duration-200 hover:bg-white/[0.06] hover:border-white/[0.1] w-full text-left"
           >
             <div className="min-w-0">
               <p className="text-[13px] font-medium text-gray-200 truncate">Share kloudboard</p>
               <p className="text-[11px] text-gray-500 truncate">40% lifetime commission</p>
             </div>
             <Gift className="h-4 w-4 shrink-0 text-gray-400" />
-          </a>
+          </button>
 
           {/* Discord link — opens modal */}
           <button
             onClick={() => setShowDiscordModal(true)}
-            className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-3 transition-colors hover:bg-white/[0.08] w-full text-left"
+            className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-3 transition-all duration-200 hover:bg-white/[0.06] hover:border-white/[0.1] w-full text-left"
           >
             <div className="min-w-0">
               <p className="text-[13px] font-medium text-gray-200 truncate">Join Discord</p>
@@ -881,7 +881,7 @@ export function DashboardSidebar({
           <SheetContent
             side="left"
             forceMount
-            className="p-0 w-[272px] mobile-sidebar-sheet overflow-hidden bg-[#131525] border-r-0"
+            className="p-0 w-[272px] mobile-sidebar-sheet overflow-hidden bg-[#0f1117] border-r-0"
           >
             <VisuallyHidden>
               <SheetTitle>Navigation Menu</SheetTitle>
@@ -904,6 +904,9 @@ export function DashboardSidebar({
 
       {/* Global Search Modal */}
       <GlobalSearchModal open={searchOpen} onOpenChange={setSearchOpen} currentProjectId={currentProjectId} />
+
+      {/* Share Modal */}
+      <ShareModal open={showShareModal} onClose={() => setShowShareModal(false)} />
 
       {/* Discord Modal */}
       <DiscordModal open={showDiscordModal} onClose={() => setShowDiscordModal(false)} />

@@ -91,7 +91,19 @@ const nextConfig: NextConfig = {
       process.env.NEXT_PUBLIC_BACKEND_URL ||
       "http://localhost:5000";
     const base = backendUrl.replace(/\/$/, "").replace(/\/api$/, "");
+    const posthogHost = process.env.NEXT_PUBLIC_POSTHOG_HOST || "";
+    const posthogAssetHost = posthogHost.replace("i.posthog.com", "assets.i.posthog.com");
     return {
+      beforeFiles: [
+        {
+          source: "/ingest/static/:path*",
+          destination: `${posthogAssetHost}/static/:path*`,
+        },
+        {
+          source: "/ingest/:path*",
+          destination: `${posthogHost}/:path*`,
+        },
+      ],
       fallback: [
         {
           // Exclude: member-permissions, stages, and permissions (list + by-role PATCH)

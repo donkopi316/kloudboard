@@ -1,10 +1,18 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { Analytics } from "@vercel/analytics/react";
 import { ConsoleFilter } from "@/components/console-filter";
 import { Providers } from "./providers";
+
+const inter = Inter({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-inter",
+  weight: ["300", "400", "500", "600", "700"],
+});
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -107,8 +115,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full">
-      <body className="antialiased bg-background text-foreground">
+    <html lang="en" className={`h-full ${inter.variable}`}>
+      <body className={`${inter.className} antialiased bg-background text-foreground`}>
         {process.env.NEXT_PUBLIC_FIRSTPROMOTER_ENABLED === "true" && (
           <>
             <Script src="/fprmain.js" strategy="beforeInteractive" />

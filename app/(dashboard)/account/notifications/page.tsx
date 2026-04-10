@@ -266,14 +266,14 @@ export default function NotificationSettingsPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Notifications</h1>
+        <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-gray-900">Notifications</h1>
         <p className="text-sm text-gray-600 mt-1">
           Manage how you receive notifications and alerts
         </p>
       </div>
 
       {/* Chat Notifications Card */}
-      <div className="border border-gray-200 rounded-xl overflow-hidden">
+      <div className="border border-gray-200/60 rounded-2xl overflow-hidden bg-white shadow-sm">
         <div className="px-6 py-4 flex items-center gap-3">
           <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center">
             <MessageSquare className="h-4 w-4 text-white" />
@@ -337,7 +337,7 @@ export default function NotificationSettingsPage() {
       </div>
 
       {/* General Notifications Card */}
-      <div className="border border-gray-200 rounded-xl overflow-hidden">
+      <div className="border border-gray-200/60 rounded-2xl overflow-hidden bg-white shadow-sm">
         <div className="px-6 py-4 flex items-center gap-3">
           <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center">
             <Bell className="h-4 w-4 text-white" />
@@ -371,7 +371,7 @@ export default function NotificationSettingsPage() {
       </div>
 
       {/* Audio Settings Card */}
-      <div className="border border-gray-200 rounded-xl overflow-hidden">
+      <div className="border border-gray-200/60 rounded-2xl overflow-hidden bg-white shadow-sm">
         <div className="px-6 py-4 flex items-center gap-3">
           <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center">
             <Volume2 className="h-4 w-4 text-white" />
@@ -433,7 +433,7 @@ export default function NotificationSettingsPage() {
         const SHOW_EMAIL_NOTIFICATIONS_UI = false;
         if (!SHOW_EMAIL_NOTIFICATIONS_UI) {
           return (
-            <div className="border border-gray-200 rounded-xl overflow-hidden">
+            <div className="border border-gray-200/60 rounded-2xl overflow-hidden bg-white shadow-sm">
               <div className="px-6 py-4 flex items-center gap-3">
                 <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center">
                   <Mail className="h-4 w-4 text-white" />
@@ -452,7 +452,7 @@ export default function NotificationSettingsPage() {
           );
         }
         return (
-          <div className="border border-gray-200 rounded-xl overflow-hidden">
+          <div className="border border-gray-200/60 rounded-2xl overflow-hidden bg-white shadow-sm">
             <div className="px-6 py-4 flex items-center gap-3">
               <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center">
                 <Mail className="h-4 w-4 text-white" />

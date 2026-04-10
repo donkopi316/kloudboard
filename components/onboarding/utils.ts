@@ -15,6 +15,10 @@ export function getIcon(iconName: string | null, customIcon?: boolean): IconData
   return getBrandIcon(iconName) ?? null;
 }
 
+/**
+ * Validates a step in the consolidated 4-step owner onboarding flow.
+ * Step 1 (About you) validation is handled separately since it uses profile data.
+ */
 export function isStepValid(
   step: number,
   formData: {
@@ -26,25 +30,25 @@ export function isStepValid(
     selectedPlatforms: string[];
     otherPlatformText: string;
     selectedFormats: string[];
-    paymentMethod: string;
-    selectedPaymentApps: string[];
   }
 ): boolean {
   switch (step) {
+    // Step 1 (about you) and Step 2 (schedule) use profile data — validated in the modal
     case 1:
-      return !!formData.projectName;
     case 2:
-      return !!formData.usageType;
+      return true;
+    // Step 3: project name + usage type + team size
     case 3:
-      return !!formData.teamSize;
+      return !!(formData.projectName.trim() && formData.usageType && formData.teamSize);
+    // Step 4: tools + platforms + content formats
     case 4:
-      return formData.selectedTools.length > 0 && (!formData.selectedTools.includes("other") || !!formData.otherToolText.trim());
-    case 5:
-      return formData.selectedPlatforms.length > 0 && (!formData.selectedPlatforms.includes("other") || !!formData.otherPlatformText.trim());
-    case 6:
-      return formData.selectedFormats.length > 0;
-    case 7:
-      return !!formData.paymentMethod && (formData.paymentMethod !== "manual" || formData.selectedPaymentApps.length > 0);
+      return (
+        formData.selectedTools.length > 0 &&
+        (!formData.selectedTools.includes("other") || !!formData.otherToolText.trim()) &&
+        formData.selectedPlatforms.length > 0 &&
+        (!formData.selectedPlatforms.includes("other") || !!formData.otherPlatformText.trim()) &&
+        formData.selectedFormats.length > 0
+      );
     default:
       return false;
   }

@@ -34,7 +34,7 @@ export interface ChannelMember {
   is_starred?: boolean;
 }
 
-export type ChannelMessageType = 'text' | 'attachment' | 'gif';
+export type ChannelMessageType = 'text' | 'attachment' | 'gif' | 'voice';
 
 export interface ChannelMessage {
   id: string;
@@ -71,6 +71,15 @@ export interface ChannelMessage {
     provider?: 'giphy' | string;
     id?: string;
     title?: string | null;
+  } | null;
+  /**
+   * Optional metadata for voice messages. The URL points to the uploaded
+   * audio file (WebM/Opus) in B2 storage.
+   */
+  voice_metadata?: {
+    url: string;
+    duration: number;
+    transcription?: string | null;
   } | null;
 }
 

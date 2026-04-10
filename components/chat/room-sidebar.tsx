@@ -23,17 +23,11 @@ import { createClient } from "@/lib/supabase/client";
 import { Input } from "@/components/ui/input";
 import {
   DndContext,
-  DragOverlay,
   type DragEndEvent,
-  type DragStartEvent,
   PointerSensor,
   useSensor,
   useSensors,
   closestCenter,
-  closestCorners,
-  pointerWithin,
-  type CollisionDetection,
-  useDroppable,
 } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -41,8 +35,9 @@ import {
   arrayMove,
   useSortable,
 } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle, Mail, Briefcase, Loader2, MessageSquare, ChevronRight, ChevronDown, FolderPlus, Trash2, X } from "lucide-react";
+import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle, Mail, Briefcase, Loader2, MessageSquare, ChevronRight, ChevronDown, FolderPlus, Trash2, X, FolderOpen, MoreHorizontal, Pencil } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -50,8 +45,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -155,25 +148,8 @@ function buildChannelReorderPayload(
   return items;
 }
 
-/** Multiple SortableContexts need pointer-friendly collision; closestCenter often misses cross-list drops. */
-const mainChannelsCollisionDetection: CollisionDetection = (args) => {
-  const within = pointerWithin(args);
-  if (within.length > 0) return within;
-  return closestCorners(args);
-};
 
-function findChannelBucketKey(
-  channelId: string,
-  sortedCats: ChannelCategory[],
-  byCat: Map<string, ChatChannelWithMembers[]>,
-  unc: ChatChannelWithMembers[]
-): string | null | undefined {
-  for (const c of sortedCats) {
-    if (byCat.get(c.id)?.some((ch) => ch.id === channelId)) return c.id;
-  }
-  if (unc.some((ch) => ch.id === channelId)) return null;
-  return undefined;
-}
+/** Check if a drop ID targets the uncategorized zone. */
 
 interface TeamMember {
   id: string;
@@ -266,8 +242,8 @@ export function RoomSidebar({
   const [createCategoryLoading, setCreateCategoryLoading] = useState(false);
   const [categoryToDelete, setCategoryToDelete] = useState<ChannelCategory | null>(null);
   const [deleteCategoryLoading, setDeleteCategoryLoading] = useState(false);
-  /** Renders channel under DragOverlay so cross-category drags are not clipped by scroll overflow. */
-  const [mainChannelsDragId, setMainChannelsDragId] = useState<string | null>(null);
+  const [renamingCategoryId, setRenamingCategoryId] = useState<string | null>(null);
+  const [renameCategoryValue, setRenameCategoryValue] = useState("");
   const supabaseRef = useRef(createClient());
   const orderSnapshotRef = useRef({
     starredIds: [] as string[],
@@ -399,13 +375,6 @@ export function RoomSidebar({
     [visibleDmMembers, sidebarOrder?.dmMembers]
   );
 
-  const mainChannelsDragChannel = useMemo(
-    () =>
-      mainChannelsDragId
-        ? mainChannelsOrdered.find((c) => c.id === mainChannelsDragId) ?? null
-        : null,
-    [mainChannelsDragId, mainChannelsOrdered]
-  );
 
   orderSnapshotRef.current = {
     starredIds: starredChannelsOrdered.map((c) => c.id),
@@ -467,135 +436,6 @@ export function RoomSidebar({
     ]
   );
 
-  const handleDragEndMain = useCallback(
-    (event: DragEndEvent) => {
-      const { active, over } = event;
-      if (!over || !isOwner) return;
-      const activeId = String(active.id);
-      const overId = String(over.id);
-      if (activeId === overId) return;
-
-      const byCat = new Map<string, ChatChannelWithMembers[]>();
-      sortedCategories.forEach((c) => {
-        byCat.set(c.id, [...(channelsByCategoryId.get(c.id) || [])]);
-      });
-      let unc = [...uncategorizedChannels];
-
-      const resolveBucketKeyForOver = (): string | null | undefined => {
-        if (overId.startsWith("cat-drop-")) {
-          return overId === "cat-drop-uncat"
-            ? null
-            : overId.replace("cat-drop-", "");
-        }
-        return findChannelBucketKey(
-          overId,
-          sortedCategories,
-          byCat,
-          unc
-        );
-      };
-
-      const removeChannel = (
-        chId: string
-      ): ChatChannelWithMembers | undefined => {
-        for (const c of sortedCategories) {
-          const arr = byCat.get(c.id);
-          if (!arr) continue;
-          const i = arr.findIndex((x) => x.id === chId);
-          if (i >= 0) {
-            const [removed] = arr.splice(i, 1);
-            return removed;
-          }
-        }
-        const i = unc.findIndex((x) => x.id === chId);
-        if (i >= 0) {
-          const [removed] = unc.splice(i, 1);
-          return removed;
-        }
-        return undefined;
-      };
-
-      if (overId.startsWith("cat-drop-")) {
-        const targetKey =
-          overId === "cat-drop-uncat"
-            ? null
-            : overId.replace("cat-drop-", "");
-        const moved = removeChannel(activeId);
-        if (!moved) return;
-        const updated: ChatChannelWithMembers = {
-          ...moved,
-          category_id: targetKey,
-        };
-        if (targetKey === null) {
-          unc.push(updated);
-        } else {
-          const list = byCat.get(targetKey);
-          if (list) list.push(updated);
-        }
-        void postChannelReorder(
-          buildChannelReorderPayload(sortedCategories, unc, byCat)
-        );
-        return;
-      }
-
-      const fromKey = findChannelBucketKey(
-        activeId,
-        sortedCategories,
-        byCat,
-        unc
-      );
-      const toKey = resolveBucketKeyForOver();
-      if (fromKey === undefined || toKey === undefined) return;
-
-      if (fromKey === toKey) {
-        const list =
-          fromKey === null ? unc : (byCat.get(fromKey) as ChatChannelWithMembers[]);
-        const oldIndex = list.findIndex((c) => c.id === activeId);
-        const newIndex = list.findIndex((c) => c.id === overId);
-        if (oldIndex < 0 || newIndex < 0) return;
-        const nextList = arrayMove(list, oldIndex, newIndex);
-        if (fromKey === null) {
-          unc = nextList;
-        } else {
-          byCat.set(fromKey, nextList);
-        }
-        void postChannelReorder(
-          buildChannelReorderPayload(sortedCategories, unc, byCat)
-        );
-        return;
-      }
-
-      const moved = removeChannel(activeId);
-      if (!moved) return;
-      const updated: ChatChannelWithMembers = {
-        ...moved,
-        category_id: toKey,
-      };
-      const targetList =
-        toKey === null ? unc : (byCat.get(toKey) as ChatChannelWithMembers[]);
-      const overIndex = targetList.findIndex((c) => c.id === overId);
-      if (overIndex < 0) {
-        targetList.push(updated);
-      } else {
-        targetList.splice(overIndex, 0, updated);
-      }
-      if (toKey === null) {
-        unc = targetList;
-      } else {
-        byCat.set(toKey, targetList);
-      }
-      void postChannelReorder(
-        buildChannelReorderPayload(sortedCategories, unc, byCat)
-      );
-    },
-    [
-      isOwner,
-      sortedCategories,
-      channelsByCategoryId,
-      uncategorizedChannels,
-      postChannelReorder,
-    ]
-  );
 
   const handleDragEndDm = useCallback(
     (event: DragEndEvent) => {
@@ -688,6 +528,65 @@ export function RoomSidebar({
       setDeleteCategoryLoading(false);
     }
   }, [categoryToDelete, isOwner, projectId, onChannelsRefresh, toast]);
+
+  const handleRenameCategory = useCallback(
+    async (categoryId: string) => {
+      const name = renameCategoryValue.trim();
+      if (!name || !isOwner) return;
+      try {
+        const res = await apiFetch(
+          `/api/projects/${projectId}/chat/categories/${categoryId}`,
+          { method: "PATCH", body: JSON.stringify({ name }) }
+        );
+        if (!res.ok) throw new Error(await res.text());
+        setRenamingCategoryId(null);
+        setRenameCategoryValue("");
+        onChannelsRefresh();
+      } catch {
+        toast({
+          title: "Error",
+          description: "Failed to rename category",
+          variant: "destructive",
+        });
+      }
+    },
+    [renameCategoryValue, isOwner, projectId, onChannelsRefresh, toast]
+  );
+
+  const handleMoveChannelToCategory = useCallback(
+    (channelId: string, categoryId: string | null) => {
+      if (!isOwner) return;
+      const byCat = new Map<string, ChatChannelWithMembers[]>();
+      sortedCategories.forEach(c => byCat.set(c.id, [...(channelsByCategoryId.get(c.id) || [])]));
+      let unc = [...uncategorizedChannels];
+
+      // Remove from current location
+      let moved: ChatChannelWithMembers | undefined;
+      for (const c of sortedCategories) {
+        const arr = byCat.get(c.id)!;
+        const i = arr.findIndex(x => x.id === channelId);
+        if (i >= 0) { [moved] = arr.splice(i, 1); break; }
+      }
+      if (!moved) {
+        const i = unc.findIndex(x => x.id === channelId);
+        if (i >= 0) [moved] = unc.splice(i, 1);
+      }
+      if (!moved) return;
+
+      // Insert into target
+      const updated = { ...moved, category_id: categoryId };
+      if (categoryId === null) {
+        unc.push(updated);
+      } else {
+        const list = byCat.get(categoryId);
+        if (list) list.push(updated);
+      }
+
+      void postChannelReorder(buildChannelReorderPayload(sortedCategories, unc, byCat));
+      onChannelsRefresh();
+    },
+    [isOwner, sortedCategories, channelsByCategoryId, uncategorizedChannels, postChannelReorder, onChannelsRefresh]
+  );
 
   const dmChannelsByUserId = new Map<string, ChatChannelWithMembers>();
   dmChannels.forEach(channel => {
@@ -874,6 +773,7 @@ export function RoomSidebar({
                                 teamMembers={teamMembers}
                                 isOnline={isOnline}
                                 isStarred={true}
+                                compact
                               />
                             </SortableChannelRow>
                           ))}
@@ -889,26 +789,36 @@ export function RoomSidebar({
                     <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide flex-1">
                       Channels
                     </span>
+                    <TooltipProvider delayDuration={300}>
                     {can("chat_create_channels") && isOwner && (
-                      <button
-                        type="button"
-                        onClick={() => setCreateCategoryOpen(true)}
-                        className="h-5 w-5 rounded flex items-center justify-center text-muted-foreground/30 hover:text-muted-foreground transition-colors"
-                        title="Add category"
-                      >
-                        <FolderPlus className="h-3.5 w-3.5" />
-                      </button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            onClick={() => setCreateCategoryOpen(true)}
+                            className="h-6 w-6 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                          >
+                            <FolderPlus className="h-3.5 w-3.5" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top" className="text-xs">New category</TooltipContent>
+                      </Tooltip>
                     )}
                     {can("chat_create_channels") && (
-                      <button
-                        type="button"
-                        onClick={onCreateChannel}
-                        className="h-5 w-5 rounded flex items-center justify-center text-muted-foreground/30 hover:text-muted-foreground transition-colors"
-                        title="New channel"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            onClick={onCreateChannel}
+                            className="h-6 w-6 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top" className="text-xs">New channel</TooltipContent>
+                      </Tooltip>
                     )}
+                    </TooltipProvider>
                   </div>
                   {mainChannelsOrdered.length === 0 &&
                   sortedCategories.length === 0 ? (
@@ -917,224 +827,32 @@ export function RoomSidebar({
                       <span>No channels yet</span>
                     </div>
                   ) : (
-                    <DndContext
+                    <FlatChannelList
+                      sortedCategories={sortedCategories}
+                      channelsByCategoryId={channelsByCategoryId}
+                      uncategorizedChannels={uncategorizedChannels}
+                      categoryCollapsed={categoryCollapsed}
+                      toggleCategoryCollapsed={toggleCategoryCollapsed}
+                      renamingCategoryId={renamingCategoryId}
+                      renameCategoryValue={renameCategoryValue}
+                      setRenameCategoryValue={setRenameCategoryValue}
+                      setRenamingCategoryId={setRenamingCategoryId}
+                      handleRenameCategory={handleRenameCategory}
+                      setCategoryToDelete={setCategoryToDelete}
+                      can={can}
+                      isOwner={isOwner}
+                      isInboxOpen={isInboxOpen}
+                      selectedChannelId={selectedChannelId}
+                      onChannelSelect={onChannelSelect}
+                      userId={userId}
+                      teamMembers={teamMembers}
+                      isOnline={isOnline}
+                      handleMoveChannelToCategory={handleMoveChannelToCategory}
+                      postChannelReorder={postChannelReorder}
                       sensors={sensors}
-                      collisionDetection={mainChannelsCollisionDetection}
-                      onDragStart={(e: DragStartEvent) => {
-                        if (!isOwner) return;
-                        setMainChannelsDragId(String(e.active.id));
-                      }}
-                      onDragEnd={(e: DragEndEvent) => {
-                        try {
-                          handleDragEndMain(e);
-                        } finally {
-                          setMainChannelsDragId(null);
-                        }
-                      }}
-                      onDragCancel={() => setMainChannelsDragId(null)}
-                    >
-                      <div className="space-y-2">
-                        {sortedCategories.map((cat) => {
-                          const list = channelsByCategoryId.get(cat.id) || [];
-                          const collapsed = categoryCollapsed[cat.id];
-                          return (
-                            <div key={cat.id} className="space-y-px">
-                              <CategoryDropHeader dropId={`cat-drop-${cat.id}`}>
-                                <div className="space-y-1">
-                                  <div className="flex items-center gap-0.5 pr-1 min-w-0">
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleCategoryCollapsed(cat.id)}
-                                      className="flex flex-1 min-w-0 items-center gap-1 px-2 py-1.5 text-left rounded-md hover:bg-gray-50/80"
-                                    >
-                                      {collapsed ? (
-                                        <ChevronRight className="h-3 w-3 text-muted-foreground/45 flex-shrink-0" />
-                                      ) : (
-                                        <ChevronDown className="h-3 w-3 text-muted-foreground/45 flex-shrink-0" />
-                                      )}
-                                      <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide truncate">
-                                        {cat.name}
-                                      </span>
-                                    </button>
-                                    {can("chat_create_channels") && isOwner && (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.preventDefault();
-                                          e.stopPropagation();
-                                          setCategoryToDelete(cat);
-                                        }}
-                                        className="flex-shrink-0 h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground/35 hover:text-destructive hover:bg-red-50 transition-colors"
-                                        title="Delete category"
-                                        aria-label={`Delete category ${cat.name}`}
-                                      >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                      </button>
-                                    )}
-                                  </div>
-                                  {!collapsed &&
-                                    list.length === 0 &&
-                                    isOwner && (
-                                      <div className="mx-1 mb-0.5 min-h-[36px] rounded-lg border border-dashed border-muted-foreground/25 flex items-center justify-center px-2 text-[11px] text-muted-foreground/45 text-center">
-                                        Drop a channel here
-                                      </div>
-                                    )}
-                                </div>
-                              </CategoryDropHeader>
-                              {!collapsed && list.length > 0 && (
-                                <SortableContext
-                                  id={`main-cat-${cat.id}`}
-                                  items={list.map((c) => c.id)}
-                                  strategy={verticalListSortingStrategy}
-                                >
-                                  <div className="space-y-px">
-                                    {list.map((channel) => (
-                                      <SortableChannelRow
-                                        key={channel.id}
-                                        id={channel.id}
-                                        dragDisabled={!isOwner}
-                                        ghostWhileDragging={isOwner}
-                                      >
-                                        <ChannelConversationItem
-                                          channel={channel}
-                                          isSelected={
-                                            !isInboxOpen &&
-                                            channel.id === selectedChannelId
-                                          }
-                                          onClick={() =>
-                                            onChannelSelect(channel.id)
-                                          }
-                                          userId={userId}
-                                          teamMembers={teamMembers}
-                                          isOnline={isOnline}
-                                        />
-                                      </SortableChannelRow>
-                                    ))}
-                                  </div>
-                                </SortableContext>
-                              )}
-                            </div>
-                          );
-                        })}
-                        {sortedCategories.length > 0 &&
-                          (uncategorizedChannels.length > 0 || isOwner) && (
-                            <div className="space-y-px">
-                              <CategoryDropHeader dropId="cat-drop-uncat">
-                                <div className="space-y-1">
-                                  <div className="flex items-center gap-0.5 pr-1 min-w-0">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        toggleCategoryCollapsed(
-                                          SIDEBAR_NO_CATEGORY_COLLAPSE_KEY
-                                        )
-                                      }
-                                      className="flex flex-1 min-w-0 items-center gap-1 px-2 py-1.5 text-left rounded-md hover:bg-gray-50/80"
-                                    >
-                                      {categoryCollapsed[
-                                        SIDEBAR_NO_CATEGORY_COLLAPSE_KEY
-                                      ] ? (
-                                        <ChevronRight className="h-3 w-3 text-muted-foreground/45 flex-shrink-0" />
-                                      ) : (
-                                        <ChevronDown className="h-3 w-3 text-muted-foreground/45 flex-shrink-0" />
-                                      )}
-                                      <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide truncate">
-                                        No category
-                                      </span>
-                                    </button>
-                                  </div>
-                                  {!categoryCollapsed[
-                                    SIDEBAR_NO_CATEGORY_COLLAPSE_KEY
-                                  ] &&
-                                    uncategorizedChannels.length === 0 &&
-                                    isOwner && (
-                                      <div className="mx-1 mb-0.5 min-h-[36px] rounded-lg border border-dashed border-muted-foreground/25 flex items-center justify-center px-2 text-[11px] text-muted-foreground/45 text-center">
-                                        Drop a channel here
-                                      </div>
-                                    )}
-                                </div>
-                              </CategoryDropHeader>
-                              {!categoryCollapsed[
-                                SIDEBAR_NO_CATEGORY_COLLAPSE_KEY
-                              ] &&
-                                uncategorizedChannels.length > 0 && (
-                                  <SortableContext
-                                    id="main-uncat"
-                                    items={uncategorizedChannels.map(
-                                      (c) => c.id
-                                    )}
-                                    strategy={verticalListSortingStrategy}
-                                  >
-                                    <div className="space-y-px">
-                                      {uncategorizedChannels.map((channel) => (
-                                        <SortableChannelRow
-                                          key={channel.id}
-                                          id={channel.id}
-                                          dragDisabled={!isOwner}
-                                          ghostWhileDragging={isOwner}
-                                        >
-                                          <ChannelConversationItem
-                                            channel={channel}
-                                            isSelected={
-                                              !isInboxOpen &&
-                                              channel.id === selectedChannelId
-                                            }
-                                            onClick={() =>
-                                              onChannelSelect(channel.id)
-                                            }
-                                            userId={userId}
-                                            teamMembers={teamMembers}
-                                            isOnline={isOnline}
-                                          />
-                                        </SortableChannelRow>
-                                      ))}
-                                    </div>
-                                  </SortableContext>
-                                )}
-                            </div>
-                          )}
-                        {sortedCategories.length === 0 &&
-                          uncategorizedChannels.length > 0 && (
-                            <SortableContext
-                              id="main-uncat"
-                              items={uncategorizedChannels.map((c) => c.id)}
-                              strategy={verticalListSortingStrategy}
-                            >
-                              <div className="space-y-px">
-                                {uncategorizedChannels.map((channel) => (
-                                  <SortableChannelRow
-                                    key={channel.id}
-                                    id={channel.id}
-                                    dragDisabled={!isOwner}
-                                    ghostWhileDragging={isOwner}
-                                  >
-                                    <ChannelConversationItem
-                                      channel={channel}
-                                      isSelected={
-                                        !isInboxOpen &&
-                                        channel.id === selectedChannelId
-                                      }
-                                      onClick={() =>
-                                        onChannelSelect(channel.id)
-                                      }
-                                      userId={userId}
-                                      teamMembers={teamMembers}
-                                      isOnline={isOnline}
-                                    />
-                                  </SortableChannelRow>
-                                ))}
-                              </div>
-                            </SortableContext>
-                          )}
-                      </div>
-                      <DragOverlay dropAnimation={null}>
-                        {mainChannelsDragChannel ? (
-                          <MainChannelDragOverlay
-                            channel={mainChannelsDragChannel}
-                          />
-                        ) : null}
-                      </DragOverlay>
-                    </DndContext>
+                      projectId={projectId}
+                      onChannelsRefresh={onChannelsRefresh}
+                    />
                   )}
                 </div>
 
@@ -1202,33 +920,54 @@ export function RoomSidebar({
         </div>
       </div>
       <Dialog open={createCategoryOpen} onOpenChange={setCreateCategoryOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>New category</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleCreateCategory} className="space-y-4">
-            <Input
-              placeholder="Category name"
-              value={newCategoryName}
-              onChange={(e) => setNewCategoryName(e.target.value)}
-              className="h-10"
-              autoFocus
-            />
-            <DialogFooter>
+        <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white rounded-2xl">
+          <DialogTitle className="sr-only">New category</DialogTitle>
+
+          {/* Header */}
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
+            <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
+              <FolderOpen className="h-4 w-4 text-gray-500" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h2 className="text-base font-semibold text-gray-900">New category</h2>
+              <p className="text-xs text-gray-500">Group your channels together</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleCreateCategory}>
+            <div className="px-5 py-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-gray-500">Name</label>
+                <Input
+                  placeholder="Category name"
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  className="h-9 text-sm"
+                  autoFocus
+                />
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
+                size="sm"
                 onClick={() => setCreateCategoryOpen(false)}
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={createCategoryLoading || !newCategoryName.trim()}>
-                {createCategoryLoading && (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                )}
+              <Button
+                type="submit"
+                size="sm"
+                disabled={createCategoryLoading || !newCategoryName.trim()}
+                className="bg-gray-900 text-white hover:bg-gray-800"
+              >
+                {createCategoryLoading && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
                 Create
               </Button>
-            </DialogFooter>
+            </div>
           </form>
         </DialogContent>
       </Dialog>
@@ -1239,27 +978,38 @@ export function RoomSidebar({
           if (!open && !deleteCategoryLoading) setCategoryToDelete(null);
         }}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this category?</AlertDialogTitle>
-            <AlertDialogDescription>
+        <AlertDialogContent className="p-0 gap-0 max-w-sm overflow-hidden" onClose={() => { if (!deleteCategoryLoading) setCategoryToDelete(null); }}>
+          {/* Header */}
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
+            <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+              <Trash2 className="h-4 w-4 text-red-500" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <AlertDialogTitle className="text-base font-semibold text-gray-900">Delete this category?</AlertDialogTitle>
+            </div>
+          </div>
+
+          <div className="px-5 py-4">
+            <AlertDialogDescription className="text-sm text-gray-500 leading-relaxed">
               {categoryToDelete
                 ? `Channels in "${categoryToDelete.name}" will appear outside any category in the sidebar. This removes the category for everyone on the team.`
                 : null}
             </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteCategoryLoading}>
+          </div>
+
+          <AlertDialogFooter className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 sm:space-x-0">
+            <AlertDialogCancel disabled={deleteCategoryLoading} className="rounded-xl mt-0">
               Cancel
             </AlertDialogCancel>
             <Button
               type="button"
-              variant="destructive"
+              size="sm"
               disabled={deleteCategoryLoading}
               onClick={() => void confirmDeleteCategory()}
+              className="bg-red-600 text-white hover:bg-red-700 rounded-xl"
             >
               {deleteCategoryLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 "Delete category"
               )}
@@ -1271,51 +1021,368 @@ export function RoomSidebar({
   );
 }
 
-function MainChannelDragOverlay({
-  channel,
+
+/**
+ * Single flat list of all channels with category headers as non-draggable dividers.
+ * Channels can be dragged anywhere in the list. After drop, category assignment
+ * is derived from position relative to category headers.
+ */
+function FlatChannelList({
+  sortedCategories, channelsByCategoryId, uncategorizedChannels,
+  categoryCollapsed, toggleCategoryCollapsed,
+  renamingCategoryId, renameCategoryValue, setRenameCategoryValue, setRenamingCategoryId,
+  handleRenameCategory, setCategoryToDelete,
+  can, isOwner, isInboxOpen, selectedChannelId, onChannelSelect,
+  userId, teamMembers, isOnline,
+  handleMoveChannelToCategory, postChannelReorder, sensors, projectId, onChannelsRefresh,
 }: {
-  channel: ChatChannelWithMembers;
+  sortedCategories: ChannelCategory[];
+  channelsByCategoryId: Map<string, ChatChannelWithMembers[]>;
+  uncategorizedChannels: ChatChannelWithMembers[];
+  categoryCollapsed: Record<string, boolean>;
+  toggleCategoryCollapsed: (key: string) => void;
+  renamingCategoryId: string | null;
+  renameCategoryValue: string;
+  setRenameCategoryValue: (v: string) => void;
+  setRenamingCategoryId: (v: string | null) => void;
+  handleRenameCategory: (id: string) => void;
+  setCategoryToDelete: (cat: ChannelCategory) => void;
+  can: (key: string) => boolean;
+  isOwner: boolean;
+  isInboxOpen: boolean;
+  selectedChannelId: string | null;
+  onChannelSelect: (id: string) => void;
+  userId: string;
+  teamMembers: TeamMember[];
+  isOnline: (userId: string) => boolean;
+  handleMoveChannelToCategory: (channelId: string, categoryId: string | null) => void;
+  postChannelReorder: (items: { channel_id: string; category_id: string | null; sidebar_position: number }[]) => void;
+  sensors: ReturnType<typeof useSensors>;
+  projectId: string;
+  onChannelsRefresh: () => void;
 }) {
-  const name = channel.name || "Unnamed Channel";
-  const lastMessage = (channel as { last_message?: { content?: string } })
-    .last_message;
-  const preview = lastMessage?.content || "No messages yet";
+  const CAT_PREFIX = "__cat__";
+  const GAP_PREFIX = "__gap__";
+
+  // Build the "source of truth" flat order from props
+  const buildFlatFromProps = useCallback(() => {
+    const items: string[] = [];
+    // Uncategorized first
+    for (const ch of uncategorizedChannels) items.push(ch.id);
+    // Then each category
+    for (let i = 0; i < sortedCategories.length; i++) {
+      items.push(GAP_PREFIX + i);
+      items.push(CAT_PREFIX + sortedCategories[i].id);
+      if (!categoryCollapsed[sortedCategories[i].id]) {
+        for (const ch of (channelsByCategoryId.get(sortedCategories[i].id) || [])) items.push(ch.id);
+      }
+    }
+    if (sortedCategories.length > 0) items.push(GAP_PREFIX + "end");
+    return items;
+  }, [uncategorizedChannels, sortedCategories, channelsByCategoryId, categoryCollapsed]);
+
+  const [flatItems, setFlatItems] = useState<string[]>(buildFlatFromProps);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+
+  // Track a fingerprint of the source data to detect genuine external changes
+  const sourceFingerprint = useMemo(() => {
+    const ids: string[] = [];
+    for (const ch of uncategorizedChannels) ids.push(ch.id + ":" + (ch.category_id ?? ""));
+    for (const cat of sortedCategories) {
+      ids.push("CAT:" + cat.id);
+      for (const ch of (channelsByCategoryId.get(cat.id) || [])) ids.push(ch.id + ":" + cat.id);
+    }
+    return ids.join("|");
+  }, [uncategorizedChannels, sortedCategories, channelsByCategoryId]);
+
+  const lastFingerprintRef = useRef(sourceFingerprint);
+  // Ignore source changes for a short period after a drag to prevent bounce-back
+  const dragCooldownRef = useRef(false);
+
+  // Only rebuild flatItems when the source data genuinely changes (not from our own reorder)
+  useEffect(() => {
+    if (dragCooldownRef.current) return;
+    if (sourceFingerprint !== lastFingerprintRef.current) {
+      lastFingerprintRef.current = sourceFingerprint;
+      setFlatItems(buildFlatFromProps());
+    }
+  }, [sourceFingerprint, buildFlatFromProps]);
+
+  // All channels in a map for quick lookup
+  const allChannelsMap = useMemo(() => {
+    const map = new Map<string, ChatChannelWithMembers>();
+    for (const ch of uncategorizedChannels) map.set(ch.id, ch);
+    for (const [, list] of channelsByCategoryId) {
+      for (const ch of list) map.set(ch.id, ch);
+    }
+    return map;
+  }, [uncategorizedChannels, channelsByCategoryId]);
+
+  /** Derive category assignments + order from a flat item list */
+  const deriveFromFlat = (items: string[]) => {
+    const byCat = new Map<string, ChatChannelWithMembers[]>();
+    sortedCategories.forEach(c => byCat.set(c.id, []));
+    const unc: ChatChannelWithMembers[] = [];
+    const catOrder: string[] = [];
+    let currentCatId: string | null = null;
+
+    for (const id of items) {
+      if (id.startsWith(GAP_PREFIX)) { currentCatId = null; continue; }
+      if (id.startsWith(CAT_PREFIX)) {
+        currentCatId = id.slice(CAT_PREFIX.length);
+        catOrder.push(currentCatId);
+        continue;
+      }
+      const ch = allChannelsMap.get(id);
+      if (!ch) continue;
+      if (currentCatId === null) {
+        unc.push({ ...ch, category_id: null });
+      } else {
+        byCat.get(currentCatId)?.push({ ...ch, category_id: currentCatId });
+      }
+    }
+    return { byCat, unc, catOrder };
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || !isOwner) return;
+    const activeId = String(active.id);
+    const overId = String(over.id);
+    if (activeId === overId) return;
+    if (activeId.startsWith(GAP_PREFIX)) return;
+
+    // Prevent source data changes from overwriting for 2 seconds
+    dragCooldownRef.current = true;
+    setTimeout(() => { dragCooldownRef.current = false; }, 2000);
+
+    if (activeId.startsWith(CAT_PREFIX)) {
+      // ── Category drag: only reorder categories, don't touch channel assignments ──
+      const draggedCatId = activeId.slice(CAT_PREFIX.length);
+      const currentOrder = sortedCategories.map(c => c.id);
+      const oldIdx = currentOrder.indexOf(draggedCatId);
+      if (oldIdx < 0) return;
+
+      // Determine new position based on what we dropped on
+      let newIdx: number;
+      if (overId.startsWith(CAT_PREFIX)) {
+        newIdx = currentOrder.indexOf(overId.slice(CAT_PREFIX.length));
+      } else if (overId.startsWith(GAP_PREFIX)) {
+        // Gap index maps to category position
+        const gapKey = overId.slice(GAP_PREFIX.length);
+        if (gapKey === "end") {
+          newIdx = currentOrder.length - 1;
+        } else {
+          newIdx = Math.max(0, parseInt(gapKey, 10));
+          if (newIdx > oldIdx) newIdx = Math.min(newIdx, currentOrder.length - 1);
+        }
+      } else {
+        // Dropped on a channel — find which category that channel is in
+        const { catOrder: currentCatOrder } = deriveFromFlat(flatItems);
+        let targetCatId: string | null = null;
+        let inCat: string | null = null;
+        for (const id of flatItems) {
+          if (id.startsWith(GAP_PREFIX)) { inCat = null; continue; }
+          if (id.startsWith(CAT_PREFIX)) { inCat = id.slice(CAT_PREFIX.length); continue; }
+          if (id === overId) { targetCatId = inCat; break; }
+        }
+        if (targetCatId) {
+          newIdx = currentCatOrder.indexOf(targetCatId);
+        } else {
+          // Dropped on uncategorized channel — move to end
+          newIdx = currentOrder.length - 1;
+        }
+      }
+
+      if (newIdx < 0 || newIdx === oldIdx) return;
+      const newOrder = arrayMove(currentOrder, oldIdx, newIdx);
+
+      // Rebuild flat items with new category order but same channel assignments
+      const newFlat: string[] = [];
+      // Uncategorized channels first (from current flat)
+      for (const id of flatItems) {
+        if (id.startsWith(GAP_PREFIX) || id.startsWith(CAT_PREFIX)) break;
+        newFlat.push(id);
+      }
+      // Categories in new order
+      for (let i = 0; i < newOrder.length; i++) {
+        const catId = newOrder[i];
+        newFlat.push(GAP_PREFIX + i);
+        newFlat.push(CAT_PREFIX + catId);
+        const list = channelsByCategoryId.get(catId) || [];
+        if (!categoryCollapsed[catId]) {
+          for (const ch of list) newFlat.push(ch.id);
+        }
+      }
+      if (newOrder.length > 0) newFlat.push(GAP_PREFIX + "end");
+      // Uncategorized channels at the end (from current flat, after all categories)
+      let pastCategories = false;
+      for (let i = flatItems.length - 1; i >= 0; i--) {
+        if (flatItems[i].startsWith(GAP_PREFIX) && flatItems[i] === GAP_PREFIX + "end") { pastCategories = true; continue; }
+        if (pastCategories && !flatItems[i].startsWith(GAP_PREFIX) && !flatItems[i].startsWith(CAT_PREFIX)) {
+          // This is an uncategorized channel at the bottom — already added above
+        }
+      }
+
+      setFlatItems(newFlat);
+      lastFingerprintRef.current = "drag-" + Date.now();
+
+      // Save category positions
+      newOrder.forEach((catId, i) => {
+        void apiFetch(`/api/projects/${projectId}/chat/categories/${catId}`, {
+          method: "PATCH",
+          body: JSON.stringify({ position: i }),
+        });
+      });
+      // Also save channel order to reflect new category positions
+      const { byCat, unc } = deriveFromFlat(newFlat);
+      const orderedCats = newOrder.map(id => sortedCategories.find(c => c.id === id)!).filter(Boolean);
+      void postChannelReorder(buildChannelReorderPayload(orderedCats, unc, byCat));
+    } else {
+      // ── Channel drag: reorder within the flat list ──
+      const oldIndex = flatItems.indexOf(activeId);
+      const newIndex = flatItems.indexOf(overId);
+      if (oldIndex < 0 || newIndex < 0) return;
+      const reordered = arrayMove(flatItems, oldIndex, newIndex);
+
+      setFlatItems(reordered);
+
+      const { byCat, unc, catOrder } = deriveFromFlat(reordered);
+
+      lastFingerprintRef.current = (() => {
+        const ids: string[] = [];
+        for (const ch of unc) ids.push(ch.id + ":");
+        for (const catId of catOrder) {
+          ids.push("CAT:" + catId);
+          for (const ch of (byCat.get(catId) || [])) ids.push(ch.id + ":" + catId);
+        }
+        return ids.join("|");
+      })();
+
+      const orderedCats = catOrder.map(id => sortedCategories.find(c => c.id === id)!).filter(Boolean);
+      void postChannelReorder(buildChannelReorderPayload(orderedCats, unc, byCat));
+    }
+  };
+
+  // Which category is being dragged? Its channels should look dragged too.
+  const draggingCatId = draggingId?.startsWith(CAT_PREFIX) ? draggingId.slice(CAT_PREFIX.length) : null;
+  const draggedCatChannelIds = useMemo(() => {
+    if (!draggingCatId) return new Set<string>();
+    return new Set((channelsByCategoryId.get(draggingCatId) || []).map(ch => ch.id));
+  }, [draggingCatId, channelsByCategoryId]);
+
+  // Pre-compute which channel IDs are inside a category (for indent)
+  const inCategorySet = useMemo(() => {
+    const set = new Set<string>();
+    let inCat = false;
+    for (const id of flatItems) {
+      if (id.startsWith(GAP_PREFIX)) { inCat = false; continue; }
+      if (id.startsWith(CAT_PREFIX)) { inCat = true; continue; }
+      if (inCat) set.add(id);
+    }
+    return set;
+  }, [flatItems]);
 
   return (
-    <div className="flex min-w-0 items-stretch rounded-lg bg-white py-0.5 shadow-xl ring-1 ring-gray-200/90 cursor-grabbing select-none w-[min(100vw-2rem,300px)]">
-      <div className="flex min-w-0 flex-1 items-center gap-3 py-2 px-2">
-        <Hash className="h-4 w-4 shrink-0 text-gray-400" />
-        <div className="min-w-0 flex-1 text-left">
-          <p className="text-[13px] font-medium text-foreground truncate">
-            {name}
-          </p>
-          <p className="text-[12px] text-muted-foreground/50 truncate">
-            {preview}
-          </p>
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={(e) => {
+      setDraggingId(String(e.active.id));
+    }} onDragEnd={(e) => { handleDragEnd(e); setDraggingId(null); }} onDragCancel={() => setDraggingId(null)}>
+      <SortableContext items={flatItems} strategy={verticalListSortingStrategy}>
+        <div className="space-y-px">
+          {flatItems.map((id) => {
+            // Gap spacers — thin uncategorized drop zones between categories
+            if (id.startsWith(GAP_PREFIX)) {
+              return (
+                <SortableChannelRow key={id} id={id} dragDisabled>
+                  <div className="h-2" />
+                </SortableChannelRow>
+              );
+            }
+
+            // Category headers
+            if (id.startsWith(CAT_PREFIX)) {
+              const catId = id.slice(CAT_PREFIX.length);
+              const cat = sortedCategories.find(c => c.id === catId);
+              if (!cat) return null;
+              const collapsed = categoryCollapsed[catId];
+              const list = channelsByCategoryId.get(catId) || [];
+              return (
+                <SortableChannelRow key={id} id={id} dragDisabled={!isOwner}>
+                  <div className="flex items-center gap-0.5 pr-1 min-w-0 group/cat">
+                    {renamingCategoryId === catId ? (
+                      <div className="flex flex-1 items-center gap-1 px-2 py-1">
+                        <Input
+                          value={renameCategoryValue}
+                          onChange={(e) => setRenameCategoryValue(e.target.value)}
+                          className="h-7 text-[11px] font-medium uppercase tracking-wide border-[#E4E7EB]"
+                          autoFocus
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") { e.preventDefault(); handleRenameCategory(catId); }
+                            if (e.key === "Escape") { setRenamingCategoryId(null); setRenameCategoryValue(""); }
+                          }}
+                          onBlur={() => { if (renameCategoryValue.trim()) handleRenameCategory(catId); else { setRenamingCategoryId(null); setRenameCategoryValue(""); } }}
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => toggleCategoryCollapsed(catId)}
+                        className="flex flex-1 min-w-0 items-center gap-1 px-2 py-1.5 text-left rounded-md hover:bg-gray-50/80"
+                      >
+                        {collapsed ? (
+                          <ChevronRight className="h-3 w-3 text-muted-foreground/45 flex-shrink-0" />
+                        ) : (
+                          <ChevronDown className="h-3 w-3 text-muted-foreground/45 flex-shrink-0" />
+                        )}
+                        <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide truncate">
+                          {cat.name}
+                        </span>
+                        {!collapsed && list.length === 0 && (
+                          <span className="text-[10px] text-muted-foreground/25 ml-1">empty</span>
+                        )}
+                      </button>
+                    )}
+                    {can("chat_create_channels") && isOwner && renamingCategoryId !== catId && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button type="button" onClick={(e) => e.stopPropagation()} className="flex-shrink-0 h-6 w-6 rounded-md flex items-center justify-center text-gray-400 opacity-0 group-hover/cat:opacity-100 hover:text-gray-600 hover:bg-gray-100 transition-all">
+                            <MoreHorizontal className="h-3.5 w-3.5" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="min-w-[160px]">
+                          <DropdownMenuItem className="gap-2 text-[13px]" onClick={(e) => { e.stopPropagation(); setRenamingCategoryId(catId); setRenameCategoryValue(cat.name); }}>
+                            <Pencil className="h-3.5 w-3.5" />Rename
+                          </DropdownMenuItem>
+                          <DropdownMenuItem className="text-red-600 focus:text-red-600 focus:bg-red-50 gap-2 text-[13px]" onClick={(e) => { e.stopPropagation(); setCategoryToDelete(cat); }}>
+                            <Trash2 className="h-3.5 w-3.5" />Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </div>
+                </SortableChannelRow>
+              );
+            }
+
+            // Channel row
+            const channel = allChannelsMap.get(id);
+            if (!channel) return null;
+            return (
+              <SortableChannelRow key={id} id={id} dragDisabled={!isOwner} indented={inCategorySet.has(id)} ghosted={draggedCatChannelIds.has(id)}>
+                <ChannelConversationItem
+                  channel={channel}
+                  isSelected={!isInboxOpen && channel.id === selectedChannelId}
+                  onClick={() => onChannelSelect(channel.id)}
+                  userId={userId}
+                  teamMembers={teamMembers}
+                  isOnline={isOnline}
+                />
+              </SortableChannelRow>
+            );
+          })}
         </div>
-      </div>
-    </div>
-  );
-}
-
-function CategoryDropHeader({
-  dropId,
-  children,
-}: {
-  dropId: string;
-  children: ReactNode;
-}) {
-  const { setNodeRef, isOver } = useDroppable({ id: dropId });
-  return (
-    <div
-      ref={setNodeRef}
-      className={cn(
-        "rounded-md transition-colors",
-        isOver && "bg-blue-50/90 ring-1 ring-blue-200/60"
-      )}
-    >
-      {children}
-    </div>
+      </SortableContext>
+    </DndContext>
   );
 }
 
@@ -1323,21 +1390,26 @@ function SortableChannelRow({
   id,
   children,
   dragDisabled = false,
-  ghostWhileDragging = false,
+  indented = false,
+  ghosted = false,
 }: {
   id: string;
   children: ReactNode;
   dragDisabled?: boolean;
-  /** Hide the in-list item while dragging when using DragOverlay (avoids double visuals + overflow jank). */
-  ghostWhileDragging?: boolean;
+  indented?: boolean;
+  /** Visually muted — part of a category that's being dragged */
+  ghosted?: boolean;
 }) {
   const { listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id, disabled: dragDisabled });
+    useSortable({ id });
 
+  // Only translateY — strip scale and horizontal to prevent crunch/jitter
   const style: CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    ...(ghostWhileDragging && isDragging ? { opacity: 0 } : {}),
+    transform: transform ? `translate3d(0, ${Math.round(transform.y)}px, 0)` : undefined,
+    // Dragged item follows cursor instantly; other items shift smoothly
+    transition: isDragging ? "none" : (transition || "transform 150ms ease"),
+    zIndex: isDragging ? 50 : undefined,
+    position: isDragging ? "relative" as const : undefined,
   };
 
   return (
@@ -1346,18 +1418,14 @@ function SortableChannelRow({
       style={style}
       className={cn(
         "flex min-w-0 items-stretch rounded-lg",
-        !dragDisabled &&
-          "touch-none cursor-grab active:cursor-grabbing [&_button]:cursor-grab [&_button]:active:cursor-grabbing",
-        isDragging &&
-          !ghostWhileDragging &&
-          "relative z-50 opacity-90 shadow-md ring-1 ring-gray-200/80 bg-white"
+        !dragDisabled && "touch-none cursor-grab active:cursor-grabbing [&_button]:cursor-grab [&_button]:active:cursor-grabbing",
+        isDragging && "opacity-80 shadow-lg ring-1 ring-gray-200 bg-white",
+        ghosted && !isDragging && "opacity-50"
       )}
-      title={
-        dragDisabled ? undefined : "Drag to reorder or move to another category"
-      }
+      title={dragDisabled ? undefined : "Drag to reorder"}
       {...(!dragDisabled ? listeners : {})}
     >
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className={cn("min-w-0 flex-1", indented && "ml-3 pl-2 border-l border-gray-100")}>{children}</div>
     </div>
   );
 }
@@ -1370,14 +1438,41 @@ interface ChannelConversationItemProps {
   teamMembers: TeamMember[];
   isOnline: (userId: string) => boolean;
   isStarred?: boolean;
+  compact?: boolean;
 }
 
-function ChannelConversationItem({ channel, isSelected, onClick, userId, teamMembers, isOnline, isStarred = false }: ChannelConversationItemProps) {
+function ChannelConversationItem({ channel, isSelected, onClick, userId, teamMembers, isOnline, isStarred = false, compact = false }: ChannelConversationItemProps) {
   const hasUnread = (channel.unread_count || 0) > 0;
   const channelName = channel.name || 'Unnamed Channel';
   const lastMessage = (channel as any).last_message;
   const lastMessageTime = lastMessage?.created_at ? formatTime(lastMessage.created_at) : '';
   const lastMessagePreview = lastMessage?.content || 'No messages yet';
+
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className={cn(
+          "w-full flex items-center gap-2 py-1.5 px-2 rounded-lg text-left cursor-pointer transition-all duration-150",
+          isSelected ? "bg-gray-100" : "hover:bg-gray-50"
+        )}
+      >
+        <Hash size={14} className={cn("flex-shrink-0", isSelected ? "text-gray-700" : "text-gray-400")} />
+        <span className={cn(
+          "text-[13px] truncate flex-1",
+          hasUnread ? "font-semibold text-foreground" : "text-foreground"
+        )}>
+          {channelName}
+        </span>
+        {hasUnread && (
+          <span className="text-[10px] font-medium text-muted-foreground bg-gray-200 rounded-full min-w-[18px] h-[18px] px-1.5 flex items-center justify-center flex-shrink-0">
+            {channel.unread_count}
+          </span>
+        )}
+      </button>
+    );
+  }
 
   return (
     <button
@@ -1385,39 +1480,24 @@ function ChannelConversationItem({ channel, isSelected, onClick, userId, teamMem
       onClick={onClick}
       className={cn(
         "w-full flex items-center gap-3 py-2 pl-1 pr-2 rounded-lg text-left cursor-pointer transition-all duration-150",
-        isSelected
-          ? "bg-gray-100"
-          : "hover:bg-gray-50"
+        isSelected ? "bg-gray-100" : "hover:bg-gray-50"
       )}
     >
-      {/* Channel Icon */}
       <Hash size={16} className={cn("flex-shrink-0", isSelected ? "text-gray-700" : "text-gray-400")} />
-
-      {/* Content */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className={cn(
-              "text-[13px] truncate",
-              hasUnread ? "font-semibold text-foreground" : "text-foreground"
-            )}>
+            <span className={cn("text-[13px] truncate", hasUnread ? "font-semibold text-foreground" : "text-foreground")}>
               {channelName}
             </span>
-            {isStarred && (
-              <Star className="h-3 w-3 text-muted-foreground/40 flex-shrink-0" />
-            )}
+            {isStarred && <Star className="h-3 w-3 text-muted-foreground/40 flex-shrink-0" />}
           </div>
           {lastMessageTime && (
-            <span className="text-[11px] text-muted-foreground/40 flex-shrink-0">
-              {lastMessageTime}
-            </span>
+            <span className="text-[11px] text-muted-foreground/40 flex-shrink-0">{lastMessageTime}</span>
           )}
         </div>
         <div className="flex items-center gap-2">
-          <p className={cn(
-            "text-[12px] truncate flex-1",
-            hasUnread ? "text-muted-foreground" : "text-muted-foreground/50"
-          )}>
+          <p className={cn("text-[12px] truncate flex-1", hasUnread ? "text-muted-foreground" : "text-muted-foreground/50")}>
             {lastMessagePreview}
           </p>
           {hasUnread && (

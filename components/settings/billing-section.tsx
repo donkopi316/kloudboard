@@ -8,6 +8,8 @@ import { PRICING, PLAN_LIMITS } from "@/lib/pricing";
 import { apiFetch } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
 import { ExternalLink } from "lucide-react";
+import { useAccountBilling } from "@/hooks/use-account-billing";
+import { openCustomerPortal } from "@/lib/stripe/checkout";
 
 interface BillingSectionProps {
   projectId: string;
@@ -62,11 +64,14 @@ export function BillingSection({ projectId }: BillingSectionProps) {
 
   useEffect(() => { loadMembers(); }, [loadMembers]);
 
+  const { data: accountBilling } = useAccountBilling();
+  const isPro = accountBilling?.subscriptionData?.subscription_status === "active";
+
   const freeSeats = PLAN_LIMITS.free.seats;
   const billableMembers = members.filter((m) => !m.is_owner && m.role_tier !== "guest");
   const guests = members.filter((m) => m.role_tier === "guest");
   const totalSeats = billableMembers.length + 1; // +1 for owner
-  const paidSeats = Math.max(0, totalSeats - freeSeats);
+  const paidSeats = isPro ? totalSeats : 0;
   const monthlyTotal = paidSeats * PRICING.MEMBER_MONTHLY;
 
   if (loading) {
@@ -86,7 +91,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
           <div className="w-44 shrink-0 pt-0.5">
             <h3 className="text-sm font-medium text-foreground">Plan</h3>
             <p className="text-xs text-muted-foreground mt-1">
-              {paidSeats > 0 ? "Pro" : "Free"}
+              {isPro ? "Pro" : "Free"}
             </p>
           </div>
           <div className="flex-1">
@@ -95,7 +100,9 @@ export function BillingSection({ projectId }: BillingSectionProps) {
               <span className="text-muted-foreground text-sm">/month</span>
             </div>
             <p className="text-xs text-gray-400">
-              {freeSeats} seats free · ${PRICING.MEMBER_MONTHLY}/seat/month · ${PRICING.MEMBER_ANNUAL / 12}/seat/month on annual (save 25%)
+              {isPro
+                ? `${totalSeats} seats × $${PRICING.MEMBER_MONTHLY}/seat/month`
+                : `${freeSeats} seats free · $${PRICING.MEMBER_MONTHLY}/seat/month on Pro`}
             </p>
           </div>
         </div>
@@ -141,8 +148,21 @@ export function BillingSection({ projectId }: BillingSectionProps) {
 
       <div className="border-t border-gray-200" />
 
-      {/* Link to pricing */}
-      <div className="py-4">
+      {/* Link to pricing / manage */}
+      <div className="py-4 flex gap-2">
+        {isPro && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-xs text-gray-500 gap-1.5 h-7"
+            onClick={() => {
+              openCustomerPortal().catch(() => {});
+            }}
+          >
+            <ExternalLink className="h-3 w-3" />
+            Manage Plan
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="sm"

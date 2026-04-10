@@ -19,14 +19,9 @@ export function DiscordModal({ open, onClose }: DiscordModalProps) {
           Connect with other creators on Discord
         </DialogDescription>
 
-        {/* Hero section — gradient bg with badge, title, and icon */}
+        {/* Hero section */}
         <div className="relative overflow-hidden">
-          {/* Gradient background */}
-          <div className="absolute inset-0 bg-gradient-to-br from-[#2563EB]/50 via-[#3B82F6]/30 to-[#60A5FA]/15" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#1c1c1e] via-[#1c1c1e]/60 to-transparent" />
-
-
-          <div className="relative px-7 pt-8 pb-6">
+          <div className="px-7 pt-8 pb-6">
             {/* Title + icon row */}
             <div className="flex items-end justify-between">
               <div>

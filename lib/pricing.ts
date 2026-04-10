@@ -1,6 +1,3 @@
-
-export const IS_BETA = true;
-
 export const PLAN_LIMITS = {
   free: {
     seats: 5,
@@ -17,7 +14,7 @@ export const PLAN_LIMITS = {
 } as const;
 
 export const PRICING = {
-  FREE_MEMBERS: IS_BETA ? Infinity : PLAN_LIMITS.free.seats,
+  FREE_MEMBERS: PLAN_LIMITS.free.seats,
 
   MEMBER_MONTHLY: 20,
   GUEST_MONTHLY: 0,
@@ -29,6 +26,7 @@ export const PRICING = {
 
 export function calculateBilling(
   memberCount: number,
+  plan: 'free' | 'pro' = 'free',
   planType: 'monthly' | 'annual' = 'monthly'
 ): {
   memberCount: number;
@@ -40,9 +38,11 @@ export function calculateBilling(
   totalAnnual: number;
 } {
   const exceedsMemberLimit = memberCount > PRICING.FREE_MEMBERS;
-  const isWithinFreeTier = !exceedsMemberLimit;
 
-  const billableMembers = exceedsMemberLimit ? memberCount : 0;
+  // PRO: all seats are billed. Free: no charge.
+  const isPro = plan === 'pro';
+  const isWithinFreeTier = !isPro && !exceedsMemberLimit;
+  const billableMembers = isPro ? memberCount : 0;
 
   const memberMonthlyTotal = billableMembers * PRICING.MEMBER_MONTHLY;
   const memberAnnualTotal = billableMembers * PRICING.MEMBER_ANNUAL;
@@ -63,7 +63,7 @@ export function getBillingSummary(
   memberCount: number,
   planType: 'monthly' | 'annual' = 'monthly'
 ): string {
-  const billing = calculateBilling(memberCount, planType);
+  const billing = calculateBilling(memberCount, 'free', planType);
 
   if (billing.isWithinFreeTier) {
     return 'Free tier - No charge';

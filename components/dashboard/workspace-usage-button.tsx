@@ -6,6 +6,8 @@ import { useStorageQuota } from "@/hooks/use-storage-quota";
 import { WorkspaceUsagePopover, type WorkspaceUsage } from "@/components/dashboard/workspace-usage-popover";
 import { FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
 import { useAccountMembers } from "@/hooks/use-account-members";
+import { useAccountBilling } from "@/hooks/use-account-billing";
+import { PLAN_LIMITS } from "@/lib/pricing";
 
 export function WorkspaceUsageButton() {
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -45,17 +47,30 @@ export function WorkspaceUsageButton() {
     return () => { cancelled = true; };
   }, [projectId]);
 
+  const { data: accountBilling } = useAccountBilling();
+  const isActiveSub = accountBilling?.subscriptionData?.subscription_status === "active";
+
   const usage: WorkspaceUsage = useMemo(() => {
-    // TODO: read from Stripe subscription
-    const plan = "free" as WorkspaceUsage["plan"];
-    const isPro = plan === "pro" || plan === "enterprise";
+    const plan: WorkspaceUsage["plan"] = isActiveSub ? "pro" : "free";
+    const isPro = plan !== "free";
     const seatLimit = isPro ? Infinity : FREE_WORKSPACE_SEAT_LIMIT;
-    const aiTokenLimit = isPro ? 10_000 : 1_000;
+
+    // Pro: scale by seat count. Free: flat limits.
+    const aiTokenLimit = isPro
+      ? PLAN_LIMITS.pro.aiTokensPerSeat * seatCount
+      : PLAN_LIMITS.free.aiTokens;
+
+    const GB = 1024 * 1024 * 1024;
+    const freeStorageLimitBytes = PLAN_LIMITS.free.storageGB * GB;
+    const proStorageLimitBytes = freeStorageLimitBytes + (PLAN_LIMITS.pro.storageGBPerSeat * seatCount * GB);
+    const baseStorageLimitBytes = isPro ? proStorageLimitBytes : freeStorageLimitBytes;
 
     const extraPacks = storageQuota?.extraPacks ?? 0;
     let activeStorageAddon = null;
+    let addonStorageBytes = 0;
     if (extraPacks > 0) {
       const tbCount = extraPacks;
+      addonStorageBytes = tbCount * 1024 * 1024 * 1024 * 1024;
       activeStorageAddon = {
         tier: `${tbCount}tb`,
         label: `${tbCount} TB`,
@@ -68,12 +83,12 @@ export function WorkspaceUsageButton() {
       seats: { used: seatCount, limit: seatLimit },
       storage: {
         usedBytes: storageQuota?.used ?? 0,
-        limitBytes: storageQuota?.limit ?? 0,
+        limitBytes: baseStorageLimitBytes + addonStorageBytes,
       },
       aiTokens: { used: 0, limit: aiTokenLimit },
       activeStorageAddon,
     };
-  }, [seatCount, storageQuota]);
+  }, [seatCount, storageQuota, isActiveSub]);
 
   return <WorkspaceUsagePopover usage={usage} />;
 }

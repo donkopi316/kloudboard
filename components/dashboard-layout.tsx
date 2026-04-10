@@ -211,7 +211,7 @@ function DashboardLayoutInner({
   }, [toggle, isOnKloudie]);
 
   return (
-    <div className={cn("h-screen w-screen flex overflow-hidden bg-[#131525] p-3 transition-[padding] duration-300", collapsed ? "pl-3" : "pl-0")}>
+    <div className={cn("h-screen w-screen flex overflow-hidden bg-[#0f1117] p-2.5 transition-[padding] duration-300", collapsed ? "pl-2.5" : "pl-0")}>
       <div className="transition-all duration-300 ease-in-out" style={{ width: collapsed ? 0 : undefined }}>
         <DashboardSidebar
           collapsed={collapsed}
@@ -222,7 +222,7 @@ function DashboardLayoutInner({
         />
       </div>
 
-      <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-2xl bg-white transition-[margin] duration-300">
+      <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-2xl bg-[#fafbfc] shadow-xl shadow-black/5 transition-[margin] duration-300">
         <RouteTransitionMainBar />
         {children}
 
@@ -238,7 +238,7 @@ function DashboardLayoutInner({
         )}
       >
         {showMainAiPanel && (
-          <div className="w-[340px] h-full overflow-hidden bg-white rounded-2xl">
+          <div className="w-[340px] h-full overflow-hidden bg-[#fafbfc] rounded-2xl shadow-xl shadow-black/5">
             <Suspense fallback={null}>
               <GlobalAiChatPanel />
             </Suspense>

@@ -53,7 +53,7 @@ export function SupportBubble() {
     } catch (error) {
       toast({
         title: "Failed to send",
-        description: "Please try again or email support@app.kloudboard.com directly.",
+        description: "Please try again or email support@kloudboard.com directly.",
         variant: "destructive",
       });
     } finally {
@@ -71,7 +71,7 @@ export function SupportBubble() {
             <div className="flex items-center justify-between mb-2">
               <div className="text-xs text-gray-400 space-y-0.5">
                 <p>From: {userEmail}</p>
-                <p>To: support@app.kloudboard.com</p>
+                <p>To: support@kloudboard.com</p>
               </div>
               <button type="button" onClick={() => setIsOpen(false)} className="text-gray-400 hover:text-gray-600 self-start">
                 <X size={14} />

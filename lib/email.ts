@@ -96,7 +96,7 @@ export async function sendInvitationEmail({
         <table role="presentation" cellpadding="0" cellspacing="0" border="0">
         <tr>
         <td align="center" style="font-size:13px;color:#999999;">
-        <a href="https://app.kloudboard.com" style="color:#999999;text-decoration:none;">Website</a>
+        <a href="https://kloudboard.com" style="color:#999999;text-decoration:none;">Website</a>
         <span style="padding:0 6px;">&middot;</span>
         <a href="https://twitter.com/kloudboard" style="color:#999999;text-decoration:none;">Twitter</a>
         <span style="padding:0 6px;">&middot;</span>
@@ -204,7 +204,7 @@ export async function sendBetaAcceptanceEmail(to: string) {
                   </div>
                   
                   <p style="font-size:15px;line-height:24px;color:#6B7280;margin-bottom:16px">
-                    Questions? Just reply to this email, or contact us at support@app.kloudboard.com
+                    Questions? Just reply to this email, or contact us at support@kloudboard.com
                   </p>
                   
                   <p style="font-size:14px;color:#6B7280;margin-top:32px;padding-top:24px;border-top:1px solid #E5E7EB">

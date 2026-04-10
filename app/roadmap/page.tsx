@@ -19,6 +19,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth-context";
+import { useRouter } from "next/navigation";
 import { MarketingFooter } from "@/components/marketing-footer";
 
 const ADMIN_EMAILS = (process.env.NEXT_PUBLIC_ADMIN_EMAILS || "")
@@ -65,6 +66,7 @@ export default function RoadmapPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { toast } = useToast();
   const { user } = useAuth();
+  const router = useRouter();
   const votingRef = useRef<Set<string>>(new Set());
   const isAdmin = ADMIN_EMAILS.includes(user?.email?.toLowerCase() ?? "");
 
@@ -94,7 +96,7 @@ export default function RoadmapPage() {
 
   const handleVote = async (id: string) => {
     if (!user) {
-      toast({ title: "Sign in to vote", description: "Create an account to upvote features." });
+      router.push("/login?redirect=%2Froadmap");
       return;
     }
     if (votingRef.current.has(id)) return;
@@ -252,74 +254,58 @@ export default function RoadmapPage() {
   return (
     <div className="h-screen overflow-y-auto bg-[#F0F2F8]">
       <div className="min-h-screen">
-      {/* Nav — matches pricing page */}
-      <nav className="w-full px-6 md:px-12 lg:px-16 py-6 flex items-center justify-between">
-        <Link href="/" className="text-xl font-bold text-gray-900 tracking-tight">
-          kloudboard
-        </Link>
+      {/* Blue gradient hero header */}
+      <div className="relative bg-gradient-to-b from-[#2563eb] via-[#3b82f6] to-[#60a5fa] pb-16">
+        <nav className="relative z-10 w-full px-6 md:px-12 py-6 flex items-center justify-between gap-8">
+          <div className="w-8 sm:hidden" />
+          <Link href="/" className="inline-flex items-center gap-2.5">
+            <Image src="/logo-inverted.png" alt="kloudboard" width={32} height={32} className="object-contain" />
+            <span className="text-lg font-semibold text-white">kloudboard</span>
+          </Link>
+          <div className="hidden sm:flex items-center gap-8">
+            <Link href="/pricing" className="text-sm text-white/90 hover:text-white transition-colors">Pricing</Link>
+            <Link href="/roadmap" className="text-sm font-medium text-white transition-colors">Roadmap</Link>
+            <Link href="/#features" className="text-sm text-white/90 hover:text-white transition-colors">Features</Link>
+            <Link href="/#pricing" className="text-sm text-white/90 hover:text-white transition-colors">Beta Benefits</Link>
+            <Link href="/#faq" className="text-sm text-white/90 hover:text-white transition-colors">FAQ</Link>
+            <a href={user ? "/dashboard" : "/login"} className="text-sm font-medium text-white bg-white/20 hover:bg-white/30 backdrop-blur-sm px-4 py-2 rounded-full border border-white/30 transition-colors">
+              Dashboard
+            </a>
+          </div>
+          <button className="sm:hidden w-8 h-8 flex items-center justify-center text-white" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
+            {mobileMenuOpen ? (
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+            ) : (
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
+            )}
+          </button>
+        </nav>
 
-        <div className="hidden sm:flex items-center gap-8">
-          <Link href="/" className="text-sm text-gray-500 hover:text-gray-900 transition-colors">
-            Home
-          </Link>
-          <Link href="/#features" className="text-sm text-gray-500 hover:text-gray-900 transition-colors">
-            Features
-          </Link>
-          <Link href="/pricing" className="text-sm text-gray-500 hover:text-gray-900 transition-colors">
-            Pricing
-          </Link>
-          <Link href="/roadmap" className="text-sm font-medium text-gray-900 transition-colors">
+        {mobileMenuOpen && (
+          <div className="sm:hidden absolute top-16 left-4 right-4 z-50 bg-white shadow-lg rounded-xl overflow-hidden border border-gray-200">
+            <Link href="/" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50 border-b border-gray-100">Home</Link>
+            <Link href="/pricing" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50 border-b border-gray-100">Pricing</Link>
+            <Link href="/roadmap" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-900 font-medium hover:bg-gray-50 border-b border-gray-100">Roadmap</Link>
+            <Link href="/#faq" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50">FAQ</Link>
+          </div>
+        )}
+
+        <div className="relative z-10 pt-10 md:pt-16 pb-4 px-6 text-center">
+          <h1 className="text-4xl md:text-5xl font-bold text-white tracking-tight mb-3" style={{ textShadow: "0 2px 10px rgba(0,0,0,0.1)" }}>
             Roadmap
-          </Link>
-          <Link href="/#faq" className="text-sm text-gray-500 hover:text-gray-900 transition-colors">
-            FAQ&apos;s
-          </Link>
+          </h1>
+          <p className="text-base text-white/70 max-w-md mx-auto">
+            See what we&apos;re building. Vote on what matters most to you.
+          </p>
         </div>
 
-        <button
-          className="sm:hidden w-8 h-8 flex items-center justify-center text-gray-700"
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-        >
-          {mobileMenuOpen ? (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          ) : (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          )}
-        </button>
-      </nav>
-
-      {/* Mobile menu */}
-      {mobileMenuOpen && (
-        <div className="sm:hidden absolute top-16 left-4 right-4 z-50 bg-white shadow-lg rounded-xl overflow-hidden border border-gray-200">
-          <Link href="/" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50 border-b border-gray-100">
-            Home
-          </Link>
-          <Link href="/#features" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50 border-b border-gray-100">
-            Features
-          </Link>
-          <Link href="/pricing" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50 border-b border-gray-100">
-            Pricing
-          </Link>
-          <Link href="/roadmap" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-900 font-medium hover:bg-gray-50 border-b border-gray-100">
-            Roadmap
-          </Link>
-          <Link href="/#faq" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50">
-            FAQ&apos;s
-          </Link>
+        {/* Wave transition */}
+        <div className="absolute bottom-0 left-0 right-0">
+          <svg viewBox="0 0 1440 60" className="w-full" preserveAspectRatio="none">
+            <path fill="#F0F2F8" d="M0,30 C360,60 720,0 1080,30 C1260,45 1350,35 1440,30 L1440,60 L0,60 Z" />
+          </svg>
         </div>
-      )}
-
-      {/* Header */}
-      <section className="pt-10 md:pt-14 pb-8 md:pb-10 text-center px-6">
-        <h1 className="text-4xl md:text-5xl font-bold text-gray-900 tracking-tight">Roadmap</h1>
-        <p className="text-base text-gray-500 mt-3 max-w-md mx-auto">
-          See what we&apos;re building. Vote on what matters most to you.
-        </p>
-      </section>
+      </div>
 
       {/* Feedback input — always visible as a chat box */}
       <div className="max-w-3xl mx-auto px-6 pb-8">
@@ -332,7 +318,7 @@ export default function RoadmapPage() {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
                   if (!user) {
-                    toast({ title: "Sign in to submit", description: "Create an account to request features." });
+                    router.push("/login?redirect=%2Froadmap");
                     return;
                   }
                   handleSubmit();
@@ -351,7 +337,7 @@ export default function RoadmapPage() {
             <button
               onClick={() => {
                 if (!user) {
-                  toast({ title: "Sign in to submit", description: "Create an account to request features." });
+                  router.push("/login?redirect=%2Froadmap");
                   return;
                 }
                 handleSubmit();

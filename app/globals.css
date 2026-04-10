@@ -145,10 +145,10 @@
     --accent: 210 20% 96%;
     --accent-foreground: 222 47% 11%;
 
-    /* Borders - Subtle & Crisp */
-    --border: 214 15% 90%;
-    /* #E2E8F0 */
-    --input: 214 15% 90%;
+    /* Borders - Refined & Subtle */
+    --border: 220 13% 91%;
+    /* #E5E7EB refined */
+    --input: 220 13% 91%;
     --ring: 221 83% 53%;
 
     /* Destructive */
@@ -173,37 +173,66 @@
     --status-complete: 221 83% 53%;
 
     /* ===== DESIGN TOKENS ===== */
-    --radius: 0.25rem;
-    /* 4px - Sharp edges */
-    --radius-sm: 0.125rem;
-    /* 2px */
-    --radius-md: 0.25rem;
-    /* 4px */
-    --radius-lg: 0.375rem;
+    --radius: 0.5rem;
+    /* 8px - Modern rounded */
+    --radius-sm: 0.375rem;
     /* 6px */
-    --radius-xl: 0.5rem;
+    --radius-md: 0.5rem;
     /* 8px */
+    --radius-lg: 0.75rem;
+    /* 12px */
+    --radius-xl: 1rem;
+    /* 16px */
 
     /* Typography */
-    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
-      sans-serif;
+    --font-sans: var(--font-inter, "Inter"), -apple-system, BlinkMacSystemFont,
+      "Segoe UI", sans-serif;
     --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
     --font-mono: "SF Mono", Monaco, "Cascadia Code", "Roboto Mono", Consolas,
       monospace;
 
-    /* ===== SHADOWS (Matte & Subtle) ===== */
-    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
-    --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.04);
-    --shadow-md: 0 4px 8px -2px rgba(0, 0, 0, 0.06),
-      0 2px 4px -2px rgba(0, 0, 0, 0.04);
-    --shadow-lg: 0 12px 16px -4px rgba(0, 0, 0, 0.06),
-      0 4px 6px -2px rgba(0, 0, 0, 0.03);
-    --shadow-xl: 0 20px 24px -4px rgba(0, 0, 0, 0.06),
-      0 8px 8px -4px rgba(0, 0, 0, 0.02);
+    /* ===== SHADOWS (Premium Depth) ===== */
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+    --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07),
+      0 2px 4px -2px rgba(0, 0, 0, 0.05);
+    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08),
+      0 4px 6px -4px rgba(0, 0, 0, 0.04);
+    --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.08),
+      0 8px 10px -6px rgba(0, 0, 0, 0.04);
 
-    /* Card Lift (Subtle) */
-    --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.04);
-    --shadow-card-hover: 0 8px 16px rgba(0, 0, 0, 0.06);
+    /* Card Lift (Premium multi-layer) */
+    --shadow-card:
+      rgba(0, 0, 0, 0.04) 0px 0px 0px 1px,
+      rgba(0, 0, 0, 0.03) 0px 1px 3px,
+      rgba(0, 0, 0, 0.02) 0px 4px 12px;
+    --shadow-card-hover:
+      rgba(0, 0, 0, 0.06) 0px 0px 0px 1px,
+      rgba(0, 0, 0, 0.06) 0px 4px 12px,
+      rgba(0, 0, 0, 0.03) 0px 16px 40px;
+
+    /* Floating surfaces: popovers, dropdowns (ElevenLabs-inspired) */
+    --shadow-float:
+      rgba(0, 0, 0, 0.06) 0px 0px 0px 1px,
+      rgba(0, 0, 0, 0.04) 0px 4px 8px,
+      rgba(0, 0, 0, 0.03) 0px 12px 40px;
+
+    /* Dialogs & modals (deeper float) */
+    --shadow-dialog:
+      rgba(0, 0, 0, 0.08) 0px 0px 0px 1px,
+      rgba(0, 0, 0, 0.06) 0px 4px 8px,
+      rgba(0, 0, 0, 0.04) 0px 12px 40px,
+      rgba(0, 0, 0, 0.02) 0px 24px 80px;
+
+    /* Button inset shadows (Lovable-inspired tactile depth) */
+    --shadow-button-dark:
+      rgba(255, 255, 255, 0.12) 0px 0.5px 0px 0px inset,
+      rgba(0, 0, 0, 0.2) 0px 0px 0px 0.5px inset,
+      rgba(0, 0, 0, 0.08) 0px 2px 4px;
+    --shadow-button-primary:
+      rgba(255, 255, 255, 0.15) 0px 0.5px 0px 0px inset,
+      rgba(0, 0, 0, 0.15) 0px 0px 0px 0.5px inset,
+      rgba(0, 0, 0, 0.06) 0px 2px 4px;
 
     /* Typography */
     --tracking-tight: -0.025em;
@@ -254,10 +283,10 @@
 
   body {
     @apply bg-background text-foreground font-sans;
-    letter-spacing: -0.01em;
-    /* Subtly tight for clean look */
+    letter-spacing: -0.011em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 }
 
@@ -377,9 +406,9 @@
     @apply bg-[#FAFBFC];
   }
 
-  /* ===== PREMIUM CARD STYLES (Maze-Inspired) ===== */
+  /* ===== PREMIUM CARD STYLES ===== */
   .card-premium {
-    @apply bg-white rounded-lg border border-gray-100 transition-all duration-300 ease-out;
+    @apply bg-white rounded-2xl border border-gray-100/80 transition-all duration-300 ease-out;
     box-shadow: var(--shadow-card);
   }
 
@@ -389,7 +418,7 @@
   }
 
   .card-elevated {
-    @apply bg-white border border-gray-100 rounded-lg transition-all duration-300;
+    @apply bg-white border border-gray-100/80 rounded-2xl transition-all duration-300;
     box-shadow: var(--shadow-card);
   }
 
@@ -398,21 +427,22 @@
   }
 
   .card-flat {
-    @apply bg-white border border-gray-100 rounded-lg;
+    @apply bg-white border border-gray-100/80 rounded-2xl;
   }
 
   .card-interactive {
-    @apply bg-white border border-gray-200 rounded-lg transition-all duration-200;
+    @apply bg-white border border-gray-200/60 rounded-2xl transition-all duration-200;
     box-shadow: var(--shadow-xs);
   }
 
   .card-interactive:hover {
-    @apply bg-gray-100;
+    @apply bg-gray-50/80;
+    box-shadow: var(--shadow-sm);
   }
 
   /* Premium Metric Cards */
   .metric-card {
-    @apply rounded-lg p-6 transition-all duration-300 ease-out;
+    @apply rounded-2xl p-6 transition-all duration-300 ease-out;
     box-shadow: var(--shadow-card);
   }
 
@@ -847,6 +877,41 @@
     animation: fade-in 0.6s ease-out forwards;
   }
 
+  /* Onboarding Modal Animations */
+  @keyframes onboarding-backdrop-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes onboarding-card-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96) translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+  @keyframes onboarding-step-in {
+    from {
+      opacity: 0;
+      transform: translateX(12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+  .animate-onboarding-backdrop {
+    animation: onboarding-backdrop-in 0.25s ease-out forwards;
+  }
+  .animate-onboarding-card {
+    animation: onboarding-card-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  .animate-onboarding-step {
+    animation: onboarding-step-in 0.25s ease-out forwards;
+  }
+
   /* Custom Scrollbar */
   .custom-scrollbar::-webkit-scrollbar {
     width: 10px;
@@ -918,6 +983,81 @@
     touch-action: pan-y;
     overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
+  }
+
+  /* ===== PREMIUM DIALOG ANIMATIONS ===== */
+  @keyframes dialog-scale-in {
+    from {
+      opacity: 0;
+      scale: 0.95;
+    }
+    to {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+
+  @keyframes dialog-scale-out {
+    from {
+      opacity: 1;
+      scale: 1;
+    }
+    to {
+      opacity: 0;
+      scale: 0.95;
+    }
+  }
+
+  .animate-dialog-scale-in {
+    animation: dialog-scale-in 0.3s ease-out forwards;
+  }
+
+  .animate-dialog-scale-out {
+    animation: dialog-scale-out 0.2s ease-in forwards;
+  }
+
+  /* ===== PREMIUM PAGE ANIMATIONS ===== */
+  @keyframes premium-fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .animate-premium-in {
+    animation: premium-fade-in 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+  }
+
+  .animate-premium-in-delay-1 {
+    opacity: 0;
+    animation: premium-fade-in 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.08s forwards;
+  }
+
+  .animate-premium-in-delay-2 {
+    opacity: 0;
+    animation: premium-fade-in 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.16s forwards;
+  }
+
+  /* Premium gradient header backgrounds */
+  .premium-page-header {
+    @apply relative overflow-hidden;
+    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 50%, #eef2ff 100%);
+  }
+
+  .premium-page-header::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      ellipse 80% 50% at 50% -20%,
+      rgba(99, 102, 241, 0.04) 0%,
+      transparent 100%
+    );
+    pointer-events: none;
   }
 }
 .outline-none {

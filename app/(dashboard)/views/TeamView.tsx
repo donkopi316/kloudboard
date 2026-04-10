@@ -16,6 +16,7 @@ import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
 import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { useAuth } from "@/contexts/auth-context";
+import { useSubscription } from "@/hooks/use-subscription";
 import { getDisplayName, getUserInitials } from "@/lib/utils/user";
 import { getRoleLabel } from "@/lib/permissions/role-labels";
 export default function TeamPage() {
@@ -30,6 +31,7 @@ export default function TeamPage() {
   const { toast } = useToast();
   const { user: authUser, loading: authLoading } = useAuth();
   const { permissions, loading: permissionsLoading } = useProjectPermissionsContext();
+  const { isSubscribed } = useSubscription();
 
   const loadTeamData = useCallback(async (projectId: string) => {
     try {
@@ -236,14 +238,16 @@ export default function TeamPage() {
 
   const isOwner = permissions.is_owner;
   const canManageTeam = permissions.can_manage_team || isOwner;
-  const seatLimit = FREE_WORKSPACE_SEAT_LIMIT;
+  const isPro = isSubscribed === true;
+  const seatLimit = isPro ? Infinity : FREE_WORKSPACE_SEAT_LIMIT;
   const billableSeatCount = members.filter((m) => !m.is_owner).length;
   const billablePendingInvites = invitations.filter(
     (invitation) => invitation.status === "pending",
   ).length;
-  const isSeatLimitReached = billableSeatCount >= seatLimit;
+  const isSeatLimitReached = !isPro && billableSeatCount >= seatLimit;
   const isSeatReservedByPendingInvite =
     !isSeatLimitReached &&
+    !isPro &&
     billableSeatCount === seatLimit - 1 &&
     billablePendingInvites > 0;
 

@@ -17,6 +17,7 @@ import {
   PlatformsTableSkeleton,
 } from "@/components/skeletons/dashboard-skeleton";
 import { useProjectContext } from "@/contexts/project-context";
+import { useToast } from "@/hooks/use-toast";
 
 interface DashboardPageClientProps {
   initialProjectId?: string | null;
@@ -34,6 +35,26 @@ export default function DashboardPageClient({
   );
   const { can, loading: permissionsLoading } =
     useProjectPermissionsContext();
+  const { toast } = useToast();
+
+  // Handle Stripe checkout redirect query params
+  useEffect(() => {
+    const checkout = searchParams.get("checkout");
+    if (!checkout) return;
+
+    const messages: Record<string, { title: string; description: string }> = {
+      success: { title: "Subscription activated", description: "Welcome to kloudboard PRO!" },
+      "storage-success": { title: "Storage upgraded", description: "Your extra storage add-on is now active." },
+      "tokens-success": { title: "Tokens added", description: "AI tokens have been added to your workspace pool." },
+      cancelled: { title: "Checkout cancelled", description: "No changes were made to your account." },
+    };
+
+    const msg = messages[checkout];
+    if (msg) {
+      toast({ title: msg.title, description: msg.description });
+      router.replace("/dashboard", { scroll: false });
+    }
+  }, [searchParams, router, toast]);
 
   // Clear onboardingComplete from URL after landing; signal sidebar to show "Bank Information Connected"
   useEffect(() => {

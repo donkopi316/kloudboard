@@ -821,7 +821,8 @@ export function RoomView({
         debugLogMessagesOrder("incoming:before", prev as ChannelMessageWithUser[]);
         // If we already have this message id, don't add a duplicate (handles both broadcast + postgres_changes).
         if (prev.some((m) => m.id === enrichedMessage.id)) {
-          // For our own optimistic message, merge in place but preserve local_order.
+          // For our own optimistic message, merge in place but preserve local_order
+          // and voice fields that the realtime payload may not include.
           if (isOwnMessage) {
             return sortMessages(
               prev.map((m) => {
@@ -830,6 +831,9 @@ export function RoomView({
                 return {
                   ...m,
                   ...enrichedMessage,
+                  // Preserve voice fields if realtime payload doesn't include them
+                  type: enrichedMessage.type || m.type,
+                  voice_metadata: enrichedMessage.voice_metadata || m.voice_metadata,
                   local_order: localOrder,
                 } as ChannelMessageWithUser;
               }),
@@ -858,6 +862,9 @@ export function RoomView({
             updated[idx] = {
               ...existing,
               ...enrichedMessage,
+              // Preserve voice fields if realtime payload doesn't include them
+              type: enrichedMessage.type || existing.type,
+              voice_metadata: enrichedMessage.voice_metadata || existing.voice_metadata,
               local_order: localOrder,
             } as ChannelMessageWithUser;
             return sortMessages(updated);
@@ -968,7 +975,7 @@ export function RoomView({
             sortMessages(
               prev.map((msg) =>
                 msg.id === updatedMessage.id
-                  ? { ...msg, ...updatedMessage }
+                  ? { ...msg, ...updatedMessage, type: updatedMessage.type || msg.type, voice_metadata: updatedMessage.voice_metadata || msg.voice_metadata }
                   : msg,
               ),
             ),
@@ -1450,6 +1457,171 @@ export function RoomView({
     }
   };
 
+  const handleSendVoice = async (blob: Blob, duration: number) => {
+    if (!channel) return;
+    stopTyping();
+
+    const clientId = crypto.randomUUID();
+    const tempId = `opt-voice-${clientId}`;
+    const now = new Date().toISOString();
+    const currentUser = teamMembers.find((m) => m.user_id === userId);
+    const durationLabel = `${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, "0")}`;
+    const content = `🎙️ Voice note (${durationLabel})`;
+
+    // 1. Upload audio blob as attachment
+    const formData = new FormData();
+    const fileName = `voice-${Date.now()}.webm`;
+    formData.append("file", blob, fileName);
+
+    let attachmentUrl: string | undefined;
+    try {
+      const uploadRes = await apiFetch(
+        `/api/projects/${projectId}/chat/channels/${channel.id}/attachments`,
+        { method: "POST", body: formData },
+      );
+      if (uploadRes.ok) {
+        const uploadData = await uploadRes.json().catch(() => null);
+        // Try every common response shape
+        attachmentUrl =
+          uploadData?.url ||
+          uploadData?.attachment?.url ||
+          uploadData?.file_url ||
+          uploadData?.data?.url ||
+          (typeof uploadData === "string" ? uploadData : undefined);
+        if (!attachmentUrl) {
+          console.warn("[Voice] Upload succeeded but URL not found in response:", uploadData);
+        }
+      } else {
+        console.error("[Voice] Upload failed:", uploadRes.status);
+      }
+    } catch (err) {
+      console.error("[Voice] Upload error:", err);
+    }
+
+    if (!attachmentUrl) {
+      toast({ title: "Voice note upload failed", description: "Could not upload the recording. Please try again.", variant: "destructive" });
+      return;
+    }
+
+    // 2. Create optimistic message
+    const optimisticMessage: ChannelMessageWithUser = {
+      id: tempId,
+      channel_id: channel.id,
+      user_id: userId,
+      content,
+      parent_id: null,
+      is_edited: false,
+      is_deleted: false,
+      created_at: now,
+      updated_at: now,
+      attachments: [attachmentUrl],
+      user_name: currentUserName,
+      user_email: currentUser?.email,
+      user_role: currentUser?.role || undefined,
+      user_avatar_url: currentUser?.avatar_url ?? undefined,
+      client_id: clientId,
+      type: "voice",
+      voice_metadata: {
+        url: attachmentUrl,
+        duration: Math.round(duration),
+        transcription: null,
+      },
+    };
+    (optimisticMessage as any).local_order = getOrAssignLocalOrder(clientId);
+
+    pendingOptimisticIdsRef.current.push(tempId);
+    setMessages((prev) => {
+      const next = sortMessages([...prev, optimisticMessage]);
+      return next;
+    });
+    if (isAtBottom) {
+      queueMicrotask(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+      });
+    }
+
+    // 3. Send to backend
+    setSendingCount((c) => c + 1);
+    try {
+      const res = await apiFetch(`/api/projects/${projectId}/chat/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channelId: channel.id,
+          content,
+          client_id: clientId,
+          attachments: attachmentUrl ? [attachmentUrl] : [],
+          type: "voice",
+          voice_metadata: {
+            url: attachmentUrl || "",
+            duration: Math.round(duration),
+            transcription: null,
+          },
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || err.message || "Failed to send voice note");
+      }
+
+      try {
+        const body = await res.json().catch(() => null);
+        const created = body?.data ?? body?.message ?? body?.result ?? (body?.id && body?.content ? body : null);
+        if (created?.id) {
+          const key = (created as any).client_id ?? created.id;
+          const localOrder = getOrAssignLocalOrder(key);
+          const enriched: ChannelMessageWithUser = {
+            ...optimisticMessage,
+            ...created,
+            id: created.id,
+            user_name: currentUserName,
+            user_email: currentUser?.email,
+            user_role: currentUser?.role || undefined,
+            user_avatar_url: currentUser?.avatar_url ?? undefined,
+            local_order: localOrder,
+            type: "voice",
+            voice_metadata: optimisticMessage.voice_metadata,
+          };
+
+          pendingOptimisticIdsRef.current = pendingOptimisticIdsRef.current.filter((id) => id !== tempId);
+          setMessages((prev) => {
+            const idx = prev.findIndex((m) => m.id === tempId || m.client_id === enriched.client_id);
+            if (idx >= 0) {
+              const updated = [...prev];
+              const existing = updated[idx] as any;
+              updated[idx] = { ...existing, ...enriched, local_order: existing.local_order } as ChannelMessageWithUser;
+              return sortMessages(updated);
+            }
+            return sortMessages([...prev.filter((m) => m.id !== tempId), enriched]);
+          });
+
+          // Fire-and-forget: request transcription for this voice note
+          if (attachmentUrl && created.id) {
+            apiFetch(`/api/voice/transcribe`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                fileUrl: attachmentUrl,
+                messageId: created.id,
+                channelId: channel.id,
+              }),
+            }).catch(() => {});
+          }
+        }
+      } catch {
+        // fall back to realtime reconciliation
+      }
+    } catch (error) {
+      pendingOptimisticIdsRef.current = pendingOptimisticIdsRef.current.filter((id) => id !== tempId);
+      const message = error instanceof Error ? error.message : "Failed to send voice note";
+      console.error("Error sending voice note:", message);
+      toast({ title: "Send error", description: message, variant: "destructive" });
+    } finally {
+      setSendingCount((c) => Math.max(0, c - 1));
+    }
+  };
+
   const handleEditMessage = async (messageId: string, content: string) => {
     const trimmed = content.trim();
     try {
@@ -1647,6 +1819,7 @@ export function RoomView({
           <MessageComposer
             onSendMessage={handleSendMessage}
             onSendGif={handleSendGif}
+            onSendVoice={handleSendVoice}
             onTyping={handleTyping}
             sending={sendingCount > 0}
             channel={channel}

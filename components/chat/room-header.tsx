@@ -4,15 +4,11 @@ import { useState, useEffect } from "react";
 import { ChatChannelWithMembers } from "@/lib/types/chat.types";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Hash, Lock, Users, Settings, Star, Info } from "lucide-react";
+import { Hash, Lock, Users, Settings, Star, Info, Trash2, Loader2 } from "lucide-react";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@/components/ui/alert-dialog";
+import { apiFetch } from "@/lib/api-client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { ChannelInfoModal } from "./channel-info-modal";
 import { useToast } from "@/hooks/use-toast";
@@ -61,6 +57,8 @@ export function RoomHeader({
   const [infoModalTab, setInfoModalTab] = useState<"about" | "members" | "permissions">("about");
   const [starred, setStarred] = useState(false);
   const [starLoading, setStarLoading] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const supabase = createClient();
   const { toast } = useToast();
 
@@ -159,6 +157,22 @@ export function RoomHeader({
     }
   };
 
+  const handleDeleteChannel = async () => {
+    if (!projectId) return;
+    setDeleteLoading(true);
+    try {
+      const res = await apiFetch(`/api/projects/${projectId}/chat/channels/${channel.id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(await res.text());
+      toast({ title: "Channel deleted" });
+      setDeleteOpen(false);
+      onChannelUpdated?.();
+    } catch {
+      toast({ title: "Error", description: "Failed to delete channel", variant: "destructive" });
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
   const channelName = isDM
     ? getDMChannelName(channel, userId, teamMembers)
     : channel.name || 'Unnamed Channel';
@@ -230,41 +244,52 @@ export function RoomHeader({
       </div>
 
       { }
-      <div className="flex items-center gap-2">
-        { }
-        {!isDM && (
+      <div className="flex items-center gap-0.5">
+        {isDM ? (
+          <Button variant="ghost" size="icon" onClick={() => { setInfoModalTab("about"); setInfoModalOpen(true); }}>
+            <Settings className="h-4 w-4" />
+          </Button>
+        ) : (
+          <>
           <Button
             variant="ghost"
             size="sm"
-            className="gap-2"
+            className="gap-1.5 text-gray-500 hover:text-gray-700"
             onClick={() => { setInfoModalTab("members"); setInfoModalOpen(true); }}
           >
             <Users className="h-4 w-4" />
-            <span className="text-sm">{channel.members?.length || 0}</span>
+            <span className="text-[13px] tabular-nums">{channel.members?.length || 0}</span>
           </Button>
-        )}
-
-        { }
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon">
-              <Settings className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem onClick={() => { setInfoModalTab("about"); setInfoModalOpen(true); }}>
-              <Settings className="h-4 w-4 mr-2" />
-              Channel Settings
-            </DropdownMenuItem>
-            { }
-            {!isDM && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8">
+                <Settings className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem onClick={() => { setInfoModalTab("about"); setInfoModalOpen(true); }}>
+                <Settings className="h-4 w-4 mr-2" />
+                Channel Settings
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={handleToggleStar} disabled={starLoading}>
                 <Star className={`h-4 w-4 mr-2 ${starred ? 'fill-yellow-400 text-yellow-400' : ''}`} />
-                {starred ? 'Unfavorite' : 'Favorite'} Channel
+                {starred ? 'Unfavorite' : 'Favorite'}
               </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              {isOwner && (
+                <>
+                  <DropdownMenuItem
+                    className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                    onClick={() => setDeleteOpen(true)}
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete Channel
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          </>
+        )}
       </div>
 
       { }
@@ -282,6 +307,35 @@ export function RoomHeader({
         globalCan={globalCan}
         initialTab={infoModalTab}
       />
+
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent className="p-0 gap-0 max-w-sm overflow-hidden" onClose={() => setDeleteOpen(false)}>
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
+            <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+              <Trash2 className="h-4 w-4 text-red-500" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <AlertDialogTitle className="text-base font-semibold text-gray-900">Delete this channel?</AlertDialogTitle>
+            </div>
+          </div>
+          <div className="px-5 py-4">
+            <AlertDialogDescription className="text-sm text-gray-500 leading-relaxed">
+              All messages and files in &ldquo;{channel.name}&rdquo; will be permanently deleted. This cannot be undone.
+            </AlertDialogDescription>
+          </div>
+          <AlertDialogFooter className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 sm:space-x-0">
+            <AlertDialogCancel disabled={deleteLoading} className="rounded-xl mt-0">Cancel</AlertDialogCancel>
+            <Button
+              size="sm"
+              disabled={deleteLoading}
+              onClick={handleDeleteChannel}
+              className="bg-red-600 text-white hover:bg-red-700 rounded-xl"
+            >
+              {deleteLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Delete channel"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

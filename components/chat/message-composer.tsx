@@ -18,6 +18,7 @@ import {
   List,
   X,
   Image as ImageIcon,
+  Mic,
 } from "lucide-react";
 import {
   Tooltip,
@@ -42,6 +43,7 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { parseMarkdown } from "@/lib/chat/markdown-parser";
 import { GifPicker, GifResult } from "@/components/chat/gif-picker";
+import { VoiceRecorderWidget } from "@/components/ui/voice-recorder-widget";
 import { apiFetch } from "@/lib/api-client";
 
 const EmojiPickerBase = dynamic(
@@ -168,6 +170,8 @@ interface MessageComposerProps {
     id?: string;
     title?: string | null;
   }) => void;
+  /** Handler for sending a voice message. Receives the audio blob and duration. */
+  onSendVoice?: (blob: Blob, duration: number) => void;
   onTyping?: () => void;
   sending: boolean;
   channel: ChatChannelWithMembers;
@@ -180,6 +184,7 @@ interface MessageComposerProps {
 export function MessageComposer({
   onSendMessage,
   onSendGif,
+  onSendVoice,
   onTyping,
   sending,
   channel,
@@ -200,6 +205,8 @@ export function MessageComposer({
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [filePreviews, setFilePreviews] = useState<string[]>([]);
   const [gifPickerOpen, setGifPickerOpen] = useState(false);
+  const [isVoiceRecording, setIsVoiceRecording] = useState(false);
+  const [voiceUploading, setVoiceUploading] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -710,20 +717,39 @@ export function MessageComposer({
         isFocused && "ring-2 ring-primary/20 border-primary"
       )}>
         <div className="relative">
-          <Textarea
-            ref={textareaRef}
-            value={message}
-            onChange={handleTextareaChange}
-            onKeyDown={handleKeyDown}
-            onPaste={handlePaste}
-            onFocus={() => setIsFocused(true)}
-            onBlur={() => setIsFocused(false)}
-            placeholder={`Message ${channelName}`}
-            aria-autocomplete="list"
-            aria-expanded={mentionOpen}
-            aria-controls={mentionOpen ? "mention-listbox" : undefined}
-            className="border-0 focus-visible:ring-0 bg-transparent px-3.5 py-3 min-h-[60px] max-h-[160px] resize-none shadow-none"
-          />
+          {isVoiceRecording ? (
+            <div className="px-3.5 py-3">
+              <VoiceRecorderWidget
+                uploading={voiceUploading}
+                onRecordingComplete={async (blob, duration) => {
+                  if (!onSendVoice) return;
+                  setVoiceUploading(true);
+                  try {
+                    onSendVoice(blob, duration);
+                  } finally {
+                    setVoiceUploading(false);
+                    setIsVoiceRecording(false);
+                  }
+                }}
+                onCancel={() => setIsVoiceRecording(false)}
+              />
+            </div>
+          ) : (
+            <Textarea
+              ref={textareaRef}
+              value={message}
+              onChange={handleTextareaChange}
+              onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
+              onFocus={() => setIsFocused(true)}
+              onBlur={() => setIsFocused(false)}
+              placeholder={`Message ${channelName}`}
+              aria-autocomplete="list"
+              aria-expanded={mentionOpen}
+              aria-controls={mentionOpen ? "mention-listbox" : undefined}
+              className="border-0 focus-visible:ring-0 bg-transparent px-3.5 py-3 min-h-[60px] max-h-[160px] resize-none shadow-none"
+            />
+          )}
 
           {mentionOpen && (
             <div
@@ -823,8 +849,11 @@ export function MessageComposer({
           </div>
         )}
 
-        {/* Toolbar footer */}
-        <div className="flex items-center justify-between px-2 py-1.5 border-t border-[#E4E7EB] bg-gray-50/50">
+        {/* Toolbar footer (hidden when voice recording) */}
+        <div className={cn(
+          "flex items-center justify-between px-2 py-1.5 border-t border-[#E4E7EB] bg-gray-50/50",
+          isVoiceRecording && "hidden",
+        )}>
           <div className="flex items-center gap-0.5">
             <TooltipProvider>
               <Tooltip>
@@ -1056,6 +1085,23 @@ export function MessageComposer({
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>Attach file</TooltipContent>
+                </Tooltip>
+              )}
+
+              {onSendVoice && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={() => setIsVoiceRecording(true)}
+                      aria-label="Record voice note"
+                    >
+                      <Mic className="h-3.5 w-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Voice note</TooltipContent>
                 </Tooltip>
               )}
 

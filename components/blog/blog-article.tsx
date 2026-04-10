@@ -43,7 +43,7 @@ function addHeadingIds(html: string): string {
 }
 
 function ShareLinks({ title, slug }: { title: string; slug: string }) {
-  const url = `https://app.kloudboard.com/blog/${slug}`;
+  const url = `https://kloudboard.com/blog/${slug}`;
 
   return (
     <div>
@@ -247,12 +247,12 @@ export function BlogArticle({ post }: { post: BlogPost }) {
             <p className="mt-1.5 text-sm text-white/60">
               Manage projects, pay your team, and ship content faster.
             </p>
-            <Link
-              href="/login?mode=signup"
+            <a
+              href="https://app.kloudboard.com/login?mode=signup"
               className="inline-flex items-center mt-5 px-6 py-2.5 bg-white text-[#2563eb] text-sm font-semibold rounded-full hover:bg-white/90 transition-colors"
             >
               Get started free
-            </Link>
+            </a>
             <p className="mt-2.5 text-xs text-white/40">
               No credit card required
             </p>

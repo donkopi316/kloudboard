@@ -39,7 +39,7 @@ import { SimpleTooltip } from "@/components/ui/tooltip";
 import {
   Hash, Users, Calendar, User, Crown,
   UserPlus, UserMinus, Pencil, Check, X, Loader2, Globe, ChevronDown,
-  Lock, MoreHorizontal, Info,
+  Lock, MoreHorizontal, Info, SlidersHorizontal,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -106,6 +106,7 @@ export function ChannelInfoModal({
   initialTab,
 }: ChannelInfoModalProps) {
   const [activeTab, setActiveTab] = useState<"about" | "members" | "permissions">(initialTab || "about");
+  const [permissionsSelectedUserId, setPermissionsSelectedUserId] = useState<string | null>(null);
 
   // Sync initialTab when modal opens
   useEffect(() => {
@@ -693,108 +694,76 @@ export function ChannelInfoModal({
                   globalCan={(key: ChannelPermissionKey) => globalCan(key)}
                   updateMemberPermission={updateMemberPermission}
                   updateMemberPermissions={updateMemberPermissions}
+                  initialSelectedUserId={permissionsSelectedUserId}
                 />
               ) : activeTab === "about" ? (
-                <div className="px-5 py-4 space-y-4">
+                <div className="px-5 py-4 space-y-3">
                   {/* Description */}
                   <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Description</p>
-                      {canManage && !isEditingDescription && (
-                        <button
-                          className="h-6 w-6 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-                          onClick={() => {
-                            setEditDescription(channel.description || "");
-                            setIsEditingDescription(true);
-                          }}
-                        >
-                          <Pencil className="h-3 w-3" />
-                        </button>
-                      )}
-                    </div>
                     {isEditingDescription ? (
                       <div className="space-y-2">
                         <Textarea
                           value={editDescription}
                           onChange={(e) => setEditDescription(e.target.value)}
-                          placeholder="Add a description for this channel..."
-                          className="min-h-[80px] resize-none text-sm border-[#E4E7EB] placeholder:text-[#9CA3AF]"
+                          placeholder="Add a description..."
+                          className="min-h-[72px] resize-none text-[13px] border-[#E4E7EB] placeholder:text-gray-400"
                           disabled={saving}
+                          autoFocus
                         />
                         <div className="flex gap-2">
                           <Button size="sm" className="h-7 text-xs bg-gray-900 text-white hover:bg-gray-800" onClick={handleUpdateDescription} disabled={saving}>
-                            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : null}
+                            {saving ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
                             Save
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 text-xs"
-                            onClick={() => {
-                              setIsEditingDescription(false);
-                              setEditDescription(channel.description || "");
-                            }}
-                            disabled={saving}
-                          >
+                          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setIsEditingDescription(false); setEditDescription(channel.description || ""); }} disabled={saving}>
                             Cancel
                           </Button>
                         </div>
                       </div>
                     ) : (
-                      <p className="text-[13px] text-gray-500">
-                        {editDescription || "No description"}
-                      </p>
+                      <button
+                        className="w-full text-left text-[13px] text-gray-400 hover:text-gray-600 transition-colors py-1"
+                        onClick={canManage ? () => { setEditDescription(channel.description || ""); setIsEditingDescription(true); } : undefined}
+                      >
+                        {editDescription || "Add a description..."}
+                      </button>
                     )}
                   </div>
 
                   {!isDM && isOwner && (
-                    <div className="space-y-1.5">
-                      <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">
-                        Sidebar category
-                      </p>
-                      <Select
-                        value={channel.category_id ?? "__uncat"}
-                        onValueChange={handleSidebarCategoryChange}
-                        disabled={categoryMoveSaving}
-                      >
-                        <SelectTrigger className="h-9 text-[13px] border-[#E4E7EB]">
-                          <SelectValue placeholder="No category" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="__uncat">No category</SelectItem>
-                          {sidebarCategories.map((c) => (
-                            <SelectItem key={c.id} value={c.id}>
-                              {c.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    <Select
+                      value={channel.category_id ?? "__uncat"}
+                      onValueChange={handleSidebarCategoryChange}
+                      disabled={categoryMoveSaving}
+                    >
+                      <SelectTrigger className="h-8 text-[13px] border-[#E4E7EB]">
+                        <SelectValue placeholder="No category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__uncat">No category</SelectItem>
+                        {sidebarCategories.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   )}
 
-                  {/* Info rows */}
-                  <div className="rounded-lg border border-[#E4E7EB] divide-y divide-[#E4E7EB] overflow-hidden">
-                    <div className="flex items-center gap-3 px-3.5 py-2.5">
-                      <Users className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                      <span className="text-[13px] text-gray-500">Members</span>
-                      <span className="text-[13px] font-medium text-gray-900 ml-auto tabular-nums">{channelMembers.length}</span>
+                  {/* Info */}
+                  <div className="space-y-1 pt-1">
+                    <div className="flex items-center justify-between py-1">
+                      <span className="text-[12px] text-gray-400">Members</span>
+                      <span className="text-[12px] font-medium text-gray-700 tabular-nums">{channelMembers.length}</span>
                     </div>
-
-                    <div className="flex items-center gap-3 px-3.5 py-2.5">
-                      <Calendar className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                      <span className="text-[13px] text-gray-500">Created</span>
-                      <span className="text-[13px] font-medium text-gray-900 ml-auto">
-                        {format(new Date(channel.created_at), "MMM d, yyyy")}
-                      </span>
+                    <div className="flex items-center justify-between py-1">
+                      <span className="text-[12px] text-gray-400">Created</span>
+                      <span className="text-[12px] font-medium text-gray-700">{format(new Date(channel.created_at), "MMM d, yyyy")}</span>
                     </div>
-
                     {creator && (
-                      <div className="flex items-center gap-3 px-3.5 py-2.5">
-                        <User className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                        <span className="text-[13px] text-gray-500">Created by</span>
-                        <span className="text-[13px] font-medium text-gray-900 ml-auto">
-                          {creator.full_name || creator.email?.split('@')[0]}
-                        </span>
+                      <div className="flex items-center justify-between py-1">
+                        <span className="text-[12px] text-gray-400">Created by</span>
+                        <span className="text-[12px] font-medium text-gray-700">{creator.full_name || creator.email?.split('@')[0]}</span>
                       </div>
                     )}
                   </div>
@@ -811,11 +780,23 @@ export function ChannelInfoModal({
                           </SelectTrigger>
                           <SelectContent>
                             {membersNotInChannel.length > 0 ? (
-                              membersNotInChannel.map((member) => (
-                                <SelectItem key={member.user_id} value={member.user_id}>
-                                  {member.full_name || member.email?.split('@')[0]}
-                                </SelectItem>
-                              ))
+                              membersNotInChannel.map((member) => {
+                                const name = member.full_name || member.email?.split('@')[0] || '';
+                                const initials = member.full_name
+                                  ? member.full_name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)
+                                  : (name || '?').charAt(0).toUpperCase();
+                                return (
+                                  <SelectItem key={member.user_id} value={member.user_id}>
+                                    <div className="flex items-center gap-2">
+                                      <Avatar className="h-5 w-5 shrink-0">
+                                        <AvatarImage src={member.avatar_url || undefined} />
+                                        <AvatarFallback className="text-[9px] font-medium bg-gray-100 text-gray-500">{initials}</AvatarFallback>
+                                      </Avatar>
+                                      <span>{name}</span>
+                                    </div>
+                                  </SelectItem>
+                                );
+                              })
                             ) : (
                               <div className="px-2 py-4 text-xs text-gray-400 text-center">
                                 All team members are in this channel
@@ -848,6 +829,10 @@ export function ChannelInfoModal({
                       isDM={isDM}
                       kickingMember={kickingMember}
                       onKick={() => setMemberToKick(member)}
+                      onEditPermissions={canManage && !isDM && !member.is_owner && member.user_id !== userId ? () => {
+                        setPermissionsSelectedUserId(member.user_id);
+                        setActiveTab("permissions");
+                      } : undefined}
                     />
                   ))}
                 </div>
@@ -858,23 +843,30 @@ export function ChannelInfoModal({
       </DialogContent>
 
       <AlertDialog open={!!memberToKick} onOpenChange={(open) => !open && setMemberToKick(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove member from channel?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to remove{" "}
-              <strong>{memberToKick?.full_name || memberToKick?.email?.split('@')[0]}</strong>{" "}
-              from this channel? They will no longer be able to see or send messages in this channel.
+        <AlertDialogContent className="p-0 gap-0 max-w-sm overflow-hidden" onClose={() => setMemberToKick(null)}>
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
+            <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+              <UserMinus className="h-4 w-4 text-red-500" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <AlertDialogTitle className="text-base font-semibold text-gray-900">Remove member?</AlertDialogTitle>
+            </div>
+          </div>
+          <div className="px-5 py-4">
+            <AlertDialogDescription className="text-sm text-gray-500 leading-relaxed">
+              <strong className="text-gray-700">{memberToKick?.full_name || memberToKick?.email?.split('@')[0]}</strong>{" "}
+              will no longer be able to see or send messages in this channel.
             </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
+          </div>
+          <AlertDialogFooter className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 sm:space-x-0">
+            <AlertDialogCancel className="rounded-xl mt-0">Cancel</AlertDialogCancel>
+            <Button
+              size="sm"
               onClick={() => memberToKick && handleKickMember(memberToKick.user_id)}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="bg-red-600 text-white hover:bg-red-700 rounded-xl"
             >
-              Remove Member
-            </AlertDialogAction>
+              Remove
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -900,6 +892,7 @@ interface ChannelPermissionsTabProps {
   globalCan: (key: ChannelPermissionKey) => boolean;
   updateMemberPermission: (userId: string, key: ChannelPermissionKey, value: boolean) => Promise<void>;
   updateMemberPermissions: (userId: string, permissions: ChannelMemberPermissions) => Promise<void>;
+  initialSelectedUserId?: string | null;
 }
 
 function ChannelPermissionsTab({
@@ -910,6 +903,7 @@ function ChannelPermissionsTab({
   globalCan,
   updateMemberPermission,
   updateMemberPermissions,
+  initialSelectedUserId,
 }: ChannelPermissionsTabProps) {
   if (loading) {
     return (
@@ -926,6 +920,7 @@ function ChannelPermissionsTab({
       channelDefaults={channelDefaults}
       globalCan={globalCan}
       updateMemberPermission={updateMemberPermission}
+      initialSelectedUserId={initialSelectedUserId}
       updateMemberPermissions={updateMemberPermissions}
     />
   );
@@ -940,6 +935,7 @@ function MembersPermissionsSubTab({
   globalCan,
   updateMemberPermission,
   updateMemberPermissions,
+  initialSelectedUserId,
 }: {
   channelMembers: Array<{
     id: string;
@@ -955,16 +951,25 @@ function MembersPermissionsSubTab({
   globalCan: (key: ChannelPermissionKey) => boolean;
   updateMemberPermission: (userId: string, key: ChannelPermissionKey, value: boolean) => Promise<void>;
   updateMemberPermissions: (userId: string, permissions: ChannelMemberPermissions) => Promise<void>;
+  initialSelectedUserId?: string | null;
 }) {
   const { toast } = useToast();
   const [pendingByUser, setPendingByUser] = useState<Record<string, ChannelMemberPermissions>>({});
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
 
-  // Default to first non-owner member, or first member
+  // Default to initialSelectedUserId, then first non-owner member, then first member
   const firstNonOwner = channelMembers.find(m => !m.is_owner);
-  const [selectedUserId, setSelectedUserId] = useState<string>(
-    firstNonOwner?.user_id || channelMembers[0]?.user_id || ""
-  );
+  const defaultUserId = (initialSelectedUserId && channelMembers.some(m => m.user_id === initialSelectedUserId))
+    ? initialSelectedUserId
+    : firstNonOwner?.user_id || channelMembers[0]?.user_id || "";
+  const [selectedUserId, setSelectedUserId] = useState<string>(defaultUserId);
+
+  // Sync when initialSelectedUserId changes (e.g. "Edit permissions" clicked on a different member)
+  useEffect(() => {
+    if (initialSelectedUserId && channelMembers.some(m => m.user_id === initialSelectedUserId)) {
+      setSelectedUserId(initialSelectedUserId);
+    }
+  }, [initialSelectedUserId, channelMembers]);
 
   const selectedMember = channelMembers.find(m => m.user_id === selectedUserId);
   const isMemberOwner = selectedMember?.is_owner;
@@ -1080,139 +1085,58 @@ function MembersPermissionsSubTab({
           <div className="space-y-3">
             {CHANNEL_PERMISSION_GROUPS.map((group) => {
               const memberPerms = workingPermsForSelected;
-              const allChecked = group.keys.every((key) => {
-                const hasExplicit = key in memberPerms;
-                return hasExplicit ? !!memberPerms[key] : (channelDefaults?.[key] ?? globalCan(key));
-              });
-              const noneChecked = group.keys.every((key) => {
-                const hasExplicit = key in memberPerms;
-                const currentValue = hasExplicit ? !!memberPerms[key] : (channelDefaults?.[key] ?? globalCan(key));
-                return !currentValue;
-              });
-
               return (
                 <div key={group.label}>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">
-                      {group.label}
-                    </span>
-                    <div className="flex items-center gap-2 text-[11px]">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPendingByUser(prev => {
-                            const base = getWorkingPermissions(selectedUserId);
-                            const updates: ChannelMemberPermissions = { ...base };
-                            for (const key of group.keys) {
-                              updates[key] = true;
-                            }
-                            return { ...prev, [selectedUserId]: updates };
-                          });
-                        }}
-                        className={cn(
-                          "hover:underline font-medium",
-                          allChecked ? "text-gray-300" : "text-gray-900"
-                        )}
-                        disabled={allChecked}
-                      >
-                        Select all
-                      </button>
-                      <span className="text-gray-200">|</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPendingByUser(prev => {
-                            const base = getWorkingPermissions(selectedUserId);
-                            const updates: ChannelMemberPermissions = { ...base };
-                            for (const key of group.keys) {
-                              updates[key] = false;
-                            }
-                            return { ...prev, [selectedUserId]: updates };
-                          });
-                        }}
-                        className={cn(
-                          "hover:underline",
-                          noneChecked ? "text-gray-300" : "text-gray-400 hover:text-gray-600"
-                        )}
-                        disabled={noneChecked}
-                      >
-                        Deselect all
-                      </button>
-                    </div>
-                  </div>
+                  <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wider mb-1.5">
+                    {group.label}
+                  </p>
+                  <div className="space-y-0.5">
+                    {group.keys.map((key) => {
+                      const meta = CHANNEL_PERMISSION_META[key];
+                      const hasExplicit = key in memberPerms;
+                      const currentValue = hasExplicit
+                        ? !!memberPerms[key]
+                        : (channelDefaults?.[key] ?? globalCan(key));
 
-                  <div className="rounded-lg border border-gray-100 overflow-hidden bg-gray-50/30">
-                    <div className="grid grid-cols-2">
-                      {group.keys.map((key, idx) => {
-                        const meta = CHANNEL_PERMISSION_META[key];
-                        const hasExplicit = key in memberPerms;
-                        const currentValue = hasExplicit
-                          ? !!memberPerms[key]
-                          : (channelDefaults?.[key] ?? globalCan(key));
-                        const total = group.keys.length;
-                        const isLastRow = (total % 2 === 0)
-                          ? idx >= total - 2
-                          : idx >= total - 1;
-
-                        return (
-                          <label
-                            key={key}
-                            className={cn(
-                              "flex items-center gap-2.5 px-3 py-[9px] cursor-pointer transition-colors",
-                              !isLastRow && "border-b border-gray-100",
-                              idx % 2 === 0 && "border-r border-gray-100",
-                              "hover:bg-gray-50",
-                            )}
-                          >
-                            <Checkbox
-                              checked={currentValue}
-                              onCheckedChange={(checked) => {
-                                setPendingByUser(prev => {
-                                  const base = getWorkingPermissions(selectedUserId);
-                                  const updates: ChannelMemberPermissions = {
-                                    ...base,
-                                    [key]: checked === true,
-                                  };
-                                  return { ...prev, [selectedUserId]: updates };
-                                });
-                              }}
-                              className="h-3.5 w-3.5 shrink-0"
-                            />
-                            <span className={cn(
-                              "text-[12px] leading-tight flex-1",
-                              currentValue ? "text-gray-900" : "text-gray-400"
-                            )}>
-                              {meta.label}
-                            </span>
-                            {hasExplicit && (
-                              <span className="h-1.5 w-1.5 rounded-full bg-blue-400 shrink-0" />
-                            )}
-                            {meta.description && (
-                              <SimpleTooltip content={meta.description} side="top" delayDuration={300}>
-                                <span className="shrink-0 ml-auto" onClick={(e) => e.preventDefault()}>
-                                  <Info className="h-3 w-3 text-gray-300 hover:text-gray-500 transition-colors" />
-                                </span>
-                              </SimpleTooltip>
-                            )}
-                          </label>
-                        );
-                      })}
-                    </div>
+                      return (
+                        <label
+                          key={key}
+                          className="flex items-center justify-between py-1.5 px-1 cursor-pointer rounded-md hover:bg-gray-50 transition-colors"
+                        >
+                          <span className={cn(
+                            "text-[12px]",
+                            currentValue ? "text-gray-700" : "text-gray-400"
+                          )}>
+                            {meta.label}
+                          </span>
+                          <Checkbox
+                            checked={currentValue}
+                            onCheckedChange={(checked) => {
+                              setPendingByUser(prev => {
+                                const base = getWorkingPermissions(selectedUserId);
+                                return { ...prev, [selectedUserId]: { ...base, [key]: checked === true } };
+                              });
+                            }}
+                            className="h-4 w-4 shrink-0"
+                          />
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
               );
             })}
-            <div className="flex justify-end pt-2">
+            <div className="flex justify-end pt-1">
               <Button
                 size="sm"
-                className="h-8 px-3 rounded-lg bg-black text-white hover:bg-black/90 disabled:bg-black/40 disabled:text-white/70"
+                className="h-8 px-4 rounded-lg bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-40"
                 disabled={!isDirtyForSelected || savingUserId === selectedUserId}
                 onClick={handleSaveForSelected}
               >
                 {savingUserId === selectedUserId && (
                   <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
                 )}
-                Save Changes
+                Save
               </Button>
             </div>
           </div>
@@ -1288,6 +1212,7 @@ function MemberItem({
   isDM,
   kickingMember,
   onKick,
+  onEditPermissions,
 }: {
   member: any;
   userId: string;
@@ -1297,6 +1222,7 @@ function MemberItem({
   isDM: boolean;
   kickingMember: string | null;
   onKick: () => void;
+  onEditPermissions?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const memberOnline = isOnline(member.user_id);
@@ -1364,6 +1290,18 @@ function MemberItem({
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-[180px]">
+              {onEditPermissions && (
+                <DropdownMenuItem
+                  className="gap-2 text-[13px]"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onEditPermissions();
+                  }}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  Edit permissions
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem
                 className="text-red-600 focus:text-red-600 focus:bg-red-50 gap-2 text-[13px]"
                 onClick={(e) => {

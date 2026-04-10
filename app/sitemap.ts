@@ -2,41 +2,42 @@ import { MetadataRoute } from "next";
 import { getAllPosts } from "@/lib/blog/posts";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = "https://app.kloudboard.com";
+  const marketingUrl = "https://kloudboard.com";
+  const appUrl = "https://app.kloudboard.com";
 
   const staticPages: MetadataRoute.Sitemap = [
     {
-      url: baseUrl,
+      url: marketingUrl,
       lastModified: new Date(),
       changeFrequency: "weekly",
       priority: 1,
     },
     {
-      url: `${baseUrl}/login`,
+      url: `${appUrl}/login`,
       lastModified: new Date(),
       changeFrequency: "monthly",
       priority: 0.8,
     },
     {
-      url: `${baseUrl}/pricing`,
+      url: `${marketingUrl}/pricing`,
       lastModified: new Date(),
       changeFrequency: "monthly",
       priority: 0.7,
     },
     {
-      url: `${baseUrl}/blog`,
+      url: `${marketingUrl}/blog`,
       lastModified: new Date(),
       changeFrequency: "weekly",
       priority: 0.8,
     },
     {
-      url: `${baseUrl}/privacy`,
+      url: `${marketingUrl}/privacy`,
       lastModified: new Date(),
       changeFrequency: "yearly",
       priority: 0.3,
     },
     {
-      url: `${baseUrl}/terms`,
+      url: `${marketingUrl}/terms`,
       lastModified: new Date(),
       changeFrequency: "yearly",
       priority: 0.3,
@@ -45,7 +46,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   // Blog post pages
   const blogPages: MetadataRoute.Sitemap = getAllPosts().map((post) => ({
-    url: `${baseUrl}/blog/${post.slug}`,
+    url: `${marketingUrl}/blog/${post.slug}`,
     lastModified: new Date(post.updatedAt || post.publishedAt),
     changeFrequency: "monthly" as const,
     priority: 0.6,
