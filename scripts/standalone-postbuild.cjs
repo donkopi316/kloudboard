@@ -89,8 +89,7 @@ function collectNftFiles(dir) {
           const data = JSON.parse(fs.readFileSync(full, "utf8"));
           if (Array.isArray(data.files)) {
             for (const f of data.files) {
-              // Collect turbo/turbopack runtime refs that root nft.json may miss
-              if (typeof f === "string" && f.includes("turbo")) {
+              if (typeof f === "string") {
                 allFiles.add(f);
               }
             }
@@ -104,25 +103,26 @@ function collectNftFiles(dir) {
 }
 
 if (fs.existsSync(rootNft) && fs.existsSync(serverAppDir)) {
-  const turboRefs = collectNftFiles(serverAppDir);
-  if (turboRefs.size > 0) {
+  const routeRefs = collectNftFiles(serverAppDir);
+  if (routeRefs.size > 0) {
     try {
       const rootData = JSON.parse(fs.readFileSync(rootNft, "utf8"));
       const existing = new Set(rootData.files || []);
       let added = 0;
-      for (const ref of turboRefs) {
+      for (const ref of routeRefs) {
         // Rebase path: per-route files are deeper, adjust relative path to root .next level
         // Per-route: ../../node_modules/... (from server/app/route/)
         // Root-level: ../node_modules/... (from .next/)
         const normalized = ref.replace(/^(\.\.\/)+/, "../");
         if (!existing.has(normalized) && !existing.has(ref)) {
           rootData.files.push(normalized);
+          existing.add(normalized);
           added++;
         }
       }
       if (added > 0) {
         fs.writeFileSync(rootNft, JSON.stringify(rootData));
-        console.log("[postbuild] Merged", added, "turbo runtime refs into root nft.json");
+        console.log("[postbuild] Merged", added, "per-route refs into root nft.json");
       }
     } catch (e) {
       console.warn("[postbuild] Warning: could not patch root nft.json:", e.message);
