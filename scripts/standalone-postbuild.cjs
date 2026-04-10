@@ -63,25 +63,10 @@ rm(path.join(nextDir, "diagnostics"));
 
 // Strip source maps (large, not needed at runtime)
 const { freed, count } = walkRemoveByExt(nextDir, [".map"]);
-
-// Strip per-route .nft.json traces inside server/app — Amplify only needs root-level
-// next-server.js.nft.json and next-minimal-server.js.nft.json for SSR routing.
-const serverAppDir = path.join(nextDir, "server", "app");
-const { freed: nftFreed, count: nftCount } = walkRemoveByExt(
-  serverAppDir,
-  [".nft.json"],
-);
-if (nftCount > 0) {
-  console.log(
-    "[postbuild] Stripped",
-    nftCount,
-    "per-route .nft.json (~" + Math.round(nftFreed / 1024 / 1024) + " MB)",
-  );
-}
 console.log(
   "[postbuild] Stripped",
   count,
-  "files (~" + Math.round(freed / 1024 / 1024) + " MB)",
+  "source maps (~" + Math.round(freed / 1024 / 1024) + " MB)",
 );
 
 const serverDir = path.join(nextDir, "server");
