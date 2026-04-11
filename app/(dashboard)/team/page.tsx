@@ -319,11 +319,30 @@ export default function TeamPage() {
                           className="flex items-center justify-between py-3 px-4 rounded-xl hover:bg-gray-50 group transition-all duration-200"
                         >
                           <div className="flex items-center gap-3">
-                            <Avatar className="h-10 w-10">
-                              <AvatarFallback className="text-xs bg-gray-100 text-foreground font-medium">
-                                {getInitials(member.email || "")}
-                              </AvatarFallback>
-                            </Avatar>
+                            <div className="relative">
+                              {canManageTeam && !member.is_owner && member.user_id !== authUser?.id ? (
+                                <button
+                                  onClick={() => handleRemoveMember(member.id)}
+                                  disabled={actionLoading === member.id}
+                                  className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center transition-all duration-150 group-hover:bg-red-50 group-hover:text-red-500 text-foreground"
+                                >
+                                  {actionLoading === member.id ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <>
+                                      <span className="group-hover:hidden text-xs font-medium">{getInitials(member.email || "")}</span>
+                                      <Trash2 className="h-4 w-4 hidden group-hover:block" />
+                                    </>
+                                  )}
+                                </button>
+                              ) : (
+                                <Avatar className="h-10 w-10">
+                                  <AvatarFallback className="text-xs bg-gray-100 text-foreground font-medium">
+                                    {getInitials(member.email || "")}
+                                  </AvatarFallback>
+                                </Avatar>
+                              )}
+                            </div>
 
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
@@ -349,26 +368,9 @@ export default function TeamPage() {
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-3">
-                            <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-gray-100 text-muted-foreground">
-                              {member.role || member.user_type || "Member"}
-                            </span>
-                            {canManageTeam && !member.is_owner && member.user_id !== authUser?.id && (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"
-                                onClick={() => handleRemoveMember(member.id)}
-                                disabled={actionLoading === member.id}
-                              >
-                                {actionLoading === member.id ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  <Trash2 className="h-4 w-4" />
-                                )}
-                              </Button>
-                            )}
-                          </div>
+                          <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-gray-100 text-muted-foreground">
+                            {member.role || member.user_type || "Member"}
+                          </span>
                         </div>
                       ))}
                     </div>
