@@ -11,6 +11,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarProvider, useSidebar } from "@/contexts/sidebar-context";
 import { AiPanelProvider, useAiPanel } from "@/contexts/ai-panel-context";
 import { cn } from "@/lib/utils";
+import { PanelLeftOpen } from "lucide-react";
 
 const GlobalAiChatPanel = lazy(() =>
   import("@/components/ai-chat-panel").then((mod) => ({ default: mod.GlobalAiChatPanel }))
@@ -211,7 +212,7 @@ function DashboardLayoutInner({
   }, [toggle, isOnKloudie]);
 
   return (
-    <div className={cn("h-screen w-screen flex overflow-hidden bg-[#0f1117] p-2.5 transition-[padding] duration-300", mode === "hidden" ? "pl-2.5" : "pl-0")}>
+    <div className="h-screen w-screen flex overflow-hidden p-1.5 transition-[padding] duration-300" style={{ backgroundColor: "hsl(var(--sidebar))" }}>
       <div className="transition-all duration-300 ease-in-out min-w-0" style={{ width: mode === "hidden" ? 0 : undefined }}>
         <DashboardSidebar
           projects={projects}
@@ -221,7 +222,17 @@ function DashboardLayoutInner({
         />
       </div>
 
-      <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-2xl bg-[#fafbfc] shadow-xl shadow-black/5 transition-[margin] duration-300">
+      <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-xl bg-[#fafbfc] shadow-lg shadow-black/5 transition-[margin] duration-300">
+        {mode === "hidden" && (
+          <button
+            type="button"
+            aria-label="Expand sidebar"
+            className="hidden lg:flex absolute left-4 top-4 z-30 h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-white shadow-sm text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+            onClick={() => setMode("expanded")}
+          >
+            <PanelLeftOpen className="h-4 w-4" />
+          </button>
+        )}
         <RouteTransitionMainBar />
         {children}
 
@@ -237,7 +248,7 @@ function DashboardLayoutInner({
         )}
       >
         {showMainAiPanel && (
-          <div className="w-[340px] h-full overflow-hidden bg-[#fafbfc] rounded-2xl shadow-xl shadow-black/5">
+          <div className="w-[340px] h-full overflow-hidden rounded-xl bg-[#fafbfc] shadow-lg shadow-black/5">
             <Suspense fallback={null}>
               <GlobalAiChatPanel />
             </Suspense>

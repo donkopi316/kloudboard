@@ -245,7 +245,7 @@ export function SaveToDriveModal({
       <DialogContent
         overlayClassName={stackAboveReview ? "z-[238]" : undefined}
         className={cn(
-          "p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl",
+          "p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl",
           stackAboveReview && "z-[239]",
         )}
       >
@@ -253,7 +253,7 @@ export function SaveToDriveModal({
         <DialogDescription className="sr-only">Choose a folder to save the file</DialogDescription>
 
         {/* Header */}
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
             <FolderOpen className="h-4 w-4 text-gray-500" />
           </div>
@@ -270,7 +270,7 @@ export function SaveToDriveModal({
               <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
             </div>
           ) : (
-            <ScrollArea className="h-56 rounded-lg border border-[#E4E7EB]">
+            <ScrollArea className="h-56 rounded-lg border border-zinc-200">
               <div className="p-1.5">
                 <button
                   onClick={() => setSelectedFolder(null)}
@@ -297,7 +297,7 @@ export function SaveToDriveModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+        <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

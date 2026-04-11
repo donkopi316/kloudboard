@@ -701,7 +701,7 @@ export function MessageComposer({
   if (!canSend) {
     return (
       <div className="px-4 pb-4 pt-2">
-        <div className="rounded-xl border border-[#E4E7EB] bg-gray-50 px-4 py-3 text-center">
+        <div className="rounded-xl border border-zinc-200 bg-gray-50 px-4 py-3 text-center">
           <p className="text-[13px] text-gray-400">
             You don&apos;t have permission to send messages in this channel
           </p>
@@ -713,7 +713,7 @@ export function MessageComposer({
   return (
     <div className="px-4 pb-4 pt-2">
       <div className={cn(
-        "rounded-xl border border-[#E4E7EB] bg-white shadow-sm overflow-visible transition-shadow",
+        "rounded-xl border border-zinc-200 bg-white shadow-sm overflow-visible transition-shadow",
         isFocused && "ring-2 ring-primary/20 border-primary"
       )}>
         <div className="relative">
@@ -820,9 +820,9 @@ export function MessageComposer({
             {pendingFiles.map((file, idx) => (
               <div key={idx} className="relative group/file">
                 {filePreviews[idx] ? (
-                  <img src={filePreviews[idx]} alt={file.name} className="h-16 w-16 object-cover rounded-lg border border-[#E4E7EB]" />
+                  <img src={filePreviews[idx]} alt={file.name} className="h-16 w-16 object-cover rounded-lg border border-zinc-200" />
                 ) : (
-                  <div className="h-16 w-16 rounded-lg border border-[#E4E7EB] bg-gray-50 flex items-center justify-center">
+                  <div className="h-16 w-16 rounded-lg border border-zinc-200 bg-gray-50 flex items-center justify-center">
                     <Paperclip className="h-4 w-4 text-gray-400" />
                   </div>
                 )}
@@ -841,7 +841,7 @@ export function MessageComposer({
 
         {/* Rich text preview */}
         {message.trim() && /(\*\*.+?\*\*|\*.+?\*|`.+?`|^[-*]\s)/m.test(message) && (
-          <div className="px-3 py-2 border-t border-[#E4E7EB] bg-gray-50/50">
+          <div className="px-3 py-2 border-t border-zinc-200 bg-gray-50/50">
             <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-1">Preview</p>
             <div className="text-[14px] leading-[1.46] text-gray-700">
               {parseMarkdown(message, projectId)}
@@ -851,7 +851,7 @@ export function MessageComposer({
 
         {/* Toolbar footer (hidden when voice recording) */}
         <div className={cn(
-          "flex items-center justify-between px-2 py-1.5 border-t border-[#E4E7EB] bg-gray-50/50",
+          "flex items-center justify-between px-2 py-1.5 border-t border-zinc-200 bg-gray-50/50",
           isVoiceRecording && "hidden",
         )}>
           <div className="flex items-center gap-0.5">
@@ -1117,7 +1117,7 @@ export function MessageComposer({
 
           <div className="flex items-center gap-2">
             <span className="text-[11px] text-gray-400 hidden sm:inline">
-              <kbd className="px-1 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">&crarr;</kbd> send
+              <kbd className="px-1 py-0.5 rounded bg-white border border-zinc-200 font-mono text-[10px]">&crarr;</kbd> send
             </span>
             <Button
               onClick={handleSend}

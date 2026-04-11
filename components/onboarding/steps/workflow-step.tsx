@@ -24,7 +24,7 @@ export function WorkflowStep({ formData, toggleArrayItem, updateField }: Workflo
         onOtherTextChange={(text) => updateField("otherToolText", text)}
       />
 
-      <div className="border-t border-[#E4E7EB]" />
+      <div className="border-t border-zinc-200" />
 
       <PlatformsStep
         selectedPlatforms={formData.selectedPlatforms}
@@ -33,7 +33,7 @@ export function WorkflowStep({ formData, toggleArrayItem, updateField }: Workflo
         onOtherTextChange={(text) => updateField("otherPlatformText", text)}
       />
 
-      <div className="border-t border-[#E4E7EB]" />
+      <div className="border-t border-zinc-200" />
 
       <ContentFormatsStep
         selectedFormats={formData.selectedFormats}

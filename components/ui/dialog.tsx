@@ -47,7 +47,7 @@ function DialogContentImpl(
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          "fixed left-[50%] top-[50%] z-210 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 bg-white p-6 rounded-2xl",
+          "fixed left-[50%] top-[50%] z-210 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 bg-white p-6 rounded-lg border border-zinc-200",
           "data-[state=open]:animate-in data-[state=closed]:animate-out",
           "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
           "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
@@ -60,7 +60,7 @@ function DialogContentImpl(
         {children}
         <DialogPrimitive.Close
           type="button"
-          className="absolute right-4 top-4 rounded-lg p-1.5 text-gray-400 transition-all duration-150 hover:text-gray-600 hover:bg-gray-100 focus:outline-none disabled:pointer-events-none"
+          className="absolute right-4 top-4 rounded-md p-1.5 text-muted-foreground transition-all duration-150 hover:text-foreground hover:bg-muted focus:outline-none disabled:pointer-events-none"
         >
           <X className="h-4 w-4" />
           <span className="sr-only">Close</span>
@@ -121,7 +121,7 @@ const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn("text-sm text-gray-600", className)}
+    className={cn("text-sm text-muted-foreground", className)}
     {...props}
   />
 ))

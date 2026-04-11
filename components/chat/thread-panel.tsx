@@ -216,7 +216,7 @@ function ThreadMessageRow({
           href={reviewUrl}
           className="block no-underline"
         >
-          <div className="group relative flex items-center gap-3 px-3 py-2.5 rounded-lg bg-white border border-[#E4E7EB] hover:border-gray-300 hover:shadow-sm transition-all cursor-pointer">
+          <div className="group relative flex items-center gap-3 px-3 py-2.5 rounded-lg bg-white border border-zinc-200 hover:border-gray-300 hover:shadow-sm transition-all cursor-pointer">
             <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center shrink-0">
               <svg className="h-4 w-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -265,7 +265,7 @@ function ThreadMessageRow({
 
           {isEditing ? (
             <div className="space-y-1.5">
-              <div className="rounded-lg border border-[#E4E7EB] bg-white shadow-sm overflow-hidden focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-shadow">
+              <div className="rounded-lg border border-zinc-200 bg-white shadow-sm overflow-hidden focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-shadow">
                 <textarea
                   value={editContent}
                   onChange={(e) => setEditContent(e.target.value)}
@@ -277,13 +277,13 @@ function ThreadMessageRow({
                   rows={2}
                   autoFocus
                 />
-                <div className="flex items-center justify-between px-2 py-1.5 border-t border-[#E4E7EB] bg-gray-50/50">
+                <div className="flex items-center justify-between px-2 py-1.5 border-t border-zinc-200 bg-gray-50/50">
                   <div className="flex items-center gap-3 text-[11px] text-gray-400">
                     <span>
-                      <kbd className="px-1 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">Esc</kbd> cancel
+                      <kbd className="px-1 py-0.5 rounded bg-white border border-zinc-200 font-mono text-[10px]">Esc</kbd> cancel
                     </span>
                     <span>
-                      <kbd className="px-1 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">&crarr;</kbd> save
+                      <kbd className="px-1 py-0.5 rounded bg-white border border-zinc-200 font-mono text-[10px]">&crarr;</kbd> save
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -354,7 +354,7 @@ function ThreadMessageRow({
       {/* Hover action bar — matches main chat style */}
       <div
         className={cn(
-          "absolute top-0 right-5 bg-white border border-[#E4E7EB] rounded-lg shadow-md flex items-center p-0.5 gap-0 transition-all duration-100 z-10",
+          "absolute top-0 right-5 bg-white border border-zinc-200 rounded-lg shadow-md flex items-center p-0.5 gap-0 transition-all duration-100 z-10",
           isHovered && !isEditing
             ? "opacity-100 scale-100"
             : "opacity-0 scale-95 pointer-events-none"
@@ -563,7 +563,7 @@ export function ThreadPanel({
   return (
     <div className="w-[380px] border-l border-gray-200 bg-white flex flex-col h-full">
       {/* Header */}
-      <div className="h-14 px-5 border-b border-[#E4E7EB] flex items-center justify-between flex-shrink-0">
+      <div className="h-14 px-5 border-b border-zinc-200 flex items-center justify-between flex-shrink-0">
         <h3 className="text-sm font-semibold text-gray-900">Thread</h3>
         <button
           className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
@@ -707,7 +707,7 @@ export function ThreadPanel({
 
       {/* Reply composer */}
       <div className="flex-shrink-0 px-4 pb-4 pt-2">
-        <div className="rounded-xl border border-[#E4E7EB] bg-white shadow-sm overflow-hidden transition-shadow focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary">
+        <div className="rounded-xl border border-zinc-200 bg-white shadow-sm overflow-hidden transition-shadow focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary">
           <textarea
             placeholder="Reply..."
             value={replyContent}
@@ -722,9 +722,9 @@ export function ThreadPanel({
             disabled={sending}
             rows={2}
           />
-          <div className="flex items-center justify-between px-2 py-1.5 border-t border-[#E4E7EB] bg-gray-50/50">
+          <div className="flex items-center justify-between px-2 py-1.5 border-t border-zinc-200 bg-gray-50/50">
             <span className="text-[11px] text-gray-400">
-              <kbd className="px-1 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">↵</kbd>
+              <kbd className="px-1 py-0.5 rounded bg-white border border-zinc-200 font-mono text-[10px]">↵</kbd>
               {" "}to send
             </span>
             <Button

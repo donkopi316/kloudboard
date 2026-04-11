@@ -141,7 +141,7 @@ export function DayDetailsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[400px] p-0 overflow-hidden bg-white rounded-2xl border border-[#E4E7EB]">
+      <DialogContent className="sm:max-w-[400px] p-0 overflow-hidden bg-white rounded-2xl border border-zinc-200">
         <div className="px-5 pt-5 pb-3">
           <p className="text-[11px] uppercase tracking-wider text-gray-400 font-medium">
             {format(date, "EEEE")}

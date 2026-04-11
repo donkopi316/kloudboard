@@ -145,7 +145,7 @@ function ImagePreview({ url, alt }: { url: string; alt: string }) {
       </div>
 
       {/* Zoom controls — bottom center */}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-white/90 backdrop-blur-sm border border-[#E4E7EB] rounded-lg px-1 py-0.5 shadow-sm">
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-white/90 backdrop-blur-sm border border-zinc-200 rounded-lg px-1 py-0.5 shadow-sm">
         <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleZoomOut}>
           <ZoomOut className="h-3.5 w-3.5" />
         </Button>
@@ -170,7 +170,7 @@ export function FilePreviewModal({ file, open, onOpenChange, onDelete }: FilePre
   if (isAudio) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-md p-0 gap-0 border border-[#E5E7EB] rounded-2xl overflow-hidden">
+        <DialogContent className="max-w-md p-0 gap-0 border border-zinc-200 rounded-2xl overflow-hidden">
           <VisuallyHidden>
             <DialogTitle>{file.name}</DialogTitle>
           </VisuallyHidden>
@@ -236,13 +236,13 @@ export function FilePreviewModal({ file, open, onOpenChange, onDelete }: FilePre
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl h-[80vh] p-0 border border-[#E5E7EB] rounded-2xl overflow-hidden">
+      <DialogContent className="max-w-4xl h-[80vh] p-0 border border-zinc-200 rounded-2xl overflow-hidden">
         <VisuallyHidden>
           <DialogTitle>{file.name}</DialogTitle>
         </VisuallyHidden>
         <div className="flex h-full flex-col">
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4 bg-[#f9fafb] rounded-t-2xl">
+          <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4 bg-[#f9fafb] rounded-t-2xl">
             <h2 className="text-base font-semibold text-gray-900 truncate pr-4">{file.name}</h2>
             <div className="flex items-center gap-1">
               {file.url && (
@@ -286,13 +286,13 @@ export function FilePreviewModal({ file, open, onOpenChange, onDelete }: FilePre
             <ImagePreview url={file.url} alt={file.name} />
           ) : (
             <div className="flex-1 overflow-auto bg-[#f9fafb] p-8">
-              <div className="mx-auto max-w-3xl rounded-2xl bg-white border border-[#E5E7EB] p-8 shadow-sm">
+              <div className="mx-auto max-w-3xl rounded-2xl bg-white border border-zinc-200 p-8 shadow-sm">
                 {mimeType?.startsWith("video/") && file.url ? (
                   <video src={file.url} controls className="w-full rounded-lg" />
                 ) : mimeType === "application/pdf" && file.url ? (
                   <iframe src={file.url} className="w-full h-[500px] rounded-lg" />
                 ) : (
-                  <div className="mx-auto w-full max-w-2xl rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-6 py-10 text-center">
+                  <div className="mx-auto w-full max-w-2xl rounded-xl border border-zinc-200 bg-[#F8FAFC] px-6 py-10 text-center">
                     <p className="text-sm font-medium text-[#64748B]">
                       Preview not available for this file type
                     </p>
@@ -303,7 +303,7 @@ export function FilePreviewModal({ file, open, onOpenChange, onDelete }: FilePre
           )}
 
           {/* Footer metadata */}
-          <div className="border-t border-[#E5E7EB] px-6 py-4 bg-[#f9fafb] rounded-b-2xl">
+          <div className="border-t border-zinc-200 px-6 py-4 bg-[#f9fafb] rounded-b-2xl">
             <dl className="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <dt className="font-medium text-[#64748B]">Type</dt>

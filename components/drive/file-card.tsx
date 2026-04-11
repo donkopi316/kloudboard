@@ -329,7 +329,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
   const cardClassName = cn(
     "group relative flex flex-col rounded-xl border shadow-sm bg-white p-2.5 transition-all duration-75",
     "hover:shadow-md",
-    !selected && !isDragOver && "hover:border-[#E4E7EB]",
+    !selected && !isDragOver && "hover:border-zinc-200",
     "cursor-grab active:cursor-grabbing",
     !isDragOver && !selected && "border-transparent",
     selected && !isDragOver && "border-primary/40 bg-primary/[0.04] shadow-sm",

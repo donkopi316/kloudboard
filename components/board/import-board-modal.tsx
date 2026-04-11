@@ -820,14 +820,14 @@ export function ImportBoardModal({
   return (
     <>
       <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className={`p-0 gap-0 overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl ${step === "mapping" || step === "members" ? "max-w-lg" : "max-w-md"}`}>
+        <DialogContent className={`p-0 gap-0 overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl ${step === "mapping" || step === "members" ? "max-w-lg" : "max-w-md"}`}>
           <DialogTitle className="sr-only">Import Board</DialogTitle>
           <DialogDescription className="sr-only">
             Import a board from another platform or upload a CSV file
           </DialogDescription>
 
           {/* Header */}
-          <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-zinc-200">
             <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
               <Upload className="h-4 w-4 text-gray-500" />
             </div>
@@ -858,8 +858,8 @@ export function ImportBoardModal({
                       disabled={!isAvailable}
                       onClick={() => handleSourceSelect(platform.id)}
                       className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg border text-left transition-colors ${isAvailable
-                        ? "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
-                        : "border-[#E4E7EB] opacity-60 cursor-default"
+                        ? "border-zinc-200 hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
+                        : "border-zinc-200 opacity-60 cursor-default"
                         }`}
                     >
                       <div
@@ -921,7 +921,7 @@ export function ImportBoardModal({
                   onClick={() => fileInputRef.current?.click()}
                   className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${dragOver
                     ? "border-blue-400 bg-blue-50"
-                    : "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50"
+                    : "border-zinc-200 hover:border-gray-300 hover:bg-gray-50"
                     }`}
                 >
                   <div className="h-10 w-10 rounded-lg bg-gray-100 flex items-center justify-center mx-auto mb-3">
@@ -993,7 +993,7 @@ export function ImportBoardModal({
                           onClick={() => setSelectedPlatformBoardId(board.id)}
                           className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition-colors ${selectedPlatformBoardId === board.id
                             ? "border-gray-900 bg-gray-50"
-                            : "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50"
+                            : "border-zinc-200 hover:border-gray-300 hover:bg-gray-50"
                             }`}
                         >
                           <div
@@ -1065,7 +1065,7 @@ export function ImportBoardModal({
                       }}
                       className={`px-3 py-2 rounded-lg border text-sm text-left transition-colors ${importMode === "new"
                         ? "border-gray-900 bg-gray-50 text-gray-900 font-medium"
-                        : "border-[#E4E7EB] text-gray-500 hover:border-gray-300"
+                        : "border-zinc-200 text-gray-500 hover:border-gray-300"
                         }`}
                     >
                       <div className="flex items-center gap-2">
@@ -1079,7 +1079,7 @@ export function ImportBoardModal({
                       disabled={boards.length === 0}
                       className={`px-3 py-2 rounded-lg border text-sm text-left transition-colors ${importMode === "existing"
                         ? "border-gray-900 bg-gray-50 text-gray-900 font-medium"
-                        : "border-[#E4E7EB] text-gray-500 hover:border-gray-300"
+                        : "border-zinc-200 text-gray-500 hover:border-gray-300"
                         } disabled:opacity-40 disabled:cursor-not-allowed`}
                     >
                       <div className="flex items-center gap-2">
@@ -1113,7 +1113,7 @@ export function ImportBoardModal({
                       value={targetBoardId || ""}
                       onValueChange={(v) => setTargetBoardId(v)}
                     >
-                      <SelectTrigger className="h-9 rounded-lg border-[#E4E7EB] bg-white shadow-sm text-sm">
+                      <SelectTrigger className="h-9 rounded-lg border-zinc-200 bg-white shadow-sm text-sm">
                         <SelectValue placeholder="Choose a board..." />
                       </SelectTrigger>
                       <SelectContent>
@@ -1235,7 +1235,7 @@ export function ImportBoardModal({
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
             {showBackButton && (
               <Button
                 type="button"

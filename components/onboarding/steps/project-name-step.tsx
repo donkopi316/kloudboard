@@ -16,7 +16,7 @@ export function ProjectNameStep({ value, onChange }: OnboardingStepProps) {
           value={value}
           onChange={(e) => onChange(e.target.value)}
           autoFocus
-          className="h-10 text-sm border-[#E4E7EB] rounded-lg text-gray-900 placeholder-gray-400"
+          className="h-10 text-sm border-zinc-200 rounded-lg text-gray-900 placeholder-gray-400"
         />
       </div>
     </div>

@@ -125,7 +125,7 @@ export function MetricBreakdown({ data, platforms, colors }: MetricBreakdownProp
     if (active && payload && payload.length) {
       const item = payload[0].payload;
       return (
-        <div className="bg-popover/95 backdrop-blur-sm border border-border/50 rounded-lg shadow-xl p-3 min-w-[160px]">
+        <div className="bg-white/95 backdrop-blur-sm border border-border/50 rounded-lg shadow-xl p-3 min-w-[160px]">
           <div className="flex items-center gap-2 mb-2">
             <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />
             <span className="font-medium">{item.name}</span>

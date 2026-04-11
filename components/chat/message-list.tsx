@@ -203,7 +203,7 @@ function DateDivider({ date, onJumpToDate }: { date: Date; onJumpToDate?: (date:
                   value={customDate}
                   onChange={(e) => setCustomDate(e.target.value)}
                   max={format(new Date(), "yyyy-MM-dd")}
-                  className="w-full h-8 text-sm border border-[#E4E7EB] rounded-lg px-2 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none"
+                  className="w-full h-8 text-sm border border-zinc-200 rounded-lg px-2 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none"
                 />
                 {customDate && (
                   <button
@@ -679,7 +679,7 @@ function MessageContent({
         href={reviewUrl}
         className="block text-[15px] leading-[1.46] no-underline"
       >
-        <div className="group relative flex items-center gap-3 px-3 py-2.5 rounded-lg bg-white border border-[#E4E7EB] hover:border-gray-300 hover:shadow-sm transition-all cursor-pointer">
+        <div className="group relative flex items-center gap-3 px-3 py-2.5 rounded-lg bg-white border border-zinc-200 hover:border-gray-300 hover:shadow-sm transition-all cursor-pointer">
           <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center shrink-0">
             <svg className="h-4 w-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -979,7 +979,7 @@ function ProfileAvailabilitySummary({ availability }: { availability?: Record<st
   const data = availability || PROFILE_DEFAULT_AVAILABILITY;
 
   return (
-    <div className="mt-3 pt-3 border-t border-[#E4E7EB]">
+    <div className="mt-3 pt-3 border-t border-zinc-200">
       <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-1.5">Working hours</p>
       <div className="space-y-0.5">
         {PROFILE_AVAILABILITY_DAYS.map(({ key, label }) => {
@@ -1056,7 +1056,7 @@ function UserProfilePopover({
       <PopoverContent className="w-72 p-0 overflow-hidden" align="start" sideOffset={8}>
         {/* Role banner */}
         {role && (
-          <div className="px-4 py-2 bg-gray-50 border-b border-[#E4E7EB]">
+          <div className="px-4 py-2 bg-gray-50 border-b border-zinc-200">
             <span className="text-xs font-medium text-gray-500">{role}</span>
           </div>
         )}
@@ -1087,7 +1087,7 @@ function UserProfilePopover({
           </div>
 
           {/* Details */}
-          <div className="mt-3 pt-3 border-t border-[#E4E7EB] space-y-2">
+          <div className="mt-3 pt-3 border-t border-zinc-200 space-y-2">
             {localTime && (
               <div className="flex items-center gap-2 text-xs text-gray-500">
                 <Clock className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />
@@ -2079,7 +2079,7 @@ const MessageItem = React.memo(function MessageItem({
 
           {isEditing ? (
             <div className="space-y-1.5">
-              <div className="rounded-lg border border-[#E4E7EB] bg-white shadow-sm overflow-hidden focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-shadow">
+              <div className="rounded-lg border border-zinc-200 bg-white shadow-sm overflow-hidden focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-shadow">
                 <textarea
                   value={editContent}
                   onChange={(e) => setEditContent(e.target.value)}
@@ -2088,13 +2088,13 @@ const MessageItem = React.memo(function MessageItem({
                   rows={2}
                   autoFocus
                 />
-                <div className="flex items-center justify-between px-2 py-1.5 border-t border-[#E4E7EB] bg-gray-50/50">
+                <div className="flex items-center justify-between px-2 py-1.5 border-t border-zinc-200 bg-gray-50/50">
                   <div className="flex items-center gap-3 text-[11px] text-gray-400">
                     <span>
-                      <kbd className="px-1 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">Esc</kbd> cancel
+                      <kbd className="px-1 py-0.5 rounded bg-white border border-zinc-200 font-mono text-[10px]">Esc</kbd> cancel
                     </span>
                     <span>
-                      <kbd className="px-1 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">&crarr;</kbd> save
+                      <kbd className="px-1 py-0.5 rounded bg-white border border-zinc-200 font-mono text-[10px]">&crarr;</kbd> save
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -2236,7 +2236,7 @@ const MessageItem = React.memo(function MessageItem({
 
         <div
           className={cn(
-            "absolute top-0 right-2 bg-white border border-[#E4E7EB] rounded-lg shadow-sm flex p-0.5 gap-0.5 transition-all duration-100",
+            "absolute top-0 right-2 bg-white border border-zinc-200 rounded-lg shadow-sm flex p-0.5 gap-0.5 transition-all duration-100",
             isHovered && !isEditing
               ? "opacity-100 scale-100"
               : "opacity-0 scale-95 pointer-events-none",

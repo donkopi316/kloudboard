@@ -87,7 +87,8 @@ function formatPlatformMetricValue(v: unknown): string {
   return String(v);
 }
 
-export default function AnalyticsPage() {
+/** Embeddable analytics content without page chrome (used by Dashboard Home) */
+export function AnalyticsEmbed() {
   const [loading, setLoading] = useState(true);
   const [connections, setConnections] = useState<SocialConnection[]>([]);
   const [stats, setStats] = useState<Record<string, SocialChannelStats>>({});
@@ -897,27 +898,8 @@ export default function AnalyticsPage() {
   }, [allHistoricalStats, connections, filteredConnectionsForStats, stats, selectedPlatformsForStats, activeTimePeriod]);
 
   return (
-    <PageLayout>
-      <PageNavbar
-        title="Platform Analytics"
-        breadcrumbs={[
-          { label: "Dashboard", href: "/dashboard" },
-          { label: "Platform Analytics" },
-        ]}
-        actions={
-          hasConnections ? (
-            <Button
-              size="sm"
-              className="h-8 gap-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-white text-xs"
-              onClick={() => setShowConnectModal(true)}
-            >
-              <Settings className="h-3.5 w-3.5" />
-              Manage Channels
-            </Button>
-          ) : null
-        }
-      />
-      <PageContent>
+    <>
+      <div className="flex-1 overflow-auto p-6">
         <div className="space-y-4">
           {/* KPI Stat Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -1230,7 +1212,7 @@ export default function AnalyticsPage() {
             </div>
           )}
         </div>
-      </PageContent>
+      </div>
 
       <ConnectSocialsModal
         open={showConnectModal}
@@ -1239,6 +1221,23 @@ export default function AnalyticsPage() {
         onConnect={handleConnect}
         onDisconnect={handleDisconnect}
       />
+    </>
+  );
+}
+
+export default function AnalyticsPage() {
+  return (
+    <PageLayout>
+      <PageNavbar
+        title="Platform Analytics"
+        breadcrumbs={[
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Platform Analytics" },
+        ]}
+      />
+      <PageContent>
+        <AnalyticsEmbed />
+      </PageContent>
     </PageLayout>
   );
 }

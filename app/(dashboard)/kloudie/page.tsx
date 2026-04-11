@@ -1,13 +1,18 @@
 "use client";
 
-import { useState } from "react";
-import { MessageSquare, LayoutGrid } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { MessageSquare, LayoutGrid, Brain } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PageLayout, PageNavbar, PageContentFullHeight } from "@/components/page-layout";
 import { PlaygroundLayout } from "@/components/ai-playground/playground-layout";
 import { KloudieCreations } from "@/components/ai-playground/kloudie-creations";
 
-type KloudieTab = "agent" | "creations";
+const MemoryContent = lazy(() =>
+  import("@/app/(dashboard)/memory/page").then((mod) => ({ default: mod.MemoryContent }))
+);
+
+type KloudieTab = "agent" | "creations" | "memory";
 
 function TabToggle({ activeTab, onTabChange }: { activeTab: KloudieTab; onTabChange: (tab: KloudieTab) => void }) {
   return (
@@ -36,12 +41,26 @@ function TabToggle({ activeTab, onTabChange }: { activeTab: KloudieTab; onTabCha
         <LayoutGrid className="h-3.5 w-3.5" />
         Creations
       </button>
+      <button
+        onClick={() => onTabChange("memory")}
+        className={cn(
+          "flex items-center gap-1.5 h-7 px-3 rounded-md text-[12px] font-medium transition-all",
+          activeTab === "memory"
+            ? "bg-white text-gray-900 shadow-sm"
+            : "text-gray-500 hover:text-gray-700"
+        )}
+      >
+        <Brain className="h-3.5 w-3.5" />
+        Memory
+      </button>
     </div>
   );
 }
 
 export default function KloudiePage() {
-  const [activeTab, setActiveTab] = useState<KloudieTab>("agent");
+  const searchParams = useSearchParams();
+  const initialTab = searchParams.get("tab") === "memory" ? "memory" as const : "agent" as const;
+  const [activeTab, setActiveTab] = useState<KloudieTab>(initialTab);
 
   return (
     <PageLayout>
@@ -57,7 +76,13 @@ export default function KloudiePage() {
         actions={<TabToggle activeTab={activeTab} onTabChange={setActiveTab} />}
       />
       <PageContentFullHeight>
-        {activeTab === "agent" ? <PlaygroundLayout /> : <KloudieCreations />}
+        {activeTab === "agent" && <PlaygroundLayout />}
+        {activeTab === "creations" && <KloudieCreations />}
+        {activeTab === "memory" && (
+          <Suspense fallback={<div className="flex-1 flex items-center justify-center text-sm text-gray-400">Loading...</div>}>
+            <MemoryContent />
+          </Suspense>
+        )}
       </PageContentFullHeight>
     </PageLayout>
   );

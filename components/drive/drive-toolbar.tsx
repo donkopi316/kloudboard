@@ -74,7 +74,7 @@ export function DriveToolbar({
   onEmptyTrash,
 }: DriveToolbarProps) {
   return (
-    <div className="flex flex-col border-b border-[#E4E7EB]">
+    <div className="flex flex-col border-b border-zinc-200">
       <div className="flex h-14 items-center justify-between gap-4 px-5">
         <div className="flex items-center gap-2">
           {selectedCount > 0 ? (

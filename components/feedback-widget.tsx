@@ -14,12 +14,10 @@ import { cn } from "@/lib/utils";
 
 interface FeedbackWidgetProps {
   sidebarMode?: "expandable" | "expanded" | "collapsed";
-  dark?: boolean;
 }
 
 export function FeedbackWidget({
   sidebarMode = "expanded",
-  dark = false,
 }: FeedbackWidgetProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -200,11 +198,8 @@ export function FeedbackWidget({
           type="button"
           title="Feedback"
           className={cn(
-            "flex items-center gap-2.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer overflow-hidden",
-            isCollapsed ? "h-10 w-10 justify-center" : "ml-auto h-10 px-3",
-            dark
-              ? "text-gray-400 hover:text-gray-200 hover:bg-white/[0.08] active:bg-white/[0.12]"
-              : "text-gray-500 hover:bg-[#eeeeee] active:bg-[#e8e8e8]"
+            "flex items-center gap-2.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer overflow-hidden text-gray-400 hover:text-gray-200 hover:bg-white/[0.08] active:bg-white/[0.12]",
+            isCollapsed ? "h-10 w-10 justify-center" : "ml-auto h-10 px-3"
           )}
         >
           <svg width={isCollapsed ? "18" : "14"} height={isCollapsed ? "18" : "14"} viewBox="0 0 24 24" fill="currentColor" className={cn("shrink-0", isCollapsed ? "opacity-70" : "opacity-60")}>
@@ -218,47 +213,30 @@ export function FeedbackWidget({
         </button>
       </PopoverTrigger>
       <PopoverContent
-        className={cn(
-          "p-4 popover-slide-content",
-          dark
-            ? "w-[248px] border-white/[0.15] shadow-2xl shadow-black/50"
-            : "w-80"
-        )}
+        className="w-[260px] p-3 popover-slide-content !bg-transparent !border-0 !shadow-none rounded-xl"
         align="end"
-        side="top"
-        sideOffset={8}
-        collisionPadding={12}
-        style={dark ? { backgroundColor: "#30313f" } : undefined}
+        side="right"
+        sideOffset={12}
+        collisionPadding={16}
+        style={{ backgroundColor: "hsl(var(--sidebar))", border: "1px solid rgba(255,255,255,0.06)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}
       >
         {isSubmitted ? (
-          <div className="py-6 text-center space-y-2">
-            <div className={cn(
-              "mx-auto h-10 w-10 rounded-full flex items-center justify-center",
-              dark ? "bg-green-500/20" : "bg-green-50"
-            )}>
-              <Check className="h-5 w-5 text-green-500" />
+          <div className="py-5 text-center space-y-1.5">
+            <div className="mx-auto h-9 w-9 rounded-full bg-green-500/15 flex items-center justify-center">
+              <Check className="h-4 w-4 text-green-400" />
             </div>
-            <p className={cn("text-sm font-medium", dark ? "text-gray-100" : "text-gray-900")}>
-              Feedback sent!
-            </p>
-            <p className={cn("text-xs", dark ? "text-gray-400" : "text-muted-foreground")}>
-              Thanks for helping us improve kloudboard.
-            </p>
+            <p className="text-[13px] font-medium text-gray-100">Feedback sent!</p>
+            <p className="text-[11px] text-gray-500">Thanks for helping us improve.</p>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3">
             <Textarea
               placeholder="Ideas to improve this page..."
               value={feedback}
               onChange={(e) => setFeedback(e.target.value)}
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
-              className={cn(
-                "min-h-[100px] resize-none rounded-[10px]",
-                dark
-                  ? "bg-white/[0.06] border-white/[0.10] text-gray-100 placeholder:text-gray-500 focus-visible:ring-1 focus-visible:ring-white/20 focus-visible:border-white/20"
-                  : "bg-white border-[#D0D0D0] text-gray-900 focus-visible:ring-1 focus-visible:ring-[#D0D0D0] focus-visible:border-[#D0D0D0]"
-              )}
+              className="min-h-[88px] resize-none rounded-lg bg-white/[0.04] border-white/[0.06] text-[13px] text-gray-200 placeholder:text-gray-600 focus-visible:ring-1 focus-visible:ring-white/[0.12] focus-visible:border-white/[0.1]"
               autoFocus
             />
 
@@ -275,12 +253,12 @@ export function FeedbackWidget({
                 <img
                   src={screenshotPreview}
                   alt="Screenshot preview"
-                  className="w-full h-20 object-cover rounded-lg border border-[#E4E7EB]"
+                  className="w-full h-20 object-cover rounded-lg border border-white/[0.06]"
                 />
                 <button
                   type="button"
                   onClick={removeScreenshot}
-                  className="absolute top-1 right-1 h-5 w-5 rounded-full bg-gray-900/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                  className="absolute top-1 right-1 h-5 w-5 rounded-full bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -289,32 +267,29 @@ export function FeedbackWidget({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className={cn(
-                  "flex items-center gap-1.5 text-xs font-medium transition-colors",
-                  dark ? "text-gray-400 hover:text-gray-200" : "text-gray-400 hover:text-gray-600"
-                )}
+                className="flex items-center gap-1.5 text-[11px] font-medium text-gray-500 hover:text-gray-300 transition-colors"
               >
                 <ImagePlus className="h-3.5 w-3.5" />
                 Attach screenshot
               </button>
             )}
 
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <p className="text-[12px] text-red-400">{error}</p>}
 
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-2">
               <Button
                 onClick={handleSubmit}
                 disabled={!feedback.trim() || isSubmitting}
                 size="sm"
                 className={cn(
-                  "w-full rounded-lg shadow-sm transition-colors",
+                  "w-full h-8 rounded-lg text-[12px] font-medium transition-colors",
                   feedback.trim()
-                    ? "bg-white text-gray-900 hover:bg-gray-100"
-                    : "bg-white/20 text-gray-400 cursor-not-allowed"
+                    ? "bg-white/[0.1] text-gray-200 hover:bg-white/[0.15]"
+                    : "bg-white/[0.04] text-gray-600 cursor-not-allowed"
                 )}
               >
                 <span>Send feedback</span>
-                <kbd className="pointer-events-none inline-flex h-4 select-none items-center gap-0.5 rounded px-1 font-mono text-[10px] font-medium bg-gray-900/10 text-gray-500">
+                <kbd className="pointer-events-none ml-1.5 inline-flex h-4 select-none items-center gap-0.5 rounded px-1 font-mono text-[10px] font-medium bg-white/[0.08] text-gray-500">
                   <Command className="h-2 w-2" />↵
                 </kbd>
               </Button>
@@ -322,10 +297,7 @@ export function FeedbackWidget({
                 href="/roadmap"
                 target="_blank"
                 onClick={() => handleOpenChange(false)}
-                className={cn(
-                  "text-xs font-medium transition-colors inline-flex items-center justify-center gap-1",
-                  dark ? "text-gray-300 hover:text-white" : "text-gray-500 hover:text-gray-700"
-                )}
+                className="text-[11px] font-medium text-gray-500 hover:text-gray-300 transition-colors inline-flex items-center justify-center gap-1"
               >
                 View roadmap
                 <ArrowRight className="h-3 w-3" />

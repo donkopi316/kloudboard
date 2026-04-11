@@ -600,12 +600,12 @@ export function InviteMemberDialog({
           </Button>
         </DialogTrigger>
       )}
-      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl max-h-[85vh] flex flex-col">
+      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl max-h-[85vh] flex flex-col">
         <DialogTitle className="sr-only">Invite Team Member</DialogTitle>
         <DialogDescription className="sr-only">Send an invitation to add a new member to your project team.</DialogDescription>
 
         {/* Header */}
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
             <UserPlus className="h-4 w-4 text-gray-500" />
           </div>
@@ -757,7 +757,7 @@ export function InviteMemberDialog({
 
         {/* Footer */}
 
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between shrink-0">
+        <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between shrink-0">
           {hasUnsavedChanges && !maxSeatsReached && !seatReservedByPendingInvite ? (
             <p className="text-xs text-amber-600 font-medium">Unsaved changes</p>
           ) : (

@@ -1876,12 +1876,12 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
         setShareModalOpen(open);
         if (!open) setShowCustomize(false);
       }}>
-        <DialogContent className="p-0 gap-0 max-w-sm overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+        <DialogContent className="p-0 gap-0 max-w-sm overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
           <DialogTitle className="sr-only">Share Analytics</DialogTitle>
           <DialogDescription className="sr-only">Export your financial data as image or copy to clipboard.</DialogDescription>
 
           {/* Header */}
-          <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+          <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
             <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
               <Share2 className="h-4 w-4 text-gray-500" />
             </div>
@@ -1898,7 +1898,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
               <button
                 onClick={() => captureAnalyticsCopy()}
                 disabled={isCapturing || !Object.values(shareOptions).some(Boolean)}
-                className="flex flex-col items-center justify-center gap-2 h-20 rounded-xl border border-[#E4E7EB] bg-white hover:bg-[#ebebf0] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex flex-col items-center justify-center gap-2 h-20 rounded-xl border border-zinc-200 bg-white hover:bg-[#ebebf0] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isCapturing && captureMode === 'copy' ? (
                   <Loader2 className="h-5 w-5 animate-spin text-gray-600" />
@@ -1910,7 +1910,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
               <button
                 onClick={() => void captureAnalyticsDownload()}
                 disabled={isCapturing || !Object.values(shareOptions).some(Boolean)}
-                className="flex flex-col items-center justify-center gap-2 h-20 rounded-xl border border-[#E4E7EB] bg-white hover:bg-[#ebebf0] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex flex-col items-center justify-center gap-2 h-20 rounded-xl border border-zinc-200 bg-white hover:bg-[#ebebf0] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isCapturing && captureMode === 'download' ? (
                   <Loader2 className="h-5 w-5 animate-spin text-gray-600" />
@@ -1966,7 +1966,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
           setSelectedPayout(null);
         }}
       >
-        <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+        <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
           <DialogTitle className="sr-only">Payout Details</DialogTitle>
           <DialogDescription className="sr-only">Quick action for this payout.</DialogDescription>
 
@@ -1987,7 +1987,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
             return (
               <>
                 {/* Header */}
-                <div className="flex items-center gap-4 pl-5 pr-12 py-4 border-b border-[#E4E7EB]">
+                <div className="flex items-center gap-4 pl-5 pr-12 py-4 border-b border-zinc-200">
                   <Avatar className="h-9 w-9 shrink-0">
                     {selectedPayout.avatar_url && (
                       <AvatarImage src={selectedPayout.avatar_url} alt={selectedPayout.freelancer_name} />
@@ -2008,7 +2008,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
                 </div>
 
                 {/* Tab bar */}
-                <div className="flex items-center gap-0 px-5 border-b border-[#E4E7EB]">
+                <div className="flex items-center gap-0 px-5 border-b border-zinc-200">
                   {(["details", "history"] as const).map((tab) => (
                     <button
                       key={tab}
@@ -2096,7 +2096,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
 
                 {/* Footer */}
                 {payoutDetailTab === "details" && isReadyToPay && can("economy_approve_payouts") && (
-                  <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+                  <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
                     <Button
                       variant="ghost"
                       size="sm"
@@ -2123,7 +2123,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
                   </div>
                 )}
                 {payoutDetailTab === "details" && !isReadyToPay && !isAwaitingClaim && can("economy_approve_payouts") && (
-                  <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+                  <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
                     <Button
                       variant="ghost"
                       size="sm"
@@ -2150,7 +2150,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
                   </div>
                 )}
                 {payoutDetailTab === "details" && isModalPendingPayout && can("economy_reject_payouts") && (
-                  <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+                  <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
                     <Button
                       variant="ghost"
                       size="sm"
@@ -2215,7 +2215,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
 
       {/* Deny Dialog with Reason */}
       <Dialog open={!!denyTarget} onOpenChange={(open) => { if (!open) { setDenyTarget(null); setDenyReason(""); setDenyingPayout(false); } }}>
-        <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+        <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
           <DialogTitle className="sr-only">
             {denyTarget?.context === "cancel" ? "Cancel payment" : "Deny payout"}
           </DialogTitle>
@@ -2226,7 +2226,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
           </DialogDescription>
 
           {/* Header */}
-          <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+          <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
             <div className="flex-1">
               <h2 className="text-lg font-semibold text-gray-900">
                 {denyTarget?.context === "cancel" ? "Cancel payment" : "Deny payout"}
@@ -2261,13 +2261,13 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
                 rows={3}
                 autoFocus
                 disabled={denyingPayout}
-                className="w-full rounded-lg border border-[#E4E7EB] bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full rounded-lg border border-zinc-200 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
             <Button
               type="button"
               variant="ghost"

@@ -47,9 +47,9 @@ export function BoardTrackingSection({
           <Skeleton className="h-4 w-28" />
           <Skeleton className="h-5 w-12 rounded-full" />
         </div>
-        <div className="rounded-lg border border-[#E4E7EB] overflow-hidden">
+        <div className="rounded-lg border border-zinc-200 overflow-hidden">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="flex items-center gap-4 px-4 py-3 border-b border-[#E4E7EB] last:border-b-0">
+            <div key={i} className="flex items-center gap-4 px-4 py-3 border-b border-zinc-200 last:border-b-0">
               <Skeleton className="h-4 w-32" />
               <Skeleton className="h-4 w-10" />
               <Skeleton className="h-1 w-24 rounded-full" />
@@ -72,7 +72,7 @@ export function BoardTrackingSection({
             0 cards
           </span>
         </div>
-        <div className="rounded-lg border border-[#E4E7EB] bg-white py-8 text-center">
+        <div className="rounded-lg border border-zinc-200 bg-white py-8 text-center">
           <p className="text-sm text-gray-400">No cards to track yet</p>
         </div>
       </div>
@@ -90,9 +90,9 @@ export function BoardTrackingSection({
       </div>
 
       {/* Table */}
-      <div className="rounded-lg border border-[#E4E7EB] overflow-hidden bg-white">
+      <div className="rounded-lg border border-zinc-200 overflow-hidden bg-white">
         {/* Header row */}
-        <div className="grid grid-cols-[1fr_60px_140px_64px_1fr] gap-3 items-center px-4 py-2 border-b border-[#E4E7EB] bg-gray-50/60 text-[11px] font-medium text-gray-400 uppercase tracking-wide">
+        <div className="grid grid-cols-[1fr_60px_140px_64px_1fr] gap-3 items-center px-4 py-2 border-b border-zinc-200 bg-gray-50/60 text-[11px] font-medium text-gray-400 uppercase tracking-wide">
           <span>Board</span>
           <span className="text-center">Cards</span>
           <span>Completion</span>
@@ -105,7 +105,7 @@ export function BoardTrackingSection({
           <button
             key={row.boardId}
             onClick={() => onSelectBoard(row.boardId)}
-            className="w-full grid grid-cols-[1fr_60px_140px_64px_1fr] gap-3 items-center px-4 py-2.5 border-b border-[#E4E7EB] last:border-b-0 hover:bg-gray-50/50 transition-colors text-left group"
+            className="w-full grid grid-cols-[1fr_60px_140px_64px_1fr] gap-3 items-center px-4 py-2.5 border-b border-zinc-200 last:border-b-0 hover:bg-gray-50/50 transition-colors text-left group"
           >
             {/* Board name */}
             <div className="flex items-center gap-2 min-w-0">
@@ -153,7 +153,7 @@ export function BoardTrackingSection({
                 row.stageBreakdown.map((stage) => (
                   <span
                     key={stage.name}
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gray-50 border border-[#E4E7EB] text-[10px] text-gray-500 font-medium shrink-0"
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gray-50 border border-zinc-200 text-[10px] text-gray-500 font-medium shrink-0"
                   >
                     <span
                       className="h-1.5 w-1.5 rounded-full shrink-0"

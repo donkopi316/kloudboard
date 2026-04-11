@@ -419,7 +419,7 @@ export function ShareDocumentModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="p-0 gap-0 max-w-lg overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-lg overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Share document</DialogTitle>
         <DialogDescription className="sr-only">Share &quot;{documentName}&quot; with others</DialogDescription>
 
@@ -453,7 +453,7 @@ export function ShareDocumentModal({
               </div>
             </div>
             {/* General access skeleton */}
-            <div className="px-6 py-3 border-t border-[#E4E7EB]">
+            <div className="px-6 py-3 border-t border-zinc-200">
               <div className="h-3.5 w-24 rounded bg-gray-100 animate-pulse mb-3" />
               <div className="flex items-center gap-3">
                 <div className="h-9 w-9 rounded-full bg-gray-100 animate-pulse shrink-0" />
@@ -492,7 +492,7 @@ export function ShareDocumentModal({
                       }
                     }}
                     placeholder="Add people or enter email..."
-                    className="h-10 text-sm border-[#E4E7EB] rounded-lg pr-8"
+                    className="h-10 text-sm border-zinc-200 rounded-lg pr-8"
                   />
                   {memberSearch && (
                     <button
@@ -511,7 +511,7 @@ export function ShareDocumentModal({
                   {memberDropdownOpen && (
                     <div
                       ref={dropdownRef}
-                      className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-[#E4E7EB] rounded-lg shadow-lg max-h-52 overflow-y-auto"
+                      className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-zinc-200 rounded-lg shadow-lg max-h-52 overflow-y-auto"
                     >
                       {showInviteOption && (
                         <button
@@ -538,7 +538,7 @@ export function ShareDocumentModal({
                         <button
                           key={member.user_id}
                           type="button"
-                          className={`w-full flex items-center gap-3 px-3 py-2.5 hover:bg-gray-50 transition-colors text-left ${showInviteOption ? "border-t border-[#E4E7EB]" : ""}`}
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 hover:bg-gray-50 transition-colors text-left ${showInviteOption ? "border-t border-zinc-200" : ""}`}
                           onClick={() => addShareByMember(member)}
                           disabled={saving}
                         >
@@ -678,7 +678,7 @@ export function ShareDocumentModal({
 
             {/* General access — owner only */}
             {canManageShare && (
-              <div className="px-6 py-3 border-t border-[#E4E7EB]">
+              <div className="px-6 py-3 border-t border-zinc-200">
                 <p className="text-xs font-medium text-gray-500 mb-2">General access</p>
                 <div className="flex items-start gap-3">
                   <div className={`h-9 w-9 rounded-full ${getAccessIconBg()} flex items-center justify-center shrink-0 mt-0.5`}>
@@ -728,14 +728,14 @@ export function ShareDocumentModal({
         )}
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-[#E4E7EB] flex items-center gap-2 min-w-0">
+        <div className="px-6 py-3 border-t border-zinc-200 flex items-center gap-2 min-w-0">
           {canManageShare && hasShareLink && (
             <>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="gap-1.5 text-sm border-[#E4E7EB] shrink-0"
+                className="gap-1.5 text-sm border-zinc-200 shrink-0"
                 onClick={copyLink}
               >
                 <LinkIcon className="h-3.5 w-3.5" />

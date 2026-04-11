@@ -1039,7 +1039,7 @@ export function RoomSidebar({
           <DialogTitle className="sr-only">New category</DialogTitle>
 
           {/* Header */}
-          <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-zinc-200">
             <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
               <FolderOpen className="h-4 w-4 text-gray-500" />
             </div>
@@ -1064,7 +1064,7 @@ export function RoomSidebar({
             </div>
 
             {/* Footer */}
-            <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+            <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
               <Button
                 type="button"
                 variant="ghost"
@@ -1095,7 +1095,7 @@ export function RoomSidebar({
       >
         <AlertDialogContent className="p-0 gap-0 max-w-sm overflow-hidden" onClose={() => { if (!deleteCategoryLoading) setCategoryToDelete(null); }}>
           {/* Header */}
-          <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-zinc-200">
             <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
               <Trash2 className="h-4 w-4 text-red-500" />
             </div>
@@ -1112,7 +1112,7 @@ export function RoomSidebar({
             </AlertDialogDescription>
           </div>
 
-          <AlertDialogFooter className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 sm:space-x-0">
+          <AlertDialogFooter className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2 sm:space-x-0">
             <AlertDialogCancel disabled={deleteCategoryLoading} className="rounded-xl mt-0">
               Cancel
             </AlertDialogCancel>
@@ -1624,7 +1624,7 @@ function FlatChannelList({
                         <Input
                           value={renameCategoryValue}
                           onChange={(e) => setRenameCategoryValue(e.target.value)}
-                          className="h-7 text-[11px] font-medium uppercase tracking-wide border-[#E4E7EB]"
+                          className="h-7 text-[11px] font-medium uppercase tracking-wide border-zinc-200"
                           autoFocus
                           onKeyDown={(e) => {
                             if (e.key === "Enter") { e.preventDefault(); handleRenameCategory(catId); }

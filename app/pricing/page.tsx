@@ -641,7 +641,7 @@ export default function PricingPage() {
 
       {/* Beta modal */}
       <Dialog open={betaModalOpen} onOpenChange={setBetaModalOpen}>
-        <DialogContent className="p-0 gap-0 w-[360px] max-w-sm overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+        <DialogContent className="p-0 gap-0 w-[360px] max-w-sm overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
           <DialogTitle className="sr-only">Open Beta</DialogTitle>
           <DialogDescription className="sr-only">All Pro features are free during open beta</DialogDescription>
           <div className="px-6 pt-8 pb-6 flex flex-col items-center text-center">

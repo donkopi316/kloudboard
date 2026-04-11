@@ -519,7 +519,7 @@ function WalletPageContent() {
             <Button
               variant="outline"
               size="sm"
-              className="h-7 gap-1.5 text-xs border-[#E4E7EB] shadow-sm"
+              className="h-7 gap-1.5 text-xs border-zinc-200 shadow-sm"
               onClick={handleRefresh}
               disabled={refreshing}
             >
@@ -529,7 +529,7 @@ function WalletPageContent() {
             <Button
               variant="outline"
               size="sm"
-              className="h-7 gap-1.5 text-xs border-[#E4E7EB] shadow-sm"
+              className="h-7 gap-1.5 text-xs border-zinc-200 shadow-sm"
               onClick={() => setWithdrawOpen(true)}
             >
               <ArrowDownRight className="h-3 w-3" />
@@ -659,9 +659,9 @@ function WalletPageContent() {
           </div>
 
           {/* Transaction History */}
-          <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col flex-1 min-h-0">
+          <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden flex flex-col flex-1 min-h-0">
             {/* Filters */}
-            <div className="flex items-center gap-2 flex-wrap px-5 py-3 border-b border-[#E4E7EB] flex-shrink-0">
+            <div className="flex items-center gap-2 flex-wrap px-5 py-3 border-b border-zinc-200 flex-shrink-0">
               {/* Search */}
               <div className="relative">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
@@ -698,7 +698,7 @@ function WalletPageContent() {
 
             {/* Selection bar: X selected - $total  Delete selected */}
             {selectedCount > 0 && (
-              <div className="flex items-center justify-between gap-3 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50 flex-shrink-0">
+              <div className="flex items-center justify-between gap-3 px-5 py-2.5 border-b border-zinc-200 bg-gray-50 flex-shrink-0">
                 <span className="text-sm text-gray-700">
                   {selectedCount} selected — {formatCurrency(selectedTotal)}
                 </span>
@@ -723,7 +723,7 @@ function WalletPageContent() {
             )}
 
             {/* Table Header */}
-            <div className="grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50 flex-shrink-0">
+            <div className="grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-zinc-200 bg-gray-50/50 flex-shrink-0">
               <div className="w-8 flex justify-center">
                 <Checkbox
                   aria-label="Select all"
@@ -817,11 +817,11 @@ function WalletPageContent() {
         </div>
 
         {/* Dots transfer lookup: who initiated each transfer (for cross-reference with dots.dev dashboard) */}
-        <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col">
+        <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden flex flex-col">
           <button
             type="button"
             onClick={() => setAdminTransfersOpen((o) => !o)}
-            className="flex items-center gap-2 px-5 py-3 border-b border-[#E4E7EB] hover:bg-gray-50/50 text-left w-full"
+            className="flex items-center gap-2 px-5 py-3 border-b border-zinc-200 hover:bg-gray-50/50 text-left w-full"
           >
             {adminTransfersOpen ? (
               <ChevronDown className="h-4 w-4 text-gray-500 shrink-0" />

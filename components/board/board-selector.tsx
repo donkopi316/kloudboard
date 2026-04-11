@@ -138,7 +138,7 @@ export function BoardSelector({
             <ChevronDown className="h-3 w-3 text-gray-400" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-56 shadow-sm border-[#E4E7EB]">
+        <DropdownMenuContent align="start" className="w-56 shadow-sm border-zinc-200">
           {boards.length === 0 ? (
             <div className="px-3 py-4 text-center">
               <div className="h-8 w-8 rounded-lg bg-gray-100 flex items-center justify-center mx-auto mb-2">
@@ -189,7 +189,7 @@ export function BoardSelector({
               <MoreHorizontal className="h-4 w-4" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-48 shadow-sm border-[#E4E7EB]">
+          <DropdownMenuContent align="start" className="w-48 shadow-sm border-zinc-200">
             {onEditBoard && selectedBoard && (
               <DropdownMenuItem onClick={onEditBoard}>
                 <Pencil size={16} strokeWidth={1.5} className="mr-2 opacity-60" />

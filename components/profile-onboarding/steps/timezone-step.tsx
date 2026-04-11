@@ -159,7 +159,7 @@ export function TimezoneStep({ formData, updateField }: ProfileStepProps) {
       </div>
 
       {/* Current timezone card */}
-      <div className="rounded-xl border border-[#E4E7EB] bg-gray-50 p-4">
+      <div className="rounded-xl border border-zinc-200 bg-gray-50 p-4">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-900 text-white">
             <Globe className="h-4 w-4" />
@@ -184,17 +184,17 @@ export function TimezoneStep({ formData, updateField }: ProfileStepProps) {
             variant="outline"
             role="combobox"
             aria-expanded={tzOpen}
-            className="w-full justify-between h-10 rounded-lg border-[#E4E7EB] bg-white px-3.5 text-sm font-normal hover:bg-white"
+            className="w-full justify-between h-10 rounded-lg border-zinc-200 bg-white px-3.5 text-sm font-normal hover:bg-white"
           >
             <span className="text-gray-500">Change timezone...</span>
             <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 text-gray-400" />
           </Button>
         </PopoverTrigger>
         <PopoverContent
-          className="w-[--radix-popover-trigger-width] p-0 rounded-lg border-[#E4E7EB] bg-white shadow-lg"
+          className="w-[--radix-popover-trigger-width] p-0 rounded-lg border-zinc-200 bg-white shadow-lg"
           align="start"
         >
-          <Command className="rounded-lg bg-white [&_[cmdk-input-wrapper]]:border-[#E4E7EB]">
+          <Command className="rounded-lg bg-white [&_[cmdk-input-wrapper]]:border-zinc-200">
             <CommandInput placeholder="Search timezone..." />
             <CommandList className="max-h-[220px] p-1">
               <CommandEmpty className="py-3 text-center text-xs text-gray-400">

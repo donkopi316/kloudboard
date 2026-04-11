@@ -70,7 +70,7 @@ function Composer({ centered, input, isStreaming, textareaRef, onInputChange, on
           "relative rounded-2xl border transition-all duration-200 overflow-hidden",
           centered
             ? "border-gray-200/80 bg-gray-50/50 shadow-lg shadow-gray-200/50 focus-within:shadow-xl focus-within:shadow-gray-200/50 focus-within:border-gray-300 focus-within:bg-white"
-            : "border-[#E4E7EB] bg-white shadow-sm focus-within:border-gray-300 focus-within:shadow-md"
+            : "border-zinc-200 bg-white shadow-sm focus-within:border-gray-300 focus-within:shadow-md"
         )}
       >
         {/* Textarea */}
@@ -239,7 +239,7 @@ export function PlaygroundChat() {
                     setInput(cap.prompt);
                     setTimeout(() => textareaRef.current?.focus(), 50);
                   }}
-                  className="flex flex-col items-center gap-2 px-3 py-3.5 rounded-xl border border-[#E4E7EB] bg-white text-center hover:border-gray-300 hover:bg-gray-50/50 transition-all group"
+                  className="flex flex-col items-center gap-2 px-3 py-3.5 rounded-xl border border-zinc-200 bg-white text-center hover:border-gray-300 hover:bg-gray-50/50 transition-all group"
                 >
                   <cap.icon className="h-4 w-4 text-gray-400 group-hover:text-gray-600 transition-colors" />
                   <div>
@@ -306,7 +306,7 @@ export function PlaygroundChat() {
         {showScrollDown && (
           <button
             onClick={scrollToBottom}
-            className="absolute bottom-4 left-1/2 -translate-x-1/2 h-8 w-8 rounded-full border border-[#E4E7EB] bg-white shadow-md flex items-center justify-center text-gray-500 hover:bg-gray-50 transition-all"
+            className="absolute bottom-4 left-1/2 -translate-x-1/2 h-8 w-8 rounded-full border border-zinc-200 bg-white shadow-md flex items-center justify-center text-gray-500 hover:bg-gray-50 transition-all"
           >
             <ArrowDown className="h-4 w-4" />
           </button>

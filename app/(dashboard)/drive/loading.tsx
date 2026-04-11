@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function DriveLoading() {
   return (
     <div className="h-full w-full flex flex-col overflow-hidden bg-[#fbfbfb]">
-      <header className="shrink-0 h-10 px-8 bg-white flex items-center border-b border-[#E4E7EB]">
+      <header className="shrink-0 h-10 px-8 bg-white flex items-center border-b border-zinc-200">
         <div className="flex items-center justify-between gap-6 w-full">
           <Skeleton className="h-4 w-20 rounded" />
           <Skeleton className="h-9 w-24 rounded-md" />

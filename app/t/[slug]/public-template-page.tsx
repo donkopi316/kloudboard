@@ -124,7 +124,7 @@ export function PublicTemplatePage({
   return (
     <div className="min-h-screen bg-[#fbfbfb]">
       {/* Minimal header */}
-      <header className="bg-white border-b border-[#E4E7EB]">
+      <header className="bg-white border-b border-zinc-200">
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
           <button
             onClick={() => router.push("/")}
@@ -211,7 +211,7 @@ export function PublicTemplatePage({
         </div>
 
         {/* Full preview */}
-        <div className="bg-white rounded-xl border border-[#E4E7EB] p-6">
+        <div className="bg-white rounded-xl border border-zinc-200 p-6">
           <h2 className="text-sm font-semibold text-gray-700 mb-4">
             Template preview
           </h2>

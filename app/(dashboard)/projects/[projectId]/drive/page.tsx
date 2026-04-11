@@ -1366,7 +1366,7 @@ export default function ProjectDrivePage() {
               />
 
               {debouncedSearch && (
-                <div className="flex items-center gap-2 px-5 py-2 bg-gray-50 border-b border-[#E4E7EB]">
+                <div className="flex items-center gap-2 px-5 py-2 bg-gray-50 border-b border-zinc-200">
                   <Search className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm text-foreground">
                     {loading

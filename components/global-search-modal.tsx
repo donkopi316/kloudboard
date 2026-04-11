@@ -22,6 +22,13 @@ import {
   Folder,
   MapPin,
   Lock,
+  CheckSquare,
+  BarChart3,
+  LayoutTemplate,
+  DollarSign,
+  Receipt,
+  Sparkles,
+  Brain,
 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
 import { KloudIcon } from "@/components/icons/kloud-icon";
@@ -83,10 +90,17 @@ const pageDefinitions: Array<{
     { id: "dashboard", title: "Dashboard", icon: LayoutGrid, path: "/dashboard", permissionKey: "page_dashboard" },
     { id: "chats", title: "Chats", icon: MessageSquare, path: "/chat", permissionKey: "page_chat" },
     { id: "board", title: "Board", icon: BoardIcon, path: "/board", permissionKey: "page_board" },
+    { id: "tasks", title: "Tasks", icon: CheckSquare, path: "/tasks" },
     { id: "calendar", title: "Calendar", icon: CalendarDays, path: "/calendar", permissionKey: "page_calendar" },
     { id: "drive", title: "Drive", icon: KloudIcon, path: "/drive", permissionKey: "page_drive" },
     { id: "economy", title: "Economy", icon: LineChart, path: "/economy", permissionKey: "page_economy" },
+    { id: "income", title: "Income", icon: DollarSign, path: "/income", permissionKey: "page_economy" },
+    { id: "expenses", title: "Expenses", icon: Receipt, path: "/expenses", permissionKey: "page_economy" },
     { id: "payouts", title: "Payouts", icon: Wallet, path: "/payouts", permissionKey: "page_economy" },
+    { id: "analytics", title: "Analytics", icon: BarChart3, path: "/analytics" },
+    { id: "templates", title: "Templates", icon: LayoutTemplate, path: "/templates", permissionKey: "page_templates" },
+    { id: "kloudie", title: "Kloudie", icon: Sparkles, path: "/kloudie" },
+    { id: "memory", title: "Memory", icon: Brain, path: "/memory" },
     { id: "members", title: "Members", icon: Users2, path: "/team", permissionKey: "page_team" },
     { id: "settings", title: "Settings", icon: SlidersHorizontal, path: "/settings", permissionKey: "page_settings" },
   ];
@@ -435,13 +449,13 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl" aria-describedby="global-search-description">
+      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl" aria-describedby="global-search-description">
         <DialogTitle className="sr-only">Search</DialogTitle>
         <DialogDescription id="global-search-description" className="sr-only">
           Search pages, projects, files, and videos. Use arrow keys to navigate and Enter to open.
         </DialogDescription>
         {/* Search input */}
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
           <Search className="h-5 w-5 text-gray-400 shrink-0" />
           <input
             type="text"
@@ -540,7 +554,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
                                   isSelected && selectedIndex >= 0 && "bg-gray-100"
                                 )}
                               >
-                                <div className="h-12 w-16 rounded-lg bg-gray-100 border border-[#E4E7EB] overflow-hidden shrink-0 flex items-center justify-center">
+                                <div className="h-12 w-16 rounded-lg bg-gray-100 border border-zinc-200 overflow-hidden shrink-0 flex items-center justify-center">
                                   {item.image ? (
                                     <img
                                       src={item.image}
