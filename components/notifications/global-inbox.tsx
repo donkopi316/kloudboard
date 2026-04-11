@@ -222,7 +222,7 @@ export function GlobalInbox() {
                     )}
                 </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-[380px] p-0 z-50 rounded-xl shadow-lg border border-gray-200/80 overflow-hidden" align="end" sideOffset={8}>
+            <PopoverContent className="w-[380px] p-0 z-50 rounded-xl shadow-[rgba(0,0,0,0.08)_0px_8px_24px,rgba(0,0,0,0.04)_0px_2px_8px] border border-gray-200/80 overflow-hidden" align="end" sideOffset={8}>
                 {/* Tabs: Inbox | What's new */}
                 <div className="flex border-b border-gray-100">
                     <button

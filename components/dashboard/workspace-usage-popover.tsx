@@ -314,7 +314,7 @@ export function WorkspaceUsagePopover({ usage, workspaceId }: WorkspaceUsagePopo
           <span className="hidden sm:inline">Usage</span>
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-[360px] p-0 shadow-xl rounded-xl border-gray-200" align="end">
+      <PopoverContent className="w-[360px] p-0 shadow-[rgba(0,0,0,0.08)_0px_8px_24px,rgba(0,0,0,0.04)_0px_2px_8px] rounded-xl border-gray-200" align="end">
         {/* Header */}
         <div className="px-4 pt-4 pb-3 flex items-center justify-between">
           <h3 className="text-[13px] font-semibold text-gray-900">Workspace Usage</h3>
