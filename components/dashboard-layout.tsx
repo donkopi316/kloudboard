@@ -212,7 +212,7 @@ function DashboardLayoutInner({
   }, [toggle, isOnKloudie]);
 
   return (
-    <div className={cn("h-screen w-screen flex overflow-hidden rounded-xl transition-[padding] duration-300", mode === "hidden" ? "p-1.5" : "pt-1.5 pr-1.5 pb-1.5 pl-0")} style={{ backgroundColor: "hsl(var(--sidebar))" }}>
+    <div className="h-screen w-screen flex overflow-hidden p-1.5 transition-[padding] duration-300" style={{ backgroundColor: "hsl(var(--sidebar))" }}>
       <div className="transition-all duration-300 ease-in-out min-w-0" style={{ width: mode === "hidden" ? 0 : undefined }}>
         <DashboardSidebar
           projects={projects}
@@ -222,7 +222,7 @@ function DashboardLayoutInner({
         />
       </div>
 
-      <main className={cn("relative flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[#fafbfc] shadow-lg shadow-black/5 transition-[margin,border-radius] duration-300", mode === "hidden" ? "rounded-xl" : "rounded-r-xl")}>
+      <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-xl bg-[#fafbfc] shadow-lg shadow-black/5 transition-[margin] duration-300">
         {mode === "hidden" && (
           <button
             type="button"
