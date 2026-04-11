@@ -221,14 +221,14 @@ export function FeedbackWidget({
         className={cn(
           "p-4 popover-slide-content",
           dark
-            ? "w-[248px] border-white/[0.15] shadow-2xl shadow-black/50"
+            ? "w-[248px] border-white/[0.08] shadow-2xl shadow-black/50"
             : "w-80"
         )}
         align="end"
         side="top"
         sideOffset={8}
         collisionPadding={12}
-        style={dark ? { backgroundColor: "#30313f" } : undefined}
+        style={dark ? { backgroundColor: "#1E2028" } : undefined}
       >
         {isSubmitted ? (
           <div className="py-6 text-center space-y-2">
@@ -256,7 +256,7 @@ export function FeedbackWidget({
               className={cn(
                 "min-h-[100px] resize-none rounded-[10px]",
                 dark
-                  ? "bg-white/[0.06] border-white/[0.10] text-gray-100 placeholder:text-gray-500 focus-visible:ring-1 focus-visible:ring-white/20 focus-visible:border-white/20"
+                  ? "bg-white/[0.05] border-white/[0.08] text-gray-100 placeholder:text-gray-500 focus-visible:ring-1 focus-visible:ring-indigo-500/40 focus-visible:border-indigo-500/30"
                   : "bg-white border-[#D0D0D0] text-gray-900 focus-visible:ring-1 focus-visible:ring-[#D0D0D0] focus-visible:border-[#D0D0D0]"
               )}
               autoFocus
@@ -309,12 +309,12 @@ export function FeedbackWidget({
                 className={cn(
                   "w-full rounded-lg shadow-sm transition-colors",
                   feedback.trim()
-                    ? "bg-white text-gray-900 hover:bg-gray-100"
-                    : "bg-white/20 text-gray-400 cursor-not-allowed"
+                    ? "bg-indigo-500 text-white hover:bg-indigo-600"
+                    : "bg-white/10 text-gray-500 cursor-not-allowed"
                 )}
               >
                 <span>Send feedback</span>
-                <kbd className="pointer-events-none inline-flex h-4 select-none items-center gap-0.5 rounded px-1 font-mono text-[10px] font-medium bg-gray-900/10 text-gray-500">
+                <kbd className="pointer-events-none inline-flex h-4 select-none items-center gap-0.5 rounded px-1 font-mono text-[10px] font-medium bg-white/15 text-indigo-200">
                   <Command className="h-2 w-2" />↵
                 </kbd>
               </Button>
