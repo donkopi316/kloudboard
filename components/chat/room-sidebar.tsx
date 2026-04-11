@@ -1159,26 +1159,23 @@ export function RoomSidebar({
               {contextMenuChannel.members.find((m: any) => m.user_id === userId)?.is_starred ? (
                 <>
                   <StarOff className="h-4 w-4 mr-2" />
-                  Unstar Channel
+                  Unfavorite
                 </>
               ) : (
                 <>
                   <Star className="h-4 w-4 mr-2" />
-                  Star Channel
+                  Favorite
                 </>
               )}
             </DropdownMenuItem>
             {isOwner && contextMenuChannel.type !== "general" && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="text-destructive focus:text-destructive"
-                  onClick={() => setChannelToDelete(contextMenuChannel)}
-                >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete Channel
-                </DropdownMenuItem>
-              </>
+              <DropdownMenuItem
+                className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                onClick={() => setChannelToDelete(contextMenuChannel)}
+              >
+                <Trash2 className="h-4 w-4 mr-2" />
+                Delete Channel
+              </DropdownMenuItem>
             )}
           </DropdownMenuContent>
         )}
@@ -1241,27 +1238,39 @@ export function RoomSidebar({
           if (!open && !deleteChannelLoading) setChannelToDelete(null);
         }}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this channel?</AlertDialogTitle>
-            <AlertDialogDescription>
+        <AlertDialogContent
+          className="p-0 gap-0 max-w-sm overflow-hidden"
+          onClose={() => { if (!deleteChannelLoading) setChannelToDelete(null); }}
+        >
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
+            <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+              <Trash2 className="h-4 w-4 text-red-500" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <AlertDialogTitle className="text-base font-semibold text-gray-900">
+                Delete this channel?
+              </AlertDialogTitle>
+            </div>
+          </div>
+          <div className="px-5 py-4">
+            <AlertDialogDescription className="text-sm text-gray-500 leading-relaxed">
               {channelToDelete
-                ? `This will permanently delete "#${channelToDelete.name}" and all its messages. This action cannot be undone.`
+                ? `All messages and files in "${channelToDelete.name}" will be permanently deleted. This cannot be undone.`
                 : null}
             </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteChannelLoading}>
+          </div>
+          <AlertDialogFooter className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 sm:space-x-0">
+            <AlertDialogCancel disabled={deleteChannelLoading} className="rounded-xl mt-0">
               Cancel
             </AlertDialogCancel>
             <Button
-              type="button"
-              variant="destructive"
+              size="sm"
               disabled={deleteChannelLoading}
               onClick={() => void confirmDeleteChannel()}
+              className="bg-red-600 text-white hover:bg-red-700 rounded-xl"
             >
               {deleteChannelLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 "Delete channel"
               )}

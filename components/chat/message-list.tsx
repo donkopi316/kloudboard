@@ -2404,27 +2404,23 @@ const MessageItem = React.memo(function MessageItem({
                   )}
                 </>
               )}
-              {(isOwnMessage || channelCan("chat_delete_any_message")) && (
+              {isOwnMessage && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuGroup>
-                    {isOwnMessage && (
-                      <DropdownMenuItem onClick={() => setIsEditing(true)}>
-                        <Edit2 className="h-4 w-4 mr-2 text-gray-400" />
-                        Edit message
+                    <DropdownMenuItem onClick={() => setIsEditing(true)}>
+                      <Edit2 className="h-4 w-4 mr-2 text-gray-400" />
+                      Edit message
+                    </DropdownMenuItem>
+                    {channelCan("chat_delete_own_messages") && (
+                      <DropdownMenuItem
+                        onClick={() => onDelete(message.id)}
+                        className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                      >
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        Delete message
                       </DropdownMenuItem>
                     )}
-                    {(isOwnMessage
-                      ? channelCan("chat_delete_own_messages")
-                      : channelCan("chat_delete_any_message")) && (
-                        <DropdownMenuItem
-                          onClick={() => onDelete(message.id)}
-                          className="text-red-600 focus:text-red-600 focus:bg-red-50"
-                        >
-                          <Trash2 className="h-4 w-4 mr-2" />
-                          Delete message
-                        </DropdownMenuItem>
-                      )}
                   </DropdownMenuGroup>
                 </>
               )}

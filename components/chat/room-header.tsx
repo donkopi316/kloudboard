@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { ChatChannelWithMembers } from "@/lib/types/chat.types";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Hash, Lock, Users, Settings, Star, Info, Trash2, Loader2 } from "lucide-react";
+import { Hash, Lock, Users, Settings, Star, Info, Trash2, Loader2, Shield } from "lucide-react";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@/components/ui/alert-dialog";
 import { apiFetch } from "@/lib/api-client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -271,20 +271,22 @@ export function RoomHeader({
                 <Settings className="h-4 w-4 mr-2" />
                 Channel Settings
               </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { setInfoModalTab("permissions"); setInfoModalOpen(true); }}>
+                <Shield className="h-4 w-4 mr-2" />
+                Permissions
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={handleToggleStar} disabled={starLoading}>
                 <Star className={`h-4 w-4 mr-2 ${starred ? 'fill-yellow-400 text-yellow-400' : ''}`} />
                 {starred ? 'Unfavorite' : 'Favorite'}
               </DropdownMenuItem>
               {isOwner && (
-                <>
-                  <DropdownMenuItem
-                    className="text-red-600 focus:text-red-600 focus:bg-red-50"
-                    onClick={() => setDeleteOpen(true)}
-                  >
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Delete Channel
-                  </DropdownMenuItem>
-                </>
+                <DropdownMenuItem
+                  className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete Channel
+                </DropdownMenuItem>
               )}
             </DropdownMenuContent>
           </DropdownMenu>

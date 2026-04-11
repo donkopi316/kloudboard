@@ -52,6 +52,9 @@ function isNextApiPath(path: string, init?: RequestInit): boolean {
     /^\/api\/projects\/[^/]+\/videos\/[^/]+\/attachments\/[^/]+\/file\/?$/.test(
       normalized,
     );
+  const isChatChannelDelete =
+    method === "DELETE" &&
+    /^\/api\/projects\/[^/]+\/chat\/channels\/[^/]+\/?$/.test(normalized);
   return (
     normalized.includes("/member-permissions") ||
     // Project templates (legacy Next.js routes)
@@ -61,6 +64,7 @@ function isNextApiPath(path: string, init?: RequestInit): boolean {
     isDriveFolderPermissions ||
     isProjectStages ||
     isVideoAttachmentFile ||
+    isChatChannelDelete ||
     normalized === "/api/notifications/self"
   );
 }
