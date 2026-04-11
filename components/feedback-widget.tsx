@@ -213,12 +213,12 @@ export function FeedbackWidget({
         </button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-[260px] p-3 popover-slide-content border-white/[0.06] shadow-2xl shadow-black/60 rounded-xl"
+        className="w-[260px] p-3 popover-slide-content !bg-transparent !border-0 !shadow-none rounded-xl"
         align="end"
-        side="top"
-        sideOffset={8}
-        collisionPadding={12}
-        style={{ backgroundColor: "hsl(var(--sidebar))" }}
+        side="right"
+        sideOffset={12}
+        collisionPadding={16}
+        style={{ backgroundColor: "hsl(var(--sidebar))", border: "1px solid rgba(255,255,255,0.06)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}
       >
         {isSubmitted ? (
           <div className="py-5 text-center space-y-1.5">
