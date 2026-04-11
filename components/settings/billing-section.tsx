@@ -162,7 +162,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
         <div className="border-t border-[#E4E7EB]">
           <div className="flex items-center justify-between px-5 py-3 border-b border-[#E4E7EB]">
             <div className="flex items-center gap-2.5">
-              <Users className="h-3.5 w-3.5 text-gray-400" />
+              <Users className="h-3.5 w-3.5 text-blue-500" />
               <span className="text-sm text-gray-700">Total seats</span>
             </div>
             <div className="flex items-center gap-2">
@@ -175,7 +175,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
           {isPro && paidSeats > 0 && (
             <div className="flex items-center justify-between px-5 py-3 border-b border-[#E4E7EB]">
               <div className="flex items-center gap-2.5">
-                <UserCheck className="h-3.5 w-3.5 text-gray-400" />
+                <UserCheck className="h-3.5 w-3.5 text-emerald-500" />
                 <span className="text-sm text-gray-700">Paid seats</span>
               </div>
               <span className="text-sm font-medium text-gray-900 tabular-nums">{paidSeats}</span>
@@ -183,7 +183,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
           )}
           <div className="flex items-center justify-between px-5 py-3">
             <div className="flex items-center gap-2.5">
-              <Eye className="h-3.5 w-3.5 text-gray-400" />
+              <Eye className="h-3.5 w-3.5 text-violet-500" />
               <span className="text-sm text-gray-700">Guests</span>
               <span className="text-xs text-gray-400">Always free</span>
             </div>
@@ -202,13 +202,13 @@ export function BillingSection({ projectId }: BillingSectionProps) {
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <div className="flex items-center gap-2">
-                <HardDrive className="h-3.5 w-3.5 text-gray-400" />
+                <HardDrive className="h-3.5 w-3.5 text-blue-500" />
                 <span className="text-sm text-gray-700">Storage</span>
               </div>
               <span className="text-xs text-gray-500 tabular-nums">{storageLimit} GB</span>
             </div>
-            <div className="w-full h-1.5 bg-gray-100 rounded-full">
-              <div className="h-full bg-gray-300 rounded-full" style={{ width: "0%" }} />
+            <div className="w-full h-1.5 bg-blue-100 rounded-full">
+              <div className="h-full bg-blue-500 rounded-full" style={{ width: "0%" }} />
             </div>
             <p className="text-[11px] text-gray-400 mt-1">
               {isPro ? `${PLAN_LIMITS.pro.storageGBPerSeat} GB per seat` : `${PLAN_LIMITS.free.storageGB} GB included`}
@@ -219,13 +219,13 @@ export function BillingSection({ projectId }: BillingSectionProps) {
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-3.5 w-3.5 text-gray-400" />
+                <Sparkles className="h-3.5 w-3.5 text-amber-500" />
                 <span className="text-sm text-gray-700">AI Credits</span>
               </div>
               <span className="text-xs text-gray-500 tabular-nums">{aiLimit.toLocaleString()}</span>
             </div>
-            <div className="w-full h-1.5 bg-gray-100 rounded-full">
-              <div className="h-full bg-gray-300 rounded-full" style={{ width: "0%" }} />
+            <div className="w-full h-1.5 bg-amber-100 rounded-full">
+              <div className="h-full bg-amber-500 rounded-full" style={{ width: "0%" }} />
             </div>
             <p className="text-[11px] text-gray-400 mt-1">
               {isPro ? `${PLAN_LIMITS.pro.aiTokensPerSeat.toLocaleString()} per seat` : `${PLAN_LIMITS.free.aiTokens.toLocaleString()} included`}
@@ -236,7 +236,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <div className="flex items-center gap-2">
-                <FolderOpen className="h-3.5 w-3.5 text-gray-400" />
+                <FolderOpen className="h-3.5 w-3.5 text-emerald-500" />
                 <span className="text-sm text-gray-700">Projects</span>
               </div>
               <span className="text-xs text-gray-500 tabular-nums">
@@ -244,8 +244,8 @@ export function BillingSection({ projectId }: BillingSectionProps) {
               </span>
             </div>
             {projectLimit !== null && (
-              <div className="w-full h-1.5 bg-gray-100 rounded-full">
-                <div className="h-full bg-gray-300 rounded-full" style={{ width: "0%" }} />
+              <div className="w-full h-1.5 bg-emerald-100 rounded-full">
+                <div className="h-full bg-emerald-500 rounded-full" style={{ width: "0%" }} />
               </div>
             )}
             <p className="text-[11px] text-gray-400 mt-1">
