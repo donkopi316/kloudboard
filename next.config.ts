@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
         permanent: true,
         has: [{ type: "host", value: "app.kloudboard.com" }],
       },
+      // Absorbed routes → new tab locations
+      { source: "/tasks", destination: "/board?tab=tasks", permanent: false },
+      { source: "/analytics", destination: "/dashboard?tab=analytics", permanent: false },
+      { source: "/memory", destination: "/kloudie?tab=memory", permanent: false },
     ];
   },
   // Do not use standalone for Amplify: artifact is `.next` only; standalone duplicates node_modules and is deleted postbuild anyway.

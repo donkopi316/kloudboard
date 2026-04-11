@@ -27,7 +27,7 @@ interface Project {
   name: string;
 }
 
-export default function MemoryPage() {
+export function MemoryContent() {
   const [activeMemories, setActiveMemories] = useState<ContextItem[]>([]);
   const [pendingMemories, setPendingMemories] = useState<PendingMemory[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -372,4 +372,8 @@ export default function MemoryPage() {
         </div>
       </div>
   );
+}
+
+export default function MemoryPage() {
+  return <MemoryContent />;
 }

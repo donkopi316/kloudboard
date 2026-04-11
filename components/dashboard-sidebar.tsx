@@ -33,13 +33,9 @@ import {
   Lock,
   FolderOpen,
   Gift,
-  CheckSquare,
-  BarChart3,
-  LayoutTemplate,
   DollarSign,
   Receipt,
   Wallet,
-  Brain,
   Users,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -612,8 +608,7 @@ export function DashboardSidebar({
   type NavEntry = { divider: true } | { sectionLabel: string } | NavItem;
 
   const allNavItems: Array<NavEntry> = [
-      { icon: Home, label: "Dashboard", path: "/dashboard", permissionKey: "page_dashboard", tabKey: "" },
-      { icon: Search, label: "Search", action: "search", shortcut: isMac ? "⌘K" : "Ctrl+K" },
+      { icon: Home, label: "Home", path: "/dashboard", permissionKey: "page_dashboard", tabKey: "" },
       { divider: true },
       {
         icon: MessageSquare,
@@ -625,7 +620,6 @@ export function DashboardSidebar({
       },
       { divider: true },
       { icon: BoardIcon, label: "Board", path: "/board", permissionKey: "page_board", tabKey: "board" },
-      { icon: CheckSquare, label: "Tasks", path: "/tasks", tabKey: "tasks" },
       { icon: CalendarDays, label: "Calendar", path: "/calendar", permissionKey: "page_calendar", tabKey: "calendar" },
       {
         icon: FolderOpen,
@@ -643,11 +637,7 @@ export function DashboardSidebar({
         { icon: Wallet, label: "Payouts", path: "/payouts", permissionKey: "page_economy" },
       ] },
       { divider: true },
-      { icon: BarChart3, label: "Analytics", path: "/analytics" },
-      { icon: LayoutTemplate, label: "Templates", path: "/templates", permissionKey: "page_templates", tabKey: "templates" },
-      { divider: true },
       { icon: Sparkles, label: "Kloudie", path: "/kloudie", tabKey: "kloudie", badge: "Soon" },
-      { icon: Brain, label: "Memory", path: "/memory", tabKey: "memory" },
     ];
 
   const hasAccess = (item: NavEntry | { icon: DashboardNavIcon; label: string; path: string; permissionKey?: PermissionKey; tabKey?: string }): boolean => {

@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState, useRef, useCallback, useMemo } from "rea
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import Link from "next/link";
-import { Plus, FolderPlus, Trello, Upload, Loader2, BarChart3, Gift } from "lucide-react";
+import { Plus, FolderPlus, Trello, Upload, Loader2, BarChart3, Gift, CheckSquare, ListTodo } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,7 @@ import {
   KanbanBoardShellSkeleton,
 } from "@/components/skeletons/board-page-loading-shell";
 import { PageLayout, PageNavbar, PageContent, PageContentNoScroll } from "@/components/page-layout";
+import { cn } from "@/lib/utils";
 import { BoardSelector } from "@/components/board/board-selector";
 import { useAuth } from "@/contexts/auth-context";
 import { useProjectContext } from "@/contexts/project-context";
@@ -92,6 +93,11 @@ const BoardDashboard = dynamic(
   { ssr: false }
 );
 
+const TasksEmbed = dynamic(
+  () => import("@/app/(dashboard)/tasks/page").then((m) => ({ default: m.TasksEmbed })),
+  { ssr: false }
+);
+
 function BoardPageContent() {
   const { user } = useAuth();
   const { projectId } = useProjectContext();
@@ -126,6 +132,8 @@ function BoardPageContent() {
     enabled: Boolean(projectId && boardId),
     boardId,
   });
+
+  const boardTab = searchParams.get("tab") === "tasks" ? "tasks" as const : "board" as const;
 
   const loading = permissionsLoading || boardLoading;
   const loadingShellVariant = useMemo(
@@ -358,11 +366,51 @@ function BoardPageContent() {
 
   const isGuest = tier === "guest";
 
-  if (showDashboard) {
+  if (showDashboard || boardTab === "tasks") {
+    const tabToggle = (
+      <div className="flex items-center gap-0.5 rounded-lg bg-gray-100 p-0.5">
+        <button
+          onClick={() => router.replace("/board", { scroll: false })}
+          className={cn(
+            "flex items-center gap-1.5 h-7 px-3 rounded-md text-[12px] font-medium transition-all",
+            boardTab === "board"
+              ? "bg-white text-gray-900 shadow-sm"
+              : "text-gray-500 hover:text-gray-700"
+          )}
+        >
+          <Trello className="h-3.5 w-3.5" />
+          Boards
+        </button>
+        <button
+          onClick={() => router.replace("/board?tab=tasks", { scroll: false })}
+          className={cn(
+            "flex items-center gap-1.5 h-7 px-3 rounded-md text-[12px] font-medium transition-all",
+            boardTab === "tasks"
+              ? "bg-white text-gray-900 shadow-sm"
+              : "text-gray-500 hover:text-gray-700"
+          )}
+        >
+          <CheckSquare className="h-3.5 w-3.5" />
+          My Tasks
+        </button>
+      </div>
+    );
+
+    if (boardTab === "tasks") {
+      return (
+        <PageLayout>
+          <PageNavbar
+            title={tabToggle}
+          />
+          <TasksEmbed />
+        </PageLayout>
+      );
+    }
+
     return (
       <PageLayout>
         <PageNavbar
-          title="Board"
+          title={tabToggle}
           actions={
             !isGuest ? (
               <>
