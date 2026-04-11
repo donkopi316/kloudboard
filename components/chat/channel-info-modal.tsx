@@ -1229,47 +1229,11 @@ function MemberItem({
         className="flex items-start gap-3 px-2 py-2 cursor-pointer"
         onClick={() => setExpanded(!expanded)}
       >
-        <div className="relative flex-shrink-0">
-          <Avatar className="h-8 w-8">
-            <AvatarImage src={member.avatar_url || undefined} />
-            <AvatarFallback className="text-[11px] font-medium bg-gray-100 text-gray-500">
-              {getInitials(member.full_name || member.email)}
-            </AvatarFallback>
-          </Avatar>
-          <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${memberOnline ? "bg-emerald-500" : "bg-gray-300"
-            }`} />
-        </div>
-
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5">
-            <p className="text-[13px] font-medium text-gray-900 truncate">
-              {getMemberName(member)}
-            </p>
-            {member.is_owner && (
-              <Crown className="h-3 w-3 text-amber-500 flex-shrink-0" />
-            )}
-            {member.user_id === userId && (
-              <span className="text-[11px] font-medium text-gray-400">You</span>
-            )}
-          </div>
-          {member.email && (
-            <p className="text-[11px] text-gray-400 truncate">
-              {member.email}
-            </p>
-          )}
-        </div>
-
-        {member.role && (
-          <span className="h-6 px-2 rounded-md border border-[#E4E7EB] text-[11px] font-medium text-gray-500 flex items-center flex-shrink-0">
-            {member.role}
-          </span>
-        )}
-
         {canManage && !isDM && member.user_id !== userId && !member.is_owner && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
-                className="h-7 w-7 flex items-center justify-center rounded-md text-gray-400 opacity-0 group-hover:opacity-100 hover:text-gray-600 hover:bg-gray-100 transition-all flex-shrink-0"
+                className="h-7 w-7 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-all flex-shrink-0 mt-0.5"
                 onClick={(e) => e.stopPropagation()}
               >
                 {kickingMember === member.user_id ? (
@@ -1305,6 +1269,42 @@ function MemberItem({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+        )}
+
+        <div className="relative flex-shrink-0">
+          <Avatar className="h-8 w-8">
+            <AvatarImage src={member.avatar_url || undefined} />
+            <AvatarFallback className="text-[11px] font-medium bg-gray-100 text-gray-500">
+              {getInitials(member.full_name || member.email)}
+            </AvatarFallback>
+          </Avatar>
+          <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${memberOnline ? "bg-emerald-500" : "bg-gray-300"
+            }`} />
+        </div>
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5">
+            <p className="text-[13px] font-medium text-gray-900 truncate">
+              {getMemberName(member)}
+            </p>
+            {member.is_owner && (
+              <Crown className="h-3 w-3 text-amber-500 flex-shrink-0" />
+            )}
+            {member.user_id === userId && (
+              <span className="text-[11px] font-medium text-gray-400">You</span>
+            )}
+          </div>
+          {member.email && (
+            <p className="text-[11px] text-gray-400 truncate">
+              {member.email}
+            </p>
+          )}
+        </div>
+
+        {member.role && (
+          <span className="h-6 px-2 rounded-md border border-zinc-200 text-[11px] font-medium text-gray-500 flex items-center flex-shrink-0">
+            {member.role}
+          </span>
         )}
       </div>
 
