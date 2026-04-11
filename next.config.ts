@@ -85,7 +85,7 @@ const nextConfig: NextConfig = {
     ],
   },
   // Proxy API requests to backend. Exclude paths that have Next.js API route handlers
-  // (stages, permissions) so they are handled by this app.
+  // (member-permissions, stages, permissions) so they are handled by this app.
   async rewrites() {
     const backendUrl =
       process.env.NEXT_PUBLIC_BACKEND_URL ||
@@ -106,9 +106,9 @@ const nextConfig: NextConfig = {
       ],
       fallback: [
         {
-          // Exclude: stages, and permissions (list + by-role PATCH)
+          // Exclude: member-permissions, stages, and permissions (list + by-role PATCH)
           source:
-            "/api/:path((?!projects\\/[^/]+\\/stages$)(?!projects\\/[^/]+\\/permissions(?:$|\\/)).*)",
+            "/api/:path((?!projects\\/[^/]+\\/member-permissions(?:$|\\/))(?!projects\\/[^/]+\\/stages$)(?!projects\\/[^/]+\\/permissions(?:$|\\/)).*)",
           destination: `${base}/api/:path`,
         },
       ],

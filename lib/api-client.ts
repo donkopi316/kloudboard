@@ -53,6 +53,7 @@ function isNextApiPath(path: string, init?: RequestInit): boolean {
       normalized,
     );
   return (
+    normalized.includes("/member-permissions") ||
     // Project templates (legacy Next.js routes)
     /^\/api\/projects\/[^/]+\/templates(\/[^/]+)?$/.test(normalized) ||
     isDriveFoldersList ||
