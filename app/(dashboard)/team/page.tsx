@@ -156,10 +156,14 @@ export default function TeamPage() {
     return email.substring(0, 2).toUpperCase();
   }
 
-  function formatDate(dateString: string) {
-    return new Date(dateString).toLocaleDateString("en-US", {
+  function formatDate(dateString: string | null | undefined) {
+    if (!dateString) return "";
+    const d = new Date(dateString);
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
+      year: "numeric",
     });
   }
 
@@ -335,8 +339,12 @@ export default function TeamPage() {
                               </div>
                               <p className="text-xs text-muted-foreground">
                                 {member.email}
-                                <span className="mx-1.5">·</span>
-                                Joined {formatDate(member.joined_at)}
+                                {formatDate(member.joined_at) && (
+                                  <>
+                                    <span className="mx-1.5">·</span>
+                                    Joined {formatDate(member.joined_at)}
+                                  </>
+                                )}
                               </p>
                             </div>
                           </div>
