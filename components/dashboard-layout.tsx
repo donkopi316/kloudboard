@@ -222,7 +222,7 @@ function DashboardLayoutInner({
         />
       </div>
 
-      <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-xl bg-[#fafbfc] shadow-lg shadow-black/5 transition-[margin] duration-300">
+      <main className={cn("relative flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[#fafbfc] shadow-lg shadow-black/5 transition-[margin,border-radius] duration-300", mode === "hidden" ? "rounded-xl" : "rounded-r-xl")}>
         {mode === "hidden" && (
           <button
             type="button"

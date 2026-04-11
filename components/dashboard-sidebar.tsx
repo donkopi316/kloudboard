@@ -1229,7 +1229,7 @@ export function DashboardSidebar({
 
             {/* Give feedback — takes remaining space */}
             <div className={cn("min-w-0", !panelCompact && "flex-1", panelCompact && "flex w-full justify-center")}>
-              <FeedbackWidget sidebarMode={panelCompact ? "collapsed" : "expanded"} dark />
+              <FeedbackWidget sidebarMode={panelCompact ? "collapsed" : "expanded"} />
             </div>
           </div>
         </div>
