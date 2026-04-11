@@ -213,7 +213,7 @@ export function FeedbackWidget({
         </button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-[260px] p-3 popover-slide-content !bg-transparent !border-0 !shadow-none rounded-xl"
+        className="w-[260px] p-3 popover-slide-content rounded-xl"
         align="end"
         side="right"
         sideOffset={12}

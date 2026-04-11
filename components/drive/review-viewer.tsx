@@ -4319,7 +4319,7 @@ export function ReviewViewer({
                       </div>
                     )}
 
-                    {!guestMode && (
+                    {!guestMode && !showDrawingTools && (
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <DraggableReviewKloudie containerRef={containerRef} onClick={toggleAiChat} />

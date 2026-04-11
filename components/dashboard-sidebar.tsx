@@ -1206,7 +1206,7 @@ export function DashboardSidebar({
                 <DropdownMenuContent variant="dark" align="start" side="top" className="w-56 mb-1">
                   <DropdownMenuLabel className="font-normal">
                     <div className="flex flex-col space-y-1">
-                      <p className="text-sm font-medium leading-none text-[var(--text-primary)]">{effectiveUserName || "Account"}</p>
+                      <p className="text-sm font-medium leading-none text-gray-100">{effectiveUserName || "Account"}</p>
                       <p className="text-xs leading-none text-[var(--text-quaternary)] truncate">
                         {effectiveUserEmail || user?.email || ""}
                       </p>
