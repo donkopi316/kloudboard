@@ -1,6 +1,12 @@
 import { Resend } from "resend";
 
-const resend = new Resend(process.env.NEXT_PUBLIC_RESEND_API_KEY);
+let _resend: Resend | null = null;
+function getResend(): Resend {
+  if (!_resend) {
+    _resend = new Resend(process.env.NEXT_PUBLIC_RESEND_API_KEY || "");
+  }
+  return _resend;
+}
 
 export async function sendInvitationEmail({
   to,
@@ -16,7 +22,7 @@ export async function sendInvitationEmail({
   inviteLink: string;
 }) {
   try {
-    const { data, error } = await resend.emails.send({
+    const { data, error } = await getResend().emails.send({
       from: `${process.env.NEXT_PUBLIC_RESEND_FROM_NAME} <${process.env.NEXT_PUBLIC_RESEND_FROM_EMAIL}>`,
       to: [to],
       subject: `You're almost in!`,
@@ -132,7 +138,7 @@ export async function sendInvitationEmail({
 
 export async function sendBetaWelcomeEmail(to: string) {
   try {
-    const { data, error } = await resend.emails.send({
+    const { data, error } = await getResend().emails.send({
       from: `${process.env.NEXT_PUBLIC_RESEND_FROM_NAME} <${process.env.NEXT_PUBLIC_RESEND_FROM_EMAIL}>`,
       to: [to],
       subject: "You're on the list!",
@@ -176,7 +182,7 @@ export async function sendBetaWelcomeEmail(to: string) {
 
 export async function sendBetaAcceptanceEmail(to: string) {
   try {
-    const { data, error } = await resend.emails.send({
+    const { data, error } = await getResend().emails.send({
       from: `${process.env.NEXT_PUBLIC_RESEND_FROM_NAME} <${process.env.NEXT_PUBLIC_RESEND_FROM_EMAIL}>`,
       to: [to],
       subject: "You're in!",
@@ -243,7 +249,7 @@ export async function sendNotificationEmail({
   link?: string;
 }) {
   try {
-    const { data, error } = await resend.emails.send({
+    const { data, error } = await getResend().emails.send({
       from: `${process.env.NEXT_PUBLIC_RESEND_FROM_NAME} <${process.env.NEXT_PUBLIC_RESEND_FROM_EMAIL}>`,
       to: [to],
       subject: title,
