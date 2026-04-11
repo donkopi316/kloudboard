@@ -634,6 +634,7 @@ export function DashboardSidebar({
         { icon: Receipt, label: "Expenses", path: "/expenses", permissionKey: "page_economy" },
         { icon: Wallet, label: "Payouts", path: "/payouts", permissionKey: "page_economy" },
       ] },
+      { sectionLabel: "Agent" },
       { icon: Sparkles, label: "Kloudie", path: "/kloudie", tabKey: "kloudie", badge: "Soon" },
     ];
 
