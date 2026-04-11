@@ -43,12 +43,6 @@ const settingsSections: SettingsSection[] = [
     label: "TEAM",
     items: [
       {
-        id: "members",
-        label: "Project Members",
-        icon: Users,
-        requiredPermission: "team_view_members",
-      },
-      {
         id: "billing",
         label: "Billing",
         icon: CreditCard,

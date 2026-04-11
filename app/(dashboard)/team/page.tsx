@@ -7,15 +7,23 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Loader2, UserPlus, Crown, Trash2, Clock, X, MoreHorizontal } from "lucide-react";
+import { Loader2, UserPlus, Crown, Trash2, Clock, X, MoreHorizontal, SlidersHorizontal, Users, User } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
 import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
+import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { useProjectContext } from "@/contexts/project-context";
 import { useAuth } from "@/contexts/auth-context";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { TeamSkeleton } from "@/components/skeletons/team-skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,11 +38,15 @@ export default function TeamPage() {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
+  const [showRolesDialog, setShowRolesDialog] = useState(false);
+  const [roleTemplates, setRoleTemplates] = useState<any[]>([]);
+  const [rolesLoading, setRolesLoading] = useState(false);
+  const [deletingRoleId, setDeletingRoleId] = useState<string | null>(null);
   const router = useRouter();
   const supabase = createClient();
   const { toast } = useToast();
   const { user: authUser, loading: authLoading } = useAuth();
-  const { permissions, loading: permissionsLoading } = useProjectPermissionsContext();
+  const { permissions, loading: permissionsLoading, isOwner } = useProjectPermissionsContext();
 
   const loadTeamData = useCallback(async (projectId: string) => {
     try {
@@ -158,6 +170,59 @@ export default function TeamPage() {
     }
   }
 
+  const getBackendBase = () => {
+    const rawBase = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000";
+    return rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+  };
+
+  const loadRoleTemplates = useCallback(async () => {
+    if (!currentProjectId) return;
+    setRolesLoading(true);
+    try {
+      const { createClient } = await import("@/lib/supabase/client");
+      const supabaseClient = createClient();
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      const token = session?.access_token;
+      const res = await fetch(`${getBackendBase()}/api/projects/${currentProjectId}/permissions`, {
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const templateData = (data.roles || []).filter(
+          (r: any) => r.role !== "Owner" && r.permissions?.is_template === true
+        );
+        setRoleTemplates(templateData);
+      }
+    } catch (error) {
+      console.error("Error loading templates:", error);
+    } finally {
+      setRolesLoading(false);
+    }
+  }, [currentProjectId]);
+
+  async function handleDeleteTemplate(templateName: string) {
+    if (!confirm(`Delete template "${templateName}"?`)) return;
+    setDeletingRoleId(templateName);
+    try {
+      const { createClient } = await import("@/lib/supabase/client");
+      const supabaseClient = createClient();
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      const token = session?.access_token;
+      const res = await fetch(`${getBackendBase()}/api/projects/${currentProjectId}/permissions/${encodeURIComponent(templateName)}`, {
+        method: "DELETE",
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      });
+      if (res.ok) {
+        toast({ title: "Template deleted" });
+        loadRoleTemplates();
+      }
+    } catch {
+      toast({ title: "Failed to delete template", variant: "destructive" });
+    } finally {
+      setDeletingRoleId(null);
+    }
+  }
+
   function getInitials(email: string) {
     return email.substring(0, 2).toUpperCase();
   }
@@ -227,7 +292,6 @@ export default function TeamPage() {
     );
   }
 
-  const isOwner = permissions.is_owner;
   const canManageTeam = permissions.can_manage_team || isOwner;
   const seatLimit = FREE_WORKSPACE_SEAT_LIMIT;
   const billableSeatCount = members.filter((m) => !m.is_owner).length;
@@ -248,14 +312,27 @@ export default function TeamPage() {
         title="Team"
         actions={
           canManageTeam ? (
-            <Button
-              size="sm"
-              className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
-              onClick={() => setInviteDialogOpen(true)}
-            >
-              <UserPlus className="h-3 w-3" />
-              Invite
-            </Button>
+            <div className="flex items-center gap-2">
+              {isOwner && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1.5 text-xs text-gray-500 hover:text-gray-700"
+                  onClick={() => { setShowRolesDialog(true); loadRoleTemplates(); }}
+                >
+                  <SlidersHorizontal className="h-3 w-3" />
+                  Templates
+                </Button>
+              )}
+              <Button
+                size="sm"
+                className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
+                onClick={() => setInviteDialogOpen(true)}
+              >
+                <UserPlus className="h-3 w-3" />
+                Invite
+              </Button>
+            </div>
           ) : undefined
         }
       />
@@ -388,6 +465,93 @@ export default function TeamPage() {
           </div>
         </div>
       </PageContent>
+
+      {/* Permission Templates Dialog */}
+      <Dialog open={showRolesDialog} onOpenChange={setShowRolesDialog}>
+        <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
+          <DialogTitle className="sr-only">Permission Templates</DialogTitle>
+          <DialogDescription className="sr-only">Create reusable permission templates to quickly assign roles to team members.</DialogDescription>
+
+          <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
+            <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
+              <SlidersHorizontal className="h-4 w-4 text-gray-500" />
+            </div>
+            <div className="flex-1">
+              <h2 className="text-lg font-semibold text-gray-900">Permission Templates</h2>
+              <p className="text-sm text-gray-500">Create and manage reusable templates</p>
+            </div>
+          </div>
+
+          <div className="px-5 py-4">
+            {rolesLoading ? (
+              <div className="space-y-3">
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-10 w-full rounded-lg" />
+                ))}
+              </div>
+            ) : roleTemplates.length === 0 ? (
+              <div className="text-center py-8">
+                <div className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-3">
+                  <SlidersHorizontal className="h-4 w-4 text-gray-500" />
+                </div>
+                <p className="text-sm font-medium text-gray-900 mb-1">No templates yet</p>
+                <p className="text-xs text-gray-500 mb-4">Create a template to get started</p>
+                <TemplateManagementDialog projectId={currentProjectId} onSaved={loadRoleTemplates} />
+              </div>
+            ) : (
+              <div className="space-y-1">
+                {roleTemplates.map((template) => {
+                  const tier = template.permissions?.role_tier || 'member';
+                  const permCount = Object.entries(template.permissions || {}).filter(([key, value]) => value === true && key.startsWith('can_')).length;
+                  return (
+                    <div key={template.role} className="flex items-center rounded-xl hover:bg-gray-50 transition-colors">
+                      <div className="flex-1 flex items-center gap-3 px-3 py-2.5">
+                        {tier === 'guest' ? <User className="h-4 w-4 text-gray-400" /> : <Users className="h-4 w-4 text-gray-400" />}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-gray-900 truncate">{template.role}</p>
+                          <p className="text-xs text-gray-500">
+                            {tier === 'guest' ? 'Guest' : 'Member'} · {permCount} permissions
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 px-3">
+                        <TemplateManagementDialog
+                          projectId={currentProjectId}
+                          mode="edit"
+                          existingTemplate={template}
+                          onSaved={loadRoleTemplates}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={() => handleDeleteTemplate(template.role)}
+                          disabled={deletingRoleId === template.role}
+                        >
+                          {deletingRoleId === template.role ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-4 w-4 text-gray-400 hover:text-red-500" />
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-between">
+            <Button variant="ghost" size="sm" onClick={() => setShowRolesDialog(false)}>
+              Close
+            </Button>
+            {roleTemplates.length > 0 && (
+              <TemplateManagementDialog projectId={currentProjectId} onSaved={loadRoleTemplates} />
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {canManageTeam && (
         <InviteMemberDialog
