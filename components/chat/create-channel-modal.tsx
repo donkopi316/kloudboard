@@ -35,7 +35,6 @@ interface CreateChannelModalProps {
   currentUserId: string;
   teamMembers?: TeamMember[];
   onSuccess: () => void;
-  defaultCategoryId?: string;
 }
 
 export function CreateChannelModal({
@@ -45,19 +44,14 @@ export function CreateChannelModal({
   currentUserId,
   teamMembers = [],
   onSuccess,
-  defaultCategoryId,
 }: CreateChannelModalProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [sidebarCategories, setSidebarCategories] = useState<ChannelCategory[]>([]);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>(defaultCategoryId || "");
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
   const { toast } = useToast();
-
-  useEffect(() => {
-    if (open) setSelectedCategoryId(defaultCategoryId || "");
-  }, [open, defaultCategoryId]);
 
   useEffect(() => {
     if (!open) return;

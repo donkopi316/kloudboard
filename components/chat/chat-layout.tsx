@@ -71,7 +71,6 @@ export function ChatLayout({
   });
   const [loading, setLoading] = useState(true);
   const [createChannelOpen, setCreateChannelOpen] = useState(false);
-  const [createChannelCategoryId, setCreateChannelCategoryId] = useState<string | undefined>();
   const [startDMOpen, setStartDMOpen] = useState(false);
   const [isInboxOpen, setIsInboxOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -513,7 +512,7 @@ export function ChatLayout({
           onSidebarReorderOptimistic={applySidebarReorderOptimistic}
           selectedChannelId={selectedChannelId}
           onChannelSelect={handleMobileChannelSelect}
-          onCreateChannel={(catId?: string) => { setCreateChannelCategoryId(catId); setCreateChannelOpen(true); setMobileMenuOpen(false); }}
+          onCreateChannel={() => { setCreateChannelOpen(true); setMobileMenuOpen(false); }}
           onStartDM={() => { setStartDMOpen(true); setMobileMenuOpen(false); }}
           onCreateDM={handleCreateDM}
           onOpenInbox={handleMobileInboxOpen}
@@ -542,7 +541,7 @@ export function ChatLayout({
           onSidebarReorderOptimistic={applySidebarReorderOptimistic}
           selectedChannelId={selectedChannelId}
           onChannelSelect={handleChannelSelect}
-          onCreateChannel={(catId?: string) => { setCreateChannelCategoryId(catId); setCreateChannelOpen(true); }}
+          onCreateChannel={() => setCreateChannelOpen(true)}
           onStartDM={() => setStartDMOpen(true)}
           onCreateDM={handleCreateDM}
           onOpenInbox={handleOpenInbox}
@@ -588,7 +587,7 @@ export function ChatLayout({
           jumpToMessage={jumpToMessage}
           onJumpHandled={handleJumpHandled}
           onCreateDM={handleCreateDM}
-          onCreateChannel={(catId?: string) => { setCreateChannelCategoryId(catId); setCreateChannelOpen(true); }}
+          onCreateChannel={() => setCreateChannelOpen(true)}
         />
       )}
 
@@ -599,7 +598,6 @@ export function ChatLayout({
         currentUserId={userId}
         teamMembers={teamMembers}
         onSuccess={handleChannelCreated}
-        defaultCategoryId={createChannelCategoryId}
       />
 
       <StartDMModal

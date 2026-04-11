@@ -67,7 +67,7 @@ interface RoomViewProps {
   jumpToMessage?: { messageId: string; token: number } | null;
   onJumpHandled?: () => void;
   onCreateDM?: (userId: string) => void;
-  onCreateChannel?: (categoryId?: string) => void;
+  onCreateChannel?: () => void;
 }
 
 export function RoomView({

@@ -199,7 +199,7 @@ interface RoomSidebarProps {
   onSidebarReorderOptimistic?: (items: ChannelSidebarReorderItem[]) => void;
   selectedChannelId: string | null;
   onChannelSelect: (channelId: string, messageId?: string) => void;
-  onCreateChannel: (categoryId?: string) => void;
+  onCreateChannel: () => void;
   onStartDM: () => void;
   onCreateDM?: (userId: string) => void;
   onOpenInbox: () => void;
@@ -1653,15 +1653,6 @@ function FlatChannelList({
                       </button>
                     )}
                     {can("chat_create_channels") && isOwner && renamingCategoryId !== catId && (
-                      <>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button type="button" onClick={(e) => { e.stopPropagation(); onCreateChannel(catId); }} className="flex-shrink-0 h-6 w-6 rounded-md flex items-center justify-center text-gray-400 opacity-0 group-hover/cat:opacity-100 hover:text-gray-600 hover:bg-gray-100 transition-all">
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent side="top" className="text-xs">New channel in {cat.name}</TooltipContent>
-                      </Tooltip>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <button type="button" onClick={(e) => e.stopPropagation()} className="flex-shrink-0 h-6 w-6 rounded-md flex items-center justify-center text-gray-400 opacity-0 group-hover/cat:opacity-100 hover:text-gray-600 hover:bg-gray-100 transition-all">
@@ -1677,7 +1668,6 @@ function FlatChannelList({
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
-                      </>
                     )}
                   </div>
                 </SortableChannelRow>
