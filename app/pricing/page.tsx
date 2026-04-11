@@ -2,10 +2,9 @@
 
 export const dynamic = "force-dynamic";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
 import {
   Check,
   Loader2,
@@ -19,17 +18,12 @@ import { useAuth } from "@/contexts/auth-context";
 import { useToast } from "@/hooks/use-toast";
 import { MarketingFooter } from "@/components/marketing-footer";
 import { createProCheckout } from "@/lib/stripe/checkout";
+import { useProjectsQuery, type Project } from "@/hooks/use-projects";
+import { SelectWorkspaceModal } from "@/components/pricing/select-workspace-modal";
 import Image from "next/image";
 import { getIcon } from "@/components/onboarding/utils";
-import { PenLine, PartyPopper } from "lucide-react";
+import { PenLine } from "lucide-react";
 import posthog from "posthog-js";
-import { IS_BETA } from "@/lib/pricing";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
 
 function useAnimatedPrice(target: number, duration = 400) {
   const [value, setValue] = useState(target);
@@ -63,10 +57,21 @@ export default function PricingPage() {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [betaModalOpen, setBetaModalOpen] = useState(false);
+  const [workspaceModalOpen, setWorkspaceModalOpen] = useState(false);
+  const pendingUpgradeRef = useRef(false);
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { toast } = useToast();
+
+  const { data: projects = [] } = useProjectsQuery(user?.id ?? null);
+
+  // Workspaces the current user owns and that are NOT already on pro.
+  const ownedFreeWorkspaces = useMemo<Project[]>(() => {
+    if (!user?.id) return [];
+    return projects.filter(
+      (p) => p.user_id === user.id && p.plan !== "pro" && p.plan !== "enterprise",
+    );
+  }, [projects, user?.id]);
 
   // Handle checkout cancelled redirect from Stripe
   useEffect(() => {
@@ -86,12 +91,12 @@ export default function PricingPage() {
     router.push(user ? "/dashboard" : "/login?redirect=%2Fpricing");
   };
 
-  const triggerCheckout = async () => {
+  const triggerCheckout = async (workspaceId: string) => {
     setCheckoutLoading(true);
     const billingPeriod = isAnnual ? "annual" : "monthly";
-    posthog.capture("checkout_started", { billing_period: billingPeriod });
+    posthog.capture("checkout_started", { billing_period: billingPeriod, workspace_id: workspaceId });
     try {
-      await createProCheckout(billingPeriod);
+      await createProCheckout(billingPeriod, workspaceId);
     } catch (err) {
       posthog.captureException(err);
       toast({ title: "Checkout failed", description: (err as Error).message, variant: "destructive" });
@@ -100,17 +105,45 @@ export default function PricingPage() {
     }
   };
 
-  const handleUpgrade = async () => {
+  const startUpgradeFlow = () => {
     if (!user) {
       router.push("/login?redirect=%2Fpricing%3Fupgrade%3Dtrue");
       return;
     }
-    if (IS_BETA) {
-      setBetaModalOpen(true);
+    if (ownedFreeWorkspaces.length === 0) {
+      toast({
+        title: "No workspace to upgrade",
+        description:
+          "You need to own a workspace on the free plan to upgrade to Pro.",
+        variant: "destructive",
+      });
       return;
     }
-    triggerCheckout();
+    if (ownedFreeWorkspaces.length === 1) {
+      triggerCheckout(ownedFreeWorkspaces[0].id);
+      return;
+    }
+    setWorkspaceModalOpen(true);
   };
+
+  const handleUpgrade = () => {
+    // If auth or the projects list is still loading, queue the intent and
+    // fire it once they resolve — clicking the button must never feel dead.
+    if (authLoading) {
+      pendingUpgradeRef.current = true;
+      return;
+    }
+    startUpgradeFlow();
+  };
+
+  // Flush pending click once auth finishes resolving.
+  useEffect(() => {
+    if (authLoading) return;
+    if (!pendingUpgradeRef.current) return;
+    pendingUpgradeRef.current = false;
+    startUpgradeFlow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authLoading, user, ownedFreeWorkspaces.length]);
 
   // Auto-trigger checkout if user just logged in from upgrade button
   useEffect(() => {
@@ -118,9 +151,10 @@ export default function PricingPage() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("upgrade") === "true" && user) {
       window.history.replaceState({}, "", "/pricing");
-      triggerCheckout();
+      startUpgradeFlow();
     }
-  }, [user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, ownedFreeWorkspaces.length]);
 
   return (
     <div className="h-screen overflow-y-auto bg-[#F0F2F8] flex flex-col min-h-screen">
@@ -639,39 +673,16 @@ export default function PricingPage() {
 
       <MarketingFooter />
 
-      {/* Beta modal */}
-      <Dialog open={betaModalOpen} onOpenChange={setBetaModalOpen}>
-        <DialogContent className="p-0 gap-0 w-[360px] max-w-sm overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
-          <DialogTitle className="sr-only">Open Beta</DialogTitle>
-          <DialogDescription className="sr-only">All Pro features are free during open beta</DialogDescription>
-          <div className="px-6 pt-8 pb-6 flex flex-col items-center text-center">
-            <div className="h-12 w-12 rounded-full bg-blue-50 flex items-center justify-center mb-4">
-              <PartyPopper className="h-6 w-6 text-blue-600" />
-            </div>
-            <h2 className="text-lg font-semibold text-gray-900 mb-2">
-              Everything is free during Beta!
-            </h2>
-            <p className="text-sm text-gray-500 mb-4">
-              All Pro features are unlocked for everyone while kloudboard is in open beta. No credit card needed.
-            </p>
-            <a href="mailto:support@kloudboard.com" className="text-[13px] text-gray-400 hover:text-gray-600 transition-colors">
-              support@kloudboard.com
-            </a>
-          </div>
-          <div className="px-6 py-3 border-t border-gray-100 bg-gray-50">
-            <Button
-              size="sm"
-              className="w-full bg-gray-900 text-white hover:bg-gray-800"
-              onClick={() => {
-                setBetaModalOpen(false);
-                router.push("/dashboard");
-              }}
-            >
-              Go to Dashboard
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <SelectWorkspaceModal
+        open={workspaceModalOpen}
+        onClose={() => setWorkspaceModalOpen(false)}
+        workspaces={ownedFreeWorkspaces}
+        loading={checkoutLoading}
+        onConfirm={(workspaceId) => {
+          setWorkspaceModalOpen(false);
+          triggerCheckout(workspaceId);
+        }}
+      />
     </div>
   );
 }

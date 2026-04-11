@@ -23,10 +23,14 @@ async function createSessionAndRedirect(
 }
 
 /** Create Stripe Checkout for PRO subscription (per-seat, backend auto-counts seats) */
-export async function createProCheckout(interval: PlanInterval) {
+export async function createProCheckout(
+  interval: PlanInterval,
+  workspaceId?: string,
+) {
   return createSessionAndRedirect("/api/stripe/create-checkout-session", {
     type: "pro",
     interval,
+    ...(workspaceId ? { workspaceId } : {}),
   });
 }
 

@@ -92,5 +92,5 @@ export function WorkspaceUsageButton() {
     };
   }, [seatCount, storageQuota, isActiveSub]);
 
-  return <WorkspaceUsagePopover usage={usage} />;
+  return <WorkspaceUsagePopover usage={usage} workspaceId={projectId} />;
 }

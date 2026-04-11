@@ -17,9 +17,10 @@ import {
   ChevronDown,
   Gauge,
   Check,
+  Loader2,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { createStorageCheckout, createTokenPurchase } from "@/lib/stripe/checkout";
+import { createProCheckout, createStorageCheckout, createTokenPurchase } from "@/lib/stripe/checkout";
+import { useToast } from "@/hooks/use-toast";
 
 export interface StorageAddon {
   tier: string;
@@ -252,11 +253,35 @@ function AddOnsSection({ activeStorageAddon, onClosePopover }: { activeStorageAd
 
 interface WorkspaceUsagePopoverProps {
   usage: WorkspaceUsage;
+  workspaceId?: string | null;
 }
 
-export function WorkspaceUsagePopover({ usage }: WorkspaceUsagePopoverProps) {
-  const router = useRouter();
+export function WorkspaceUsagePopover({ usage, workspaceId }: WorkspaceUsagePopoverProps) {
+  const { toast } = useToast();
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [upgradeLoading, setUpgradeLoading] = useState(false);
+
+  const handleUpgrade = async () => {
+    if (!workspaceId) {
+      toast({
+        title: "No workspace selected",
+        description: "Open a workspace before upgrading.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setUpgradeLoading(true);
+    try {
+      await createProCheckout("monthly", workspaceId);
+    } catch (err) {
+      toast({
+        title: "Checkout failed",
+        description: (err as Error).message,
+        variant: "destructive",
+      });
+      setUpgradeLoading(false);
+    }
+  };
 
   const seatPercent = usage.seats.limit > 0 && usage.seats.limit !== Infinity ? (usage.seats.used / usage.seats.limit) * 100 : 0;
   const storagePercent = usage.storage.limitBytes > 0 ? (usage.storage.usedBytes / usage.storage.limitBytes) * 100 : 0;
@@ -365,10 +390,20 @@ export function WorkspaceUsagePopover({ usage }: WorkspaceUsagePopoverProps) {
             <Button
               size="sm"
               className="w-full h-8 text-[12px] bg-gray-900 text-white hover:bg-gray-800"
-              onClick={() => router.push("/pricing")}
+              onClick={handleUpgrade}
+              disabled={upgradeLoading}
             >
-              Upgrade to Pro
-              <ChevronRight className="h-3.5 w-3.5 ml-1" />
+              {upgradeLoading ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                  Redirecting...
+                </>
+              ) : (
+                <>
+                  Upgrade to Pro
+                  <ChevronRight className="h-3.5 w-3.5 ml-1" />
+                </>
+              )}
             </Button>
           </div>
         ) : (

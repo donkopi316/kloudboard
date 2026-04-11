@@ -771,6 +771,7 @@ export function DashboardSidebar({
               <DropdownMenuContent variant="dark" align="start" sideOffset={0} className="w-56">
                 {projects.map((project) => {
                   const isSelected = project.id === currentProjectId;
+                  const isPro = (project as { plan?: string }).plan === "pro";
                   return (
                     <DropdownMenuItem
                       key={project.id}
@@ -805,6 +806,11 @@ export function DashboardSidebar({
                           </Avatar>
                         )}
                         <span className="truncate text-sm">{project.name}</span>
+                        {isPro && (
+                          <span className="ml-1 text-[9px] font-bold tracking-wider uppercase text-amber-300 bg-amber-400/10 border border-amber-400/20 px-1.5 py-0.5 rounded shrink-0">
+                            Pro
+                          </span>
+                        )}
                       </div>
                       {isSelected && (
                         <Check className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />

@@ -40,9 +40,23 @@ Creates a Stripe Checkout session and returns the hosted URL.
 {
   "type": "pro",
   "interval": "monthly" | "annual",
-  "seatCount": 1
+  "workspaceId": "<uuid of the workspace being upgraded>"
 }
 ```
+
+> **Breaking change (per-workspace billing):** Pro is now billed per *workspace*, not
+> per user. The frontend always includes `workspaceId` on this call. The backend must:
+> 1. Accept `workspaceId` on the DTO (it is currently rejected by `forbidNonWhitelisted`
+>    validation, which is the cause of 400 responses).
+> 2. Verify the authenticated user is the owner of that workspace (403 otherwise).
+> 3. Scope the Stripe subscription to the workspace (store `workspace_id` in
+>    subscription metadata, not `user_id`).
+> 4. Auto-count billable seats for that workspace (owner + non-guest members), no
+>    `seatCount` input needed from the frontend.
+> 5. On `customer.subscription.{created,updated,deleted}`, update
+>    `projects.plan` (new column, `free | pro | enterprise`) for that workspace id.
+> 6. Include `plan` on each project returned from `GET /api/projects` so the sidebar
+>    PRO badge and the pricing-page workspace selector can filter correctly.
 
 ### Request body (Storage add-on)
 ```json

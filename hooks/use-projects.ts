@@ -7,6 +7,8 @@ export interface Project {
   id: string;
   name?: string;
   user_id?: string;
+  logo_url?: string | null;
+  plan?: "free" | "pro" | "enterprise";
   [key: string]: unknown;
 }
 
