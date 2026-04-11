@@ -24,7 +24,7 @@ export function AutomationCard({
   actionIcon,
 }: AutomationCardProps) {
   return (
-    <div className="border border-zinc-200 rounded-xl bg-white p-5 hover:shadow-sm transition-shadow">
+    <div className="border border-[#E4E7EB] rounded-xl bg-white p-5 hover:shadow-sm transition-shadow">
       {/* Header: name + status */}
       <div className="flex items-center justify-between mb-2">
         <h3 className="text-sm font-semibold text-gray-900">{name}</h3>

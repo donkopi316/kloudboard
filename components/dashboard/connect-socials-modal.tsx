@@ -126,14 +126,14 @@ export function ConnectSocialsModal({
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Connect Your Channels</DialogTitle>
         <DialogDescription className="sr-only">
           Link your social media accounts to track analytics
         </DialogDescription>
 
         {/* Header */}
-        <div className="flex items-center gap-4 px-6 py-5 border-b border-zinc-200">
+        <div className="flex items-center gap-4 px-6 py-5 border-b border-[#E4E7EB]">
           <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center shrink-0">
             <Link2 className="h-5 w-5 text-gray-600" />
           </div>
@@ -169,14 +169,14 @@ export function ConnectSocialsModal({
                     ? hasConnectionError
                       ? "bg-amber-50/40 border-amber-200"
                       : "bg-green-50/50 border-green-100"
-                    : "bg-white border-zinc-200 hover:border-gray-300 hover:shadow-sm",
+                    : "bg-white border-[#E4E7EB] hover:border-gray-300 hover:shadow-sm",
                 )}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div
                     className={cn(
                       "w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105 shrink-0",
-                      "bg-white shadow-sm border border-zinc-200",
+                      "bg-white shadow-sm border border-[#E4E7EB]",
                     )}
                   >
                     {platformIcons[platform]}
@@ -314,7 +314,7 @@ export function ConnectSocialsModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-zinc-200 bg-gray-50">
+        <div className="px-6 py-4 border-t border-[#E4E7EB] bg-gray-50">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-gray-500 max-w-[280px]">
               <span className="font-medium">Privacy:</span> We only access

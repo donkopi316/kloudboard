@@ -47,13 +47,13 @@ export function GuestReviewerPrompt({
     <div
       className={
         isInline
-          ? "w-[320px] bg-white rounded-xl border border-zinc-200 shadow-lg overflow-hidden"
+          ? "w-[320px] bg-white rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden"
           : "min-h-screen bg-[#f8f9fa] flex items-center justify-center"
       }
       style={isInline ? undefined : { paddingBottom: "10vh" }}
     >
       <div className={isInline ? undefined : "w-full max-w-sm"}>
-        <div className="bg-white rounded-2xl border border-zinc-200 shadow-lg overflow-hidden">
+        <div className="bg-white rounded-2xl border border-[#E4E7EB] shadow-lg overflow-hidden">
           {/* Header */}
           <div className={isInline ? "px-4 pt-4 pb-3 text-left flex items-start gap-3" : "px-6 pt-6 pb-4 text-center"}>
             <div className={isInline ? "h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center shrink-0" : "h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-4"}>
@@ -101,7 +101,7 @@ export function GuestReviewerPrompt({
                   value={name}
                   onChange={(e) => { setName(e.target.value); setError(""); }}
                   placeholder="Enter your name"
-                  className="h-10 text-sm border-zinc-200 rounded-lg"
+                  className="h-10 text-sm border-[#E4E7EB] rounded-lg"
                   autoFocus
                 />
               </div>
@@ -115,7 +115,7 @@ export function GuestReviewerPrompt({
                   value={email}
                   onChange={(e) => { setEmail(e.target.value); setError(""); }}
                   placeholder="you@example.com"
-                  className="h-10 text-sm border-zinc-200 rounded-lg"
+                  className="h-10 text-sm border-[#E4E7EB] rounded-lg"
                 />
               </div>
               {error && (
@@ -124,7 +124,7 @@ export function GuestReviewerPrompt({
             </div>
 
             {/* Footer */}
-            <div className={isInline ? "px-4 py-3 border-t border-zinc-200 bg-gray-50" : "px-6 py-3 border-t border-zinc-200 bg-gray-50"}>
+            <div className={isInline ? "px-4 py-3 border-t border-[#E4E7EB] bg-gray-50" : "px-6 py-3 border-t border-[#E4E7EB] bg-gray-50"}>
               <Button
                 type="submit"
                 className="w-full bg-gray-900 text-white hover:bg-gray-800"

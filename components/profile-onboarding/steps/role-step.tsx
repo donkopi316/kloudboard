@@ -38,7 +38,7 @@ export function RoleStep({ formData, updateField }: ProfileStepProps) {
                 "flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-all",
                 isSelected
                   ? "border-gray-900 bg-gray-50 ring-1 ring-gray-900"
-                  : "border-zinc-200 bg-white hover:border-gray-300 hover:bg-gray-50/50",
+                  : "border-[#E4E7EB] bg-white hover:border-gray-300 hover:bg-gray-50/50",
               )}
             >
               <div

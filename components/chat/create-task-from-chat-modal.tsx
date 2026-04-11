@@ -203,12 +203,12 @@ export function CreateTaskFromChatModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Create Task</DialogTitle>
         <DialogDescription className="sr-only">Create a task from a chat message</DialogDescription>
 
         {/* Header */}
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
             <ListTodo className="h-4 w-4 text-gray-500" />
           </div>
@@ -221,7 +221,7 @@ export function CreateTaskFromChatModal({
         <form onSubmit={form.handleSubmit(onSubmit)}>
           <div className="px-5 py-4 space-y-4">
             {/* Message preview */}
-            <div className="rounded-lg bg-gray-50 border border-zinc-200 p-3">
+            <div className="rounded-lg bg-gray-50 border border-[#E4E7EB] p-3">
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-xs font-medium text-gray-700">{message.user_name || "Unknown"}</span>
                 <span className="text-[10px] text-gray-400">{messageTimestamp}</span>
@@ -302,7 +302,7 @@ export function CreateTaskFromChatModal({
                           type="button"
                           variant="outline"
                           className={cn(
-                            "w-full justify-start text-left font-normal h-10 border-zinc-200 text-sm",
+                            "w-full justify-start text-left font-normal h-10 border-[#E4E7EB] text-sm",
                             !field.value && "text-gray-400",
                             field.value && "text-gray-900",
                           )}
@@ -353,7 +353,7 @@ export function CreateTaskFromChatModal({
                             variant="outline"
                             role="combobox"
                             className={cn(
-                              "w-full justify-between font-normal h-10 border-zinc-200 text-sm",
+                              "w-full justify-between font-normal h-10 border-[#E4E7EB] text-sm",
                               !field.value && "text-gray-400",
                               field.value && "text-gray-900",
                             )}
@@ -423,7 +423,7 @@ export function CreateTaskFromChatModal({
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>

@@ -14,7 +14,7 @@ export function DashboardMainContentSkeleton() {
       aria-busy="true"
       aria-label="Loading"
     >
-      <header className="flex h-14 shrink-0 items-center border-b border-zinc-200 bg-white py-2 pl-16 pr-8 lg:pl-8">
+      <header className="flex h-14 shrink-0 items-center border-b border-[#E4E7EB] bg-white py-2 pl-16 pr-8 lg:pl-8">
         <div className="flex w-full items-center justify-between gap-6">
           <Skeleton className="h-5 w-40 rounded-md" />
           <div className="flex items-center gap-2">

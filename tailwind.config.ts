@@ -68,23 +68,18 @@ const config: Config = {
           "5": "hsl(var(--chart-5))",
         },
       },
-      fontFamily: {
-        sans: ["var(--font-inter)", "Inter", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
-        mono: ["var(--font-jetbrains-mono)", "JetBrains Mono", "SF Mono", "Monaco", "monospace"],
-        heading: ["var(--font-inter)", "Inter", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
-      },
       borderRadius: {
         none: "0",
-        xs: "0.125rem",
-        sm: "0.25rem",
-        md: "0.375rem",
-        DEFAULT: "0.5rem",
-        lg: "0.5rem",
-        xl: "0.75rem",
-        "2xl": "1rem",
-        "3xl": "1.25rem",
-        "4xl": "1.5rem",
-        full: "9999px",
+        xs: "0.25rem", // 4px
+        sm: "0.375rem", // 6px
+        md: "0.5rem", // 8px
+        DEFAULT: "0.5rem", // 8px
+        lg: "0.75rem", // 12px - Cards, modals
+        xl: "1rem", // 16px - Large cards, panels
+        "2xl": "1rem", // 16px - Feature cards
+        "3xl": "1.25rem", // 20px - Premium cards
+        "4xl": "1.5rem", // 24px - Hero sections
+        full: "9999px", // Avatars, pills
       },
     },
   },

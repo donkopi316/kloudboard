@@ -112,7 +112,7 @@ export function DriveSidebar({
                 variant="outline"
                 size="sm"
                 onClick={onCreateFolder}
-                className="h-9 gap-2 border-zinc-200"
+                className="h-9 gap-2 border-[#E4E7EB]"
               >
                 <FolderPlus size={14} />
                 <span className="hidden xl:inline">Folder</span>

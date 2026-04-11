@@ -59,7 +59,7 @@ export function BankDetailsStep({
                 "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors",
                 selected === id
                   ? "border-gray-900 bg-gray-50"
-                  : "border-zinc-200 bg-white hover:border-gray-300",
+                  : "border-[#E4E7EB] bg-white hover:border-gray-300",
               )}
             >
               <div
@@ -103,7 +103,7 @@ export function BankDetailsStep({
               value={details.accountHolderName || ""}
               onChange={(e) => updateDetail("accountHolderName", e.target.value)}
               autoFocus
-              className="h-10 text-sm border-zinc-200 rounded-lg"
+              className="h-10 text-sm border-[#E4E7EB] rounded-lg"
             />
           </div>
           <div className="space-y-1.5">
@@ -123,7 +123,7 @@ export function BankDetailsStep({
               }}
               inputMode="numeric"
               maxLength={9}
-              className="h-10 text-sm border-zinc-200 rounded-lg"
+              className="h-10 text-sm border-[#E4E7EB] rounded-lg"
             />
           </div>
           <div className="space-y-1.5">
@@ -142,7 +142,7 @@ export function BankDetailsStep({
                 updateDetail("accountNumber", v);
               }}
               inputMode="numeric"
-              className="h-10 text-sm border-zinc-200 rounded-lg"
+              className="h-10 text-sm border-[#E4E7EB] rounded-lg"
             />
           </div>
           <div className="space-y-1.5">
@@ -161,7 +161,7 @@ export function BankDetailsStep({
                 updateDetail("confirmAccountNumber", v);
               }}
               inputMode="numeric"
-              className="h-10 text-sm border-zinc-200 rounded-lg"
+              className="h-10 text-sm border-[#E4E7EB] rounded-lg"
             />
             {details.confirmAccountNumber &&
               details.accountNumber !== details.confirmAccountNumber && (
@@ -188,7 +188,7 @@ export function BankDetailsStep({
             value={details.paypalEmail || ""}
             onChange={(e) => updateDetail("paypalEmail", e.target.value)}
             autoFocus
-            className="h-10 text-sm border-zinc-200 rounded-lg"
+            className="h-10 text-sm border-[#E4E7EB] rounded-lg"
           />
         </div>
       )}
@@ -208,7 +208,7 @@ export function BankDetailsStep({
             value={details.venmoPhone || ""}
             onChange={(e) => updateDetail("venmoPhone", e.target.value)}
             autoFocus
-            className="h-10 text-sm border-zinc-200 rounded-lg"
+            className="h-10 text-sm border-[#E4E7EB] rounded-lg"
           />
         </div>
       )}
@@ -231,7 +231,7 @@ export function BankDetailsStep({
               updateDetail("cashTag", v);
             }}
             autoFocus
-            className="h-10 text-sm border-zinc-200 rounded-lg"
+            className="h-10 text-sm border-[#E4E7EB] rounded-lg"
           />
         </div>
       )}

@@ -651,9 +651,9 @@ export default function ExpensesPage() {
                 </div>
 
                 {/* Table */}
-                <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden flex flex-col flex-1 min-h-0">
+                <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col flex-1 min-h-0">
                   {/* Search bar */}
-                  <div className="px-5 py-2.5 border-b border-zinc-200 flex-shrink-0">
+                  <div className="px-5 py-2.5 border-b border-[#E4E7EB] flex-shrink-0">
                     <div className="relative">
                       <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
                       <input
@@ -661,7 +661,7 @@ export default function ExpensesPage() {
                         value={filterSearch}
                         onChange={(e) => setFilterSearch(e.target.value)}
                         placeholder="Search expenses..."
-                        className="h-8 w-full max-w-[240px] pl-8 pr-3 rounded-lg text-xs bg-gray-50 text-gray-600 border border-zinc-200 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:bg-white"
+                        className="h-8 w-full max-w-[240px] pl-8 pr-3 rounded-lg text-xs bg-gray-50 text-gray-600 border border-[#E4E7EB] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:bg-white"
                       />
                     </div>
                   </div>
@@ -673,7 +673,7 @@ export default function ExpensesPage() {
                   ) : (
                     <>
                       {/* Column headers */}
-                      <div className="grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2 border-b border-zinc-200 bg-gray-50/50 flex-shrink-0">
+                      <div className="grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2 border-b border-[#E4E7EB] bg-gray-50/50 flex-shrink-0">
                         <div className="w-5">
                           <Checkbox
                             checked={getCheckState(flatItemIds)}

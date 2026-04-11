@@ -240,7 +240,7 @@ export function AdvancedAnalyticsChart({
   const CustomTooltip = ({ active, payload, label }: any) => {
     if (active && payload && payload.length) {
       return (
-        <div className="bg-white/95 backdrop-blur-sm border border-border/50 rounded-xl shadow-xl p-4 min-w-[240px]">
+        <div className="bg-popover/95 backdrop-blur-sm border border-border/50 rounded-xl shadow-xl p-4 min-w-[240px]">
           <p className="text-sm font-medium mb-3 text-foreground/80 border-b border-border/50 pb-2">
             {format(new Date(label), "EEEE, MMM d, yyyy")}
           </p>

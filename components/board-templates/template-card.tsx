@@ -39,7 +39,7 @@ export function TemplateCard({
   return (
     <button
       onClick={() => onUseTemplate(template)}
-      className="text-left w-full rounded-lg border border-zinc-200 hover:border-gray-300 hover:shadow-md transition-all duration-150 group bg-white overflow-hidden"
+      className="text-left w-full rounded-lg border border-[#E4E7EB] hover:border-gray-300 hover:shadow-md transition-all duration-150 group bg-white overflow-hidden"
     >
       <div className="px-3.5 py-3">
         {/* Title + menu */}
@@ -63,7 +63,7 @@ export function TemplateCard({
                   <MoreHorizontal className="h-3.5 w-3.5" />
                 </div>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-36 shadow-sm border-zinc-200">
+              <DropdownMenuContent align="end" className="w-36 shadow-sm border-[#E4E7EB]">
                 {onShare && template.is_public && (
                   <DropdownMenuItem
                     onClick={(e) => {

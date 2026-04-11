@@ -1276,12 +1276,12 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
       )}
 
       <Dialog open={!!editingMember} onOpenChange={(open) => !open && handleCloseDialog()}>
-        <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl max-h-[85vh] flex flex-col">
+        <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl max-h-[85vh] flex flex-col">
           <DialogTitle className="sr-only">{editingMember?.email}</DialogTitle>
           <DialogDescription className="sr-only">Edit member settings</DialogDescription>
 
           {/* Header */}
-          <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200 shrink-0">
+          <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB] shrink-0">
             <Avatar className="h-9 w-9">
               <AvatarImage src={editingMember?.avatar_url || undefined} />
               <AvatarFallback className="text-sm bg-gray-100 text-gray-700">
@@ -1333,7 +1333,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                         onClick={() => handleTierChange(role.id)}
                         className={`w-full text-left p-3.5 rounded-xl border transition-colors ${isSelected
                           ? "border-gray-900 bg-gray-50"
-                          : "border-zinc-200 hover:border-gray-300 hover:bg-gray-50"
+                          : "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50"
                           }`}
                       >
                         <div className="flex items-start gap-3">
@@ -1405,7 +1405,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                         return (
                           <div
                             key={rule.id}
-                            className="group flex items-center gap-3 px-3.5 py-3 rounded-xl border border-zinc-200 bg-white hover:shadow-sm transition-all"
+                            className="group flex items-center gap-3 px-3.5 py-3 rounded-xl border border-[#E4E7EB] bg-white hover:shadow-sm transition-all"
                           >
                             <div className="h-9 w-9 rounded-xl bg-gray-900 flex items-center justify-center shrink-0">
                               <RuleIcon className="h-4 w-4 text-white" />
@@ -1448,7 +1448,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                   <div>
                     {payoutRules.length === 0 && (
                       <div className="text-center py-8 mb-3">
-                        <div className="h-12 w-12 rounded-2xl bg-gray-50 border border-zinc-200 flex items-center justify-center mx-auto mb-3">
+                        <div className="h-12 w-12 rounded-2xl bg-gray-50 border border-[#E4E7EB] flex items-center justify-center mx-auto mb-3">
                           <Banknote className="h-5 w-5 text-gray-400" />
                         </div>
                         <p className="text-sm font-semibold text-gray-900 mb-1">No payout rules</p>
@@ -1540,7 +1540,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                               step="0.01"
                               value={newRuleAmount || ""}
                               onChange={(e) => setNewRuleAmount(parseFloat(e.target.value) || 0)}
-                              className="pl-8 text-base font-medium h-11 border-zinc-200 rounded-xl"
+                              className="pl-8 text-base font-medium h-11 border-[#E4E7EB] rounded-xl"
                               placeholder="0.00"
                               autoFocus
                             />
@@ -1563,7 +1563,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                                   <PopoverTrigger asChild>
                                     <button
                                       type="button"
-                                      className="w-full h-10 px-3.5 rounded-xl border border-zinc-200 bg-white flex items-center justify-between text-left hover:border-gray-300 transition-colors"
+                                      className="w-full h-10 px-3.5 rounded-xl border border-[#E4E7EB] bg-white flex items-center justify-between text-left hover:border-gray-300 transition-colors"
                                     >
                                       <span className="text-sm font-medium text-gray-700">
                                         {(() => {
@@ -1676,10 +1676,10 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                                 }
                                 setCustomRecurrenceOpen(open);
                               }}>
-                                <DialogContent className="p-0 gap-0 max-w-sm overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
+                                <DialogContent className="p-0 gap-0 max-w-sm overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
                                   <DialogTitle className="sr-only">Custom recurrence</DialogTitle>
                                   <DialogDescription className="sr-only">Configure custom recurrence pattern</DialogDescription>
-                                  <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200">
+                                  <div className="flex items-center justify-between px-5 py-4 border-b border-[#E4E7EB]">
                                     <h2 className="text-lg font-semibold text-gray-900">Custom recurrence</h2>
                                   </div>
                                   <div className="px-5 py-4 space-y-5">
@@ -1693,13 +1693,13 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                                           max="99"
                                           value={newRuleRepeatEvery}
                                           onChange={(e) => setNewRuleRepeatEvery(Math.max(1, parseInt(e.target.value) || 1))}
-                                          className="w-16 h-9 text-center text-sm font-medium border-zinc-200 rounded-lg bg-white"
+                                          className="w-16 h-9 text-center text-sm font-medium border-[#E4E7EB] rounded-lg bg-white"
                                         />
                                         <Popover open={unitDropdownOpen} onOpenChange={setUnitDropdownOpen}>
                                           <PopoverTrigger asChild>
                                             <button
                                               type="button"
-                                              className="h-9 px-3 rounded-lg border border-zinc-200 bg-white flex items-center gap-2 text-sm font-medium text-gray-700 hover:border-gray-300 transition-colors"
+                                              className="h-9 px-3 rounded-lg border border-[#E4E7EB] bg-white flex items-center gap-2 text-sm font-medium text-gray-700 hover:border-gray-300 transition-colors"
                                             >
                                               {getUnitLabel(newRuleRepeatUnit, newRuleRepeatEvery)}
                                               <ChevronDown className="h-3.5 w-3.5 text-gray-400" />
@@ -1768,7 +1768,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                                         <PopoverTrigger asChild>
                                           <button
                                             type="button"
-                                            className="h-9 px-3 rounded-lg border border-zinc-200 bg-white flex items-center gap-2 text-sm font-medium text-gray-700 hover:border-gray-300 transition-colors"
+                                            className="h-9 px-3 rounded-lg border border-[#E4E7EB] bg-white flex items-center gap-2 text-sm font-medium text-gray-700 hover:border-gray-300 transition-colors"
                                           >
                                             {newRuleMonthMode === "day_of_month"
                                               ? `Monthly on day ${refDay}`
@@ -1852,7 +1852,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                                                 type="button"
                                                 onClick={() => setNewRuleEndsMode("on_date")}
                                                 className={cn(
-                                                  "h-8 px-3 rounded-lg border border-zinc-200 bg-white text-sm transition-colors",
+                                                  "h-8 px-3 rounded-lg border border-[#E4E7EB] bg-white text-sm transition-colors",
                                                   newRuleEndsMode === "on_date" ? "text-gray-900 font-medium" : "text-gray-400"
                                                 )}
                                               >
@@ -1899,7 +1899,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                                               setNewRuleEndsMode("after_count");
                                             }}
                                             className={cn(
-                                              "w-14 h-8 text-center text-sm border-zinc-200 rounded-lg bg-white",
+                                              "w-14 h-8 text-center text-sm border-[#E4E7EB] rounded-lg bg-white",
                                               newRuleEndsMode === "after_count" ? "font-medium" : "text-gray-400"
                                             )}
                                           />
@@ -1911,7 +1911,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                                       </div>
                                     </div>
                                   </div>
-                                  <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
+                                  <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
                                     <Button type="button" variant="ghost" size="sm" onClick={() => {
                                       if (customSnapshot) {
                                         setNewRuleSchedulePreset(customSnapshot.preset);
@@ -1939,7 +1939,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                                     <button
                                       type="button"
                                       className={cn(
-                                        "w-full h-10 px-3.5 rounded-xl border border-zinc-200 bg-white flex items-center gap-2.5 text-left hover:border-gray-300 transition-colors",
+                                        "w-full h-10 px-3.5 rounded-xl border border-[#E4E7EB] bg-white flex items-center gap-2.5 text-left hover:border-gray-300 transition-colors",
                                         !newRuleStartDate && "text-gray-400"
                                       )}
                                     >
@@ -2072,7 +2072,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                                 return (
                                   <div className="space-y-2 mt-1">
                                     <Label className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Upcoming payouts</Label>
-                                    <div className="rounded-xl bg-gray-50 border border-zinc-200 overflow-hidden divide-y divide-[#E4E7EB]">
+                                    <div className="rounded-xl bg-gray-50 border border-[#E4E7EB] overflow-hidden divide-y divide-[#E4E7EB]">
                                       {upcoming.map((item, i) => {
                                         const isFirst = i === 0;
                                         const daysUntil = Math.ceil((item.date.getTime() - startOfDay(new Date()).getTime()) / (1000 * 60 * 60 * 24));
@@ -2197,7 +2197,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
           </Tabs>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-between shrink-0">
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between shrink-0">
             {hasUnsavedChanges ? (
               <p className="text-xs text-amber-600 font-medium">Unsaved changes</p>
             ) : (
@@ -2312,12 +2312,12 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
 
       {/* Roles Management Dialog */}
       <Dialog open={showRolesDialog} onOpenChange={setShowRolesDialog}>
-        <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
+        <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
           <DialogTitle className="sr-only">Permission Templates</DialogTitle>
           <DialogDescription className="sr-only">Create reusable permission templates to quickly assign roles to team members.</DialogDescription>
 
           {/* Header */}
-          <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
+          <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
             <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
               <SlidersHorizontal className="h-4 w-4 text-gray-500" />
             </div>
@@ -2391,7 +2391,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-between">
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between">
             <Button variant="ghost" size="sm" onClick={() => setShowRolesDialog(false)}>
               Close
             </Button>

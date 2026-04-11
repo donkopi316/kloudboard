@@ -31,7 +31,7 @@ export function PlaygroundSidebar({ className, conversations = [], onNewChat }: 
             setActiveId(null);
             onNewChat?.();
           }}
-          className="w-full flex items-center justify-center gap-2 h-9 rounded-lg text-sm font-medium text-gray-700 bg-white border border-zinc-200 hover:bg-gray-50 shadow-sm transition-colors"
+          className="w-full flex items-center justify-center gap-2 h-9 rounded-lg text-sm font-medium text-gray-700 bg-white border border-[#E4E7EB] hover:bg-gray-50 shadow-sm transition-colors"
         >
           <Plus className="h-4 w-4" />
           New session

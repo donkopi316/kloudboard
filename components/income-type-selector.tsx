@@ -48,7 +48,7 @@ export function IncomeTypeSelector({ onSelect }: IncomeTypeSelectorProps) {
           <button
             key={type}
             onClick={() => onSelect(type)}
-            className="group bg-white rounded-[5px] p-5 text-left transition-all duration-200 border border-zinc-200 hover:bg-[#F9FAFB] hover:border-[#D1D5DB] active:bg-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="group bg-white rounded-[5px] p-5 text-left transition-all duration-200 border border-[#E0E7ED] hover:bg-[#F9FAFB] hover:border-[#D1D5DB] active:bg-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           >
             <div className="bg-[#EFF6FF] h-12 w-12 rounded-[5px] flex items-center justify-center mb-3.5 transition-colors duration-200">
               <Icon className="h-6 w-6 text-[#2563EB]" />

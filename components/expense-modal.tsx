@@ -622,14 +622,14 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex max-h-[90vh] max-w-md flex-col gap-0 overflow-visible rounded-2xl border-zinc-200 bg-white p-0 shadow-2xl">
+      <DialogContent className="flex max-h-[90vh] max-w-md flex-col gap-0 overflow-visible rounded-2xl border-[#E4E7EB] bg-white p-0 shadow-2xl">
         <DialogTitle className="sr-only">{expense ? "Edit Expense" : "Add Expense"}</DialogTitle>
         <DialogDescription className="sr-only">
           {expense ? "Update the expense details below." : "Record a new expense."}
         </DialogDescription>
 
         {/* Header */}
-        <div className="flex shrink-0 items-center gap-4 border-b border-zinc-200 px-5 py-4">
+        <div className="flex shrink-0 items-center gap-4 border-b border-[#E4E7EB] px-5 py-4">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
             <CreditCard className="h-4 w-4 text-gray-500" />
           </div>
@@ -648,7 +648,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
           className="flex min-h-0 flex-1 flex-col overflow-y-auto"
         >
           {/* AI Input */}
-          <div className="px-5 py-4 bg-gray-50 border-b border-zinc-200">
+          <div className="px-5 py-4 bg-gray-50 border-b border-[#E4E7EB]">
             <AITransactionInput
               type="expense"
               onParsed={handleAIParsed}
@@ -891,7 +891,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
             )}
 
             {/* Recurring */}
-            <div className="rounded-lg border border-zinc-200 px-4 py-3">
+            <div className="rounded-lg border border-[#E4E7EB] px-4 py-3">
               <Controller
                 name="is_recurring"
                 control={form.control}
@@ -911,7 +911,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
               />
 
               {isRecurring && (
-                <div className="mt-3 pt-3 border-t border-zinc-200 space-y-3">
+                <div className="mt-3 pt-3 border-t border-[#E4E7EB] space-y-3">
                   <div className="grid grid-cols-2 gap-3 *:min-w-0">
                     <Controller
                       name="recurring_interval"
@@ -1000,7 +1000,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-between">
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between">
               <div>
                 {expense && onDelete && (
                   <Button
@@ -1033,7 +1033,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
 
         {/* Delete Confirmation */}
         <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-          <AlertDialogContent className="max-w-sm rounded-2xl border-zinc-200">
+          <AlertDialogContent className="max-w-sm rounded-2xl border-[#E4E7EB]">
             <AlertDialogHeader>
               <AlertDialogTitle>Delete expense</AlertDialogTitle>
               <AlertDialogDescription>

@@ -116,10 +116,10 @@ export function ImportMappingStep({
                 key={mapping.importedName}
                 className={`flex items-center gap-2.5 p-2.5 rounded-lg border transition-colors ${
                   !mapping.included
-                    ? "bg-gray-50/50 border-zinc-200 opacity-50"
+                    ? "bg-gray-50/50 border-[#E4E7EB] opacity-50"
                     : mapping.isDoneColumn
                       ? "bg-green-50/50 border-green-200"
-                      : "bg-gray-50 border-zinc-200"
+                      : "bg-gray-50 border-[#E4E7EB]"
                 }`}
               >
                 {/* Include checkbox */}
@@ -152,7 +152,7 @@ export function ImportMappingStep({
                     className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
                       mapping.isDoneColumn
                         ? "bg-green-100 text-green-700 border border-green-200"
-                        : "bg-white text-gray-400 border border-zinc-200 hover:text-gray-600 hover:border-gray-300"
+                        : "bg-white text-gray-400 border border-[#E4E7EB] hover:text-gray-600 hover:border-gray-300"
                     }`}
                   >
                     <CircleCheck className="h-3 w-3" />
@@ -180,7 +180,7 @@ export function ImportMappingStep({
               {labelMappings.map((mapping, index) => (
                 <div
                   key={mapping.importedName}
-                  className="flex items-center gap-2.5 p-2 rounded-lg bg-gray-50 border border-zinc-200"
+                  className="flex items-center gap-2.5 p-2 rounded-lg bg-gray-50 border border-[#E4E7EB]"
                 >
                   <div className="flex-1 min-w-0">
                     <span className="flex items-center gap-1.5">
@@ -217,7 +217,7 @@ export function ImportMappingStep({
                         }
                       }}
                     >
-                      <SelectTrigger className="h-7 text-xs rounded-md border-zinc-200 bg-white">
+                      <SelectTrigger className="h-7 text-xs rounded-md border-[#E4E7EB] bg-white">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

@@ -73,11 +73,11 @@ export function DriveListView({
   const { toast } = useToast();
 
   return (
-    <div className="rounded-lg border border-zinc-200">
-      <table className="w-full">
-        <thead className="border-b border-zinc-200 bg-gray-50/50">
-          <tr>
-            <th className="w-10 px-3 py-2.5">
+    <div data-drive-item>
+      <table className="w-full border-collapse">
+        <thead>
+          <tr className="border-b border-[#E4E7EB]">
+            <th className="w-12 px-4 py-2.5">
               <Checkbox
                 checked={selectedItems.size === files.length && files.length > 0}
                 onCheckedChange={onSelectAll}
@@ -104,7 +104,7 @@ export function DriveListView({
               key={file.id}
               data-drive-item
               className={cn(
-                "group hover:bg-gray-50 border-b border-zinc-200",
+                "group border-b border-[#E4E7EB]/60 hover:bg-[#f8f9fa] transition-colors",
                 allowFileDrag && "cursor-grab active:cursor-grabbing",
                 selectedItems.has(file.id) && "bg-blue-50/40",
                 dragOverRowId === file.id && file.type === "folder" && "bg-primary/[0.06] ring-1 ring-inset ring-primary/30",

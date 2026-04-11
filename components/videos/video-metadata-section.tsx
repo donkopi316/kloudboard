@@ -45,7 +45,7 @@ function memberDisplayNameFromAssignee(a: VideoAssignee | undefined): string | n
 
 /** Native color inputs leave padding + a dark swatch border; wrapper + these classes fill the frame. */
 const LABEL_COLOR_INPUT_FRAME =
-  "relative h-8 w-8 shrink-0 overflow-hidden rounded-md border border-zinc-200";
+  "relative h-8 w-8 shrink-0 overflow-hidden rounded-md border border-[#E4E7EB]";
 const LABEL_COLOR_INPUT_CLASS =
   "absolute inset-0 h-full w-full cursor-pointer border-0 p-0 appearance-none bg-transparent disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-color-swatch-wrapper]:border-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch]:rounded-none [&::-moz-color-swatch]:border-0 [&::-moz-color-swatch]:rounded-none";
 
@@ -969,13 +969,13 @@ export function VideoMetadataSection({
             <Button
               variant="outline"
               size="sm"
-              className="h-8 border-zinc-200 bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300"
+              className="h-8 border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300"
             >
               <Tag className="h-3.5 w-3.5 mr-1.5" />
               Labels
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-80 p-0 rounded-xl border border-zinc-200 shadow-lg overflow-hidden bg-white" align="start">
+          <PopoverContent className="w-80 p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white" align="start">
             <div
               className="p-2 space-y-0.5 max-h-52 overflow-y-auto"
               role="listbox"
@@ -1141,7 +1141,7 @@ export function VideoMetadataSection({
                         </Button>
                       </PopoverTrigger>
                       <PopoverContent
-                        className="w-auto p-3 rounded-xl border border-zinc-200 shadow-lg z-230"
+                        className="w-auto p-3 rounded-xl border border-[#E4E7EB] shadow-lg z-230"
                         align="end"
                         side="left"
                         onClick={(e) => e.stopPropagation()}
@@ -1212,7 +1212,7 @@ export function VideoMetadataSection({
                 </div>
               )}
             </div>
-            <div className="p-2 border-t border-zinc-200 space-y-2">
+            <div className="p-2 border-t border-[#E4E7EB] space-y-2">
               <div className="flex flex-wrap gap-1 px-0.5">
                 {LABEL_COLOR_PRESETS.map((c) => (
                   <button
@@ -1246,7 +1246,7 @@ export function VideoMetadataSection({
                       handleCreateLabel();
                     }
                   }}
-                  className="h-8 text-[13px] rounded-lg border-zinc-200 bg-white focus-visible:ring-gray-300 focus-visible:border-gray-400 placeholder:text-gray-400 flex-1 min-w-0"
+                  className="h-8 text-[13px] rounded-lg border-[#E4E7EB] bg-white focus-visible:ring-gray-300 focus-visible:border-gray-400 placeholder:text-gray-400 flex-1 min-w-0"
                   disabled={isCreatingLabel}
                 />
                 <Button
@@ -1273,14 +1273,14 @@ export function VideoMetadataSection({
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 border-zinc-200 bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300"
+                className="h-8 border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300"
               >
                 <Calendar className="h-3.5 w-3.5 mr-1.5" />
                 Dates
               </Button>
             </PopoverTrigger>
             <PopoverContent
-              className="w-auto p-0 rounded-xl border border-zinc-200 shadow-lg overflow-hidden bg-white overscroll-contain"
+              className="w-auto p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white overscroll-contain"
               align="start"
               onWheel={(e) => e.stopPropagation()}
             >
@@ -1332,7 +1332,7 @@ export function VideoMetadataSection({
                     </div>
                   </div>
 
-                  <div className="flex flex-col min-w-[140px] bg-white border-l border-zinc-200">
+                  <div className="flex flex-col min-w-[140px] bg-white border-l border-[#E4E7EB]">
                     <div className="px-3 pt-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
                       Time
                     </div>
@@ -1421,12 +1421,12 @@ export function VideoMetadataSection({
         { }
         <Popover open={isChecklistPopoverOpen} onOpenChange={setIsChecklistPopoverOpen}>
           <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8 border-zinc-200 bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300 rounded-lg">
+            <Button variant="outline" size="sm" className="h-8 border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300 rounded-lg">
               <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" />
               Checklist
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-80 p-4 rounded-xl border border-zinc-200 shadow-lg bg-white">
+          <PopoverContent className="w-80 p-4 rounded-xl border border-[#E4E7EB] shadow-lg bg-white">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold">Add checklist</h3>
@@ -1477,12 +1477,12 @@ export function VideoMetadataSection({
         {can("board_assign_members") && (
           <Popover>
             <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" className="h-8 border-zinc-200 bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300 rounded-lg">
+              <Button variant="outline" size="sm" className="h-8 border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300 rounded-lg">
                 <User className="h-3.5 w-3.5 mr-1.5" />
                 Members
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="flex w-64 max-h-[min(24rem,calc(100vh-2rem))] flex-col gap-3 overflow-hidden p-3 rounded-xl border border-zinc-200 shadow-lg bg-white">
+            <PopoverContent className="flex w-64 max-h-[min(24rem,calc(100vh-2rem))] flex-col gap-3 overflow-hidden p-3 rounded-xl border border-[#E4E7EB] shadow-lg bg-white">
               <h3 className="shrink-0 text-sm font-semibold text-gray-800 flex items-center gap-2">
                 <span className="size-2 rounded-full bg-gray-400" />
                 Members
@@ -1627,7 +1627,7 @@ export function VideoMetadataSection({
           if (!open && !deletingLabelId) setLabelPendingDelete(null);
         }}
       >
-        <AlertDialogContent className="sm:max-w-[400px] border-zinc-200 rounded-2xl">
+        <AlertDialogContent className="sm:max-w-[400px] border-[#E4E7EB] rounded-2xl">
           <AlertDialogHeader>
             <AlertDialogTitle className="text-base font-semibold text-gray-900">Delete label</AlertDialogTitle>
             <AlertDialogDescription className="text-sm text-gray-500">

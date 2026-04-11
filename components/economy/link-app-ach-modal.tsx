@@ -105,12 +105,12 @@ export function LinkAppAchModal({ isOpen, onClose, onSuccess }: LinkAppAchModalP
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Link app bank account</DialogTitle>
         <DialogDescription className="sr-only">
           Link your app&apos;s bank account with Dots so the app wallet can receive deposits.
         </DialogDescription>
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
             <Landmark className="h-4 w-4 text-gray-500" />
           </div>
@@ -159,7 +159,7 @@ export function LinkAppAchModal({ isOpen, onClose, onSuccess }: LinkAppAchModalP
                   className={`h-10 rounded-lg border text-sm font-medium transition-colors ${
                     accountType === "checking"
                       ? "border-gray-900 bg-gray-900 text-white"
-                      : "border-zinc-200 bg-white text-gray-700 hover:bg-gray-50"
+                      : "border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50"
                   }`}
                 >
                   Checking
@@ -170,7 +170,7 @@ export function LinkAppAchModal({ isOpen, onClose, onSuccess }: LinkAppAchModalP
                   className={`h-10 rounded-lg border text-sm font-medium transition-colors ${
                     accountType === "savings"
                       ? "border-gray-900 bg-gray-900 text-white"
-                      : "border-zinc-200 bg-white text-gray-700 hover:bg-gray-50"
+                      : "border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50"
                   }`}
                 >
                   Savings
@@ -184,7 +184,7 @@ export function LinkAppAchModal({ isOpen, onClose, onSuccess }: LinkAppAchModalP
               />
             )}
           </div>
-          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={loading}>
               Cancel
             </Button>

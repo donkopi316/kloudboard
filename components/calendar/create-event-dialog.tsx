@@ -978,14 +978,14 @@ export function CreateEventDialog({
     return (
         <>
             <Dialog open={open} onOpenChange={(v) => { if (!v) handleClose(); else onOpenChange(v); }}>
-                <DialogContent className="p-0 gap-0 sm:max-w-md max-h-[85vh] flex flex-col overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl" aria-describedby="create-event-description">
+                <DialogContent className="p-0 gap-0 sm:max-w-md max-h-[85vh] flex flex-col overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl" aria-describedby="create-event-description">
                     <DialogDescription id="create-event-description" className="sr-only">
                         {dialogTitle}
                     </DialogDescription>
                     <DialogTitle className="sr-only">{dialogTitle}</DialogTitle>
 
                     {/* Header */}
-                    <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200 shrink-0">
+                    <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB] shrink-0">
                         <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
                             {eventType === "meeting" ? (
                                 <Users className="h-4 w-4 text-gray-500" />
@@ -1528,14 +1528,14 @@ export function CreateEventDialog({
                     </div>
 
                     {/* Footer */}
-                    <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center shrink-0">
+                    <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center shrink-0">
                         <div className="flex items-center gap-4 text-xs text-gray-500">
                             <span className="flex items-center gap-1.5">
-                                <kbd className="px-1.5 py-0.5 rounded bg-white border border-zinc-200 font-mono text-[10px]">Tab</kbd>
+                                <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">Tab</kbd>
                                 <span>Navigate</span>
                             </span>
                             <span className="flex items-center gap-1.5">
-                                <kbd className="px-1.5 py-0.5 rounded bg-white border border-zinc-200 font-mono text-[10px]">&crarr;</kbd>
+                                <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">&crarr;</kbd>
                                 <span>Submit</span>
                             </span>
                         </div>

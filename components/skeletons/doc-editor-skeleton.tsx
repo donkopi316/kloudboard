@@ -4,7 +4,7 @@ export function DocEditorSkeleton() {
   return (
     <div className="h-full w-full flex flex-col overflow-hidden bg-white">
       {/* Header bar */}
-      <header className="flex-shrink-0 h-12 px-3 bg-white flex items-center border-b border-zinc-200">
+      <header className="flex-shrink-0 h-12 px-3 bg-white flex items-center border-b border-[#E4E7EB]">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <Skeleton className="h-8 w-8 rounded-lg" />
           <Skeleton className="h-6 w-44" />
@@ -19,7 +19,7 @@ export function DocEditorSkeleton() {
       </header>
 
       {/* Toolbar */}
-      <div className="flex-shrink-0 bg-[#f8f9fa] px-3 py-1.5 border-b border-zinc-200">
+      <div className="flex-shrink-0 bg-[#f8f9fa] px-3 py-1.5 border-b border-[#E4E7EB]">
         <div className="bg-white/80 rounded-full px-2.5 py-1 flex items-center gap-1">
           <Skeleton className="h-7 w-7 rounded-full" />
           <Skeleton className="h-7 w-7 rounded-full" />

@@ -328,14 +328,14 @@ export function SaveAsTemplateModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Save as Template</DialogTitle>
         <DialogDescription className="sr-only">
           Save this board as a reusable template
         </DialogDescription>
 
         {/* Header */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-zinc-200">
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
             <BookmarkPlus className="h-4 w-4 text-gray-500" />
           </div>
@@ -392,7 +392,7 @@ export function SaveAsTemplateModal({
                     {[1, 2].map((i) => (
                       <div
                         key={i}
-                        className="rounded-lg border border-zinc-200 px-3 py-2.5"
+                        className="rounded-lg border border-[#E4E7EB] px-3 py-2.5"
                       >
                         <Skeleton className="h-3.5 w-32 rounded" />
                         <Skeleton className="h-2.5 w-20 rounded mt-1.5" />
@@ -415,7 +415,7 @@ export function SaveAsTemplateModal({
                             "w-full text-left rounded-lg border px-3 py-2.5 transition-all",
                             isSelected
                               ? "border-gray-900 bg-gray-50 ring-1 ring-gray-900"
-                              : "border-zinc-200 hover:border-gray-300 hover:bg-gray-50/50"
+                              : "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50/50"
                           )}
                         >
                           <div className="flex items-center gap-2">
@@ -529,7 +529,7 @@ export function SaveAsTemplateModal({
                   </span>
                 </div>
                 {loadingMembers ? (
-                  <div className="rounded-lg border border-zinc-200 px-3 py-3 space-y-2.5">
+                  <div className="rounded-lg border border-[#E4E7EB] px-3 py-3 space-y-2.5">
                     {[1, 2, 3].map((i) => (
                       <div key={i} className="flex items-center gap-2.5">
                         <Skeleton className="h-4 w-4 rounded" />
@@ -543,7 +543,7 @@ export function SaveAsTemplateModal({
                     No workspace members yet.
                   </p>
                 ) : (
-                  <div className="rounded-lg border border-zinc-200 divide-y divide-[#E4E7EB] max-h-[140px] overflow-y-auto">
+                  <div className="rounded-lg border border-[#E4E7EB] divide-y divide-[#E4E7EB] max-h-[140px] overflow-y-auto">
                     {resolvedMembers.map((member) => {
                       const isIncluded = !excludedMembers.has(member.user_id);
                       return (
@@ -583,7 +583,7 @@ export function SaveAsTemplateModal({
             {/* Public: share link */}
             {accessLevel === "public" && (
               <div className="flex items-center gap-2 min-w-0">
-                <div className="flex-1 flex items-center gap-2 h-9 px-3 rounded-lg border border-zinc-200 bg-gray-50 min-w-0 overflow-hidden">
+                <div className="flex-1 flex items-center gap-2 h-9 px-3 rounded-lg border border-[#E4E7EB] bg-gray-50 min-w-0 overflow-hidden">
                   <Link className="h-3.5 w-3.5 text-gray-400 shrink-0" />
                   <span className="text-xs text-gray-500 truncate min-w-0">
                     {`${board.share_url || `${typeof window !== "undefined" ? window.location.origin : ""}/b/${board.slug || board.id}`}${board.affiliate_code ? `?ref=${board.affiliate_code}` : ""}`}
@@ -615,7 +615,7 @@ export function SaveAsTemplateModal({
 
             {/* Community toggle (public only) */}
             {accessLevel === "public" && (
-              <div className="flex items-center gap-3 rounded-lg border border-zinc-200 px-3.5 py-3 min-w-0">
+              <div className="flex items-center gap-3 rounded-lg border border-[#E4E7EB] px-3.5 py-3 min-w-0">
                 <div className="flex-1 min-w-0 overflow-hidden">
                   <p className="text-sm font-medium text-gray-700 truncate">Add to community</p>
                   <p className="text-xs text-gray-400 truncate">Let others discover and use your template</p>
@@ -655,7 +655,7 @@ export function SaveAsTemplateModal({
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2 shrink-0">
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 shrink-0">
             <Button
               type="button"
               variant="ghost"

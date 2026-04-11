@@ -25,7 +25,7 @@ export default function DashboardLoading() {
       </aside>
       {/* Main content skeleton */}
       <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-2xl shadow-lg ml-2 bg-white">
-        <header className="shrink-0 h-14 px-6 flex items-center border-b border-zinc-200">
+        <header className="shrink-0 h-14 px-6 flex items-center border-b border-[#E4E7EB]">
           <div className="flex items-center justify-between gap-6 w-full">
             <Skeleton className="h-5 w-40 rounded" />
             <div className="flex items-center gap-2">

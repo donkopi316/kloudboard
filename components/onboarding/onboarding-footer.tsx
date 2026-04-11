@@ -25,7 +25,7 @@ export function OnboardingFooter({
   const isLastStep = currentStep === total || (currentStep === 1 && !isFirstProject);
 
   return (
-    <div className="border-t border-zinc-200">
+    <div className="border-t border-[#E4E7EB]">
       {isFirstProject && totalSteps && totalSteps > 1 && (
         <OnboardingProgressBar currentStep={currentStep} totalSteps={totalSteps} />
       )}

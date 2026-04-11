@@ -287,181 +287,187 @@ export function CreateTemplateModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            {template ? "Edit Template" : "Create Template"}
-          </DialogTitle>
-          <DialogDescription>
-            {template
-              ? "Update your template details and checklist items."
-              : "Set up a reusable template with tasks for each stage."}
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="max-w-lg ml-[256px] max-h-[70vh] flex flex-col p-0 gap-0">
+        <div className="p-6 pb-0">
+          <DialogHeader>
+            <DialogTitle>
+              {template ? "Edit Template" : "Create Template"}
+            </DialogTitle>
+            <DialogDescription>
+              {template
+                ? "Update your template details and checklist items."
+                : "Set up a reusable template with tasks for each stage."}
+            </DialogDescription>
+          </DialogHeader>
+        </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Board selector */}
-          {boards.length > 1 && (
+        <form onSubmit={handleSubmit} className="flex flex-col min-h-0 flex-1">
+          <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+            {/* Board selector */}
+            {boards.length > 1 && (
+              <div className="space-y-2">
+                <Label>Board</Label>
+                <Select value={selectedBoardId} onValueChange={(v) => { setSelectedBoardId(v); setChecklistItems([]); }}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a board" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {boards.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {/* Name */}
             <div className="space-y-2">
-              <Label>Board</Label>
-              <Select value={selectedBoardId} onValueChange={(v) => { setSelectedBoardId(v); setChecklistItems([]); }}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a board" />
-                </SelectTrigger>
-                <SelectContent>
-                  {boards.map((b) => (
-                    <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          {/* Name */}
-          <div className="space-y-2">
-            <Label htmlFor="template-name">Name</Label>
-            <Input
-              id="template-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., YouTube Tutorial"
-              disabled={loading}
-              autoFocus
-            />
-          </div>
-
-          {/* Description */}
-          <div className="space-y-2">
-            <Label htmlFor="template-description">Description</Label>
-            <Textarea
-              id="template-description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe what this template is for..."
-              disabled={loading}
-              className="resize-none"
-            />
-          </div>
-
-          <Separator />
-
-          {/* Checklist items by column */}
-          <div className="space-y-3">
-            <div>
-              <Label>Checklist Items</Label>
-              <p className="text-sm text-muted-foreground mt-1">
-                Add tasks to each column of your board.
-              </p>
+              <Label htmlFor="template-name">Name</Label>
+              <Input
+                id="template-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g., YouTube Tutorial"
+                disabled={loading}
+                autoFocus
+              />
             </div>
 
-            {loadingStages ? (
-              <div className="rounded-lg border border-zinc-200 overflow-hidden divide-y divide-[#E4E7EB]">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <div key={i} className="flex items-center gap-2.5 px-3.5 py-2.5">
-                    <div className="h-4 w-24 rounded bg-gray-200/60 animate-pulse" />
-                    <div className="flex-1" />
-                    <div className="h-3.5 w-3.5 rounded bg-gray-200/60 animate-pulse" />
-                  </div>
-                ))}
+            {/* Description */}
+            <div className="space-y-2">
+              <Label htmlFor="template-description">Description</Label>
+              <Textarea
+                id="template-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Describe what this template is for..."
+                disabled={loading}
+                className="resize-none"
+              />
+            </div>
+
+            <Separator />
+
+            {/* Checklist items by column */}
+            <div className="space-y-3">
+              <div>
+                <Label>Checklist Items</Label>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Add tasks to each column of your board.
+                </p>
               </div>
-            ) : stages.length > 0 ? (
-              <div className="rounded-lg border border-zinc-200 overflow-hidden divide-y divide-[#E4E7EB]">
-                {stages.map((stage) => {
-                  const stageItems = checklistItems
-                    .map((item, index) => ({ item, originalIndex: index }))
-                    .filter(({ item }) => item.stage_name === stage.name);
-                  const isExpanded = expandedStages.has(stage.name);
 
-                  return (
-                    <div key={stage.id}>
-                      {/* Stage header */}
-                      <button
-                        type="button"
-                        onClick={() => toggleStage(stage.name)}
-                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 hover:bg-gray-50 transition-colors"
-                      >
-                        <span className="text-sm font-medium text-gray-900 flex-1 text-left truncate">
-                          {stage.name}
-                        </span>
-                        {stageItems.length > 0 && (
-                          <span className="text-xs text-gray-400 tabular-nums">
-                            {stageItems.length}
-                          </span>
-                        )}
-                        <ChevronDown
-                          className={`h-3.5 w-3.5 text-gray-400 transition-transform ${
-                            isExpanded ? "" : "-rotate-90"
-                          }`}
-                        />
-                      </button>
-
-                      {/* Expanded content */}
-                      {isExpanded && (
-                        <div className="px-3.5 pb-3 space-y-1.5">
-                          {stageItems.length === 0 ? (
-                            <p className="text-xs text-gray-400 py-2 text-center">
-                              No tasks for this stage yet.
-                            </p>
-                          ) : (
-                            stageItems.map(({ item, originalIndex }) => (
-                              <div key={originalIndex} className="flex items-center gap-2 group/item">
-                                <CheckSquare className="h-3.5 w-3.5 text-gray-300 shrink-0" />
-                                <Input
-                                  placeholder="Task name"
-                                  value={item.title}
-                                  onChange={(e) =>
-                                    updateChecklistItem(originalIndex, "title", e.target.value)
-                                  }
-                                  disabled={loading}
-                                  className="h-8 text-sm border-transparent bg-transparent hover:bg-white hover:border-zinc-200 focus:bg-white focus:border-zinc-200 shadow-none px-2"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => removeChecklistItem(originalIndex)}
-                                  disabled={loading}
-                                  className="p-1 rounded text-gray-300 hover:text-red-500 opacity-0 group-hover/item:opacity-100 transition-all shrink-0"
-                                >
-                                  <X className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            ))
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => addChecklistItem(stage.name)}
-                            disabled={loading}
-                            className="flex items-center gap-2 text-xs text-gray-400 hover:text-gray-600 py-1 pl-[22px] transition-colors"
-                          >
-                            <Plus className="h-3 w-3" />
-                            Add task
-                          </button>
-                        </div>
-                      )}
+              {loadingStages ? (
+                <div className="rounded-lg border border-[#E4E7EB] overflow-hidden divide-y divide-[#E4E7EB]">
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <div key={i} className="flex items-center gap-2.5 px-3.5 py-2.5">
+                      <div className="h-4 w-24 rounded bg-gray-200/60 animate-pulse" />
+                      <div className="flex-1" />
+                      <div className="h-3.5 w-3.5 rounded bg-gray-200/60 animate-pulse" />
                     </div>
-                  );
-                })}
-              </div>
-            ) : null}
+                  ))}
+                </div>
+              ) : stages.length > 0 ? (
+                <div className="rounded-lg border border-[#E4E7EB] overflow-hidden divide-y divide-[#E4E7EB]">
+                  {stages.map((stage) => {
+                    const stageItems = checklistItems
+                      .map((item, index) => ({ item, originalIndex: index }))
+                      .filter(({ item }) => item.stage_name === stage.name);
+                    const isExpanded = expandedStages.has(stage.name);
+
+                    return (
+                      <div key={stage.id}>
+                        {/* Stage header */}
+                        <button
+                          type="button"
+                          onClick={() => toggleStage(stage.name)}
+                          className="w-full flex items-center gap-2.5 px-3.5 py-2.5 hover:bg-gray-50 transition-colors"
+                        >
+                          <span className="text-sm font-medium text-gray-900 flex-1 text-left truncate">
+                            {stage.name}
+                          </span>
+                          {stageItems.length > 0 && (
+                            <span className="text-xs text-gray-400 tabular-nums">
+                              {stageItems.length}
+                            </span>
+                          )}
+                          <ChevronDown
+                            className={`h-3.5 w-3.5 text-gray-400 transition-transform ${
+                              isExpanded ? "" : "-rotate-90"
+                            }`}
+                          />
+                        </button>
+
+                        {/* Expanded content */}
+                        {isExpanded && (
+                          <div className="px-3.5 pb-3 space-y-1.5">
+                            {stageItems.length === 0 ? (
+                              <p className="text-xs text-gray-400 py-2 text-center">
+                                No tasks for this stage yet.
+                              </p>
+                            ) : (
+                              stageItems.map(({ item, originalIndex }) => (
+                                <div key={originalIndex} className="flex items-center gap-2 group/item">
+                                  <CheckSquare className="h-3.5 w-3.5 text-gray-300 shrink-0" />
+                                  <Input
+                                    placeholder="Task name"
+                                    value={item.title}
+                                    onChange={(e) =>
+                                      updateChecklistItem(originalIndex, "title", e.target.value)
+                                    }
+                                    disabled={loading}
+                                    className="h-8 text-sm border-transparent bg-transparent hover:bg-white hover:border-[#E4E7EB] focus:bg-white focus:border-[#E4E7EB] shadow-none px-2"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => removeChecklistItem(originalIndex)}
+                                    disabled={loading}
+                                    className="p-1 rounded text-gray-300 hover:text-red-500 opacity-0 group-hover/item:opacity-100 transition-all shrink-0"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ))
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => addChecklistItem(stage.name)}
+                              disabled={loading}
+                              className="flex items-center gap-2 text-xs text-gray-400 hover:text-gray-600 py-1 pl-[22px] transition-colors"
+                            >
+                              <Plus className="h-3 w-3" />
+                              Add task
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
           </div>
 
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => onOpenChange(false)}
-              disabled={loading}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant="dark"
-              disabled={loading || !name.trim()}
-            >
-              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {template ? "Save Changes" : "Create Template"}
-            </Button>
-          </DialogFooter>
+          <div className="border-t border-[#E4E7EB] px-6 py-4 shrink-0">
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => onOpenChange(false)}
+                disabled={loading}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="dark"
+                disabled={loading || !name.trim()}
+              >
+                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {template ? "Save Changes" : "Create Template"}
+              </Button>
+            </DialogFooter>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

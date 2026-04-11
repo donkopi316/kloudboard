@@ -28,7 +28,7 @@ export function PlaygroundWelcome({ onSelectPrompt }: PlaygroundWelcomeProps) {
             <button
               key={s}
               onClick={() => onSelectPrompt(s)}
-              className="flex items-center gap-2 px-4 py-2 rounded-full border border-zinc-200 bg-white text-sm text-gray-600 hover:bg-gray-50 hover:border-gray-300 transition-all group"
+              className="flex items-center gap-2 px-4 py-2 rounded-full border border-[#E4E7EB] bg-white text-sm text-gray-600 hover:bg-gray-50 hover:border-gray-300 transition-all group"
             >
               <span>{s}</span>
               <ArrowRight className="h-3 w-3 text-gray-300 group-hover:text-gray-500 transition-colors" />

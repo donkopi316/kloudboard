@@ -1284,7 +1284,7 @@ export function DocumentEditor({
           editor?.chain().focus().run();
         }
       }}>
-        <DialogContent className="p-0 gap-0 max-w-sm overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
+        <DialogContent className="p-0 gap-0 max-w-sm overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
           <DialogTitle className="sr-only">Insert link</DialogTitle>
           <DialogDescription className="sr-only">Enter a URL for the link</DialogDescription>
           <div className="px-5 pt-5 pb-4">
@@ -1300,11 +1300,11 @@ export function DocumentEditor({
                 }
               }}
               placeholder="https://example.com"
-              className="h-10 text-sm border-zinc-200"
+              className="h-10 text-sm border-[#E4E7EB]"
               autoFocus
             />
           </div>
-          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-between">
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between">
             {linkUrl.trim() && editor?.getAttributes("link").href ? (
               <Button
                 type="button"

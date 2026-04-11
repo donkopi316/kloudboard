@@ -64,10 +64,10 @@ export function AddCardModal({ isOpen, onClose, onSuccess }: AddCardModalProps) 
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Add card</DialogTitle>
         <DialogDescription className="sr-only">Register a card for deposits.</DialogDescription>
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
             <CreditCard className="h-4 w-4 text-gray-500" />
           </div>
@@ -99,7 +99,7 @@ export function AddCardModal({ isOpen, onClose, onSuccess }: AddCardModalProps) 
             </Field>
             {error && <FieldError errors={[{ message: error }]} />}
           </div>
-          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={loading}>
               Cancel
             </Button>

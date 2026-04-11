@@ -134,11 +134,11 @@ export function CreateVideoModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">New Card</DialogTitle>
 
         {/* Header */}
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
             <Plus className="h-4 w-4 text-gray-500" />
           </div>
@@ -161,7 +161,7 @@ export function CreateVideoModal({
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Enter card title..."
                 disabled={loading}
-                className="h-10 rounded-lg border-zinc-200 bg-white px-3.5 text-sm shadow-sm placeholder:text-[#9CA3AF]"
+                className="h-10 rounded-lg border-[#E4E7EB] bg-white px-3.5 text-sm shadow-sm placeholder:text-[#9CA3AF]"
                 autoFocus
               />
             </div>
@@ -178,7 +178,7 @@ export function CreateVideoModal({
                 placeholder="Add a description..."
                 rows={2}
                 disabled={loading}
-                className="resize-none rounded-lg border-zinc-200 bg-white px-3.5 py-2 text-sm shadow-sm placeholder:text-[#9CA3AF]"
+                className="resize-none rounded-lg border-[#E4E7EB] bg-white px-3.5 py-2 text-sm shadow-sm placeholder:text-[#9CA3AF]"
               />
             </div>
 
@@ -191,7 +191,7 @@ export function CreateVideoModal({
                   onValueChange={(value) => setTemplateId(value === "none" ? "" : value)}
                   disabled={loading || loadingTemplates}
                 >
-                  <SelectTrigger className="h-10 rounded-lg border-zinc-200 bg-white shadow-sm text-sm hover:bg-gray-50 transition-colors">
+                  <SelectTrigger className="h-10 rounded-lg border-[#E4E7EB] bg-white shadow-sm text-sm hover:bg-gray-50 transition-colors">
                     <div className="flex items-center gap-2">
                       <FileText className="h-3.5 w-3.5 text-gray-400" />
                       <SelectValue placeholder="Select template" />
@@ -217,7 +217,7 @@ export function CreateVideoModal({
                       variant="outline"
                       disabled={loading}
                       className={cn(
-                        "h-10 w-full justify-start text-sm font-normal rounded-lg border-zinc-200 bg-white shadow-sm hover:bg-gray-50 transition-colors",
+                        "h-10 w-full justify-start text-sm font-normal rounded-lg border-[#E4E7EB] bg-white shadow-sm hover:bg-gray-50 transition-colors",
                         !dueDate && "text-[#9CA3AF]"
                       )}
                     >
@@ -242,7 +242,7 @@ export function CreateVideoModal({
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
               <Button
                 type="button"
                 variant="ghost"

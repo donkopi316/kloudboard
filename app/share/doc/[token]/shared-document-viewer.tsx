@@ -41,7 +41,7 @@ export function SharedDocumentViewer({ documentName, content, updatedAt }: Share
   return (
     <div className="h-screen flex flex-col bg-white">
       {/* Header */}
-      <header className="flex-shrink-0 bg-white border-b border-zinc-200">
+      <header className="flex-shrink-0 bg-white border-b border-[#E4E7EB]">
         <div className="h-12 px-4 flex items-center gap-3">
           <div className="h-8 w-8 flex items-center justify-center">
             <svg viewBox="0 0 48 48" className="h-6 w-6">

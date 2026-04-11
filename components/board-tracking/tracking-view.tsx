@@ -58,12 +58,12 @@ export function TrackingView({ projectId, boardId, onCardClick }: TrackingViewPr
       <div className="flex items-center justify-end">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs border-zinc-200">
+            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs border-[#E4E7EB]">
               {TIME_PERIOD_CONFIG[timePeriod].shortLabel}
               <ChevronDown className="h-3 w-3 text-gray-400" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-44 shadow-sm border-zinc-200">
+          <DropdownMenuContent align="end" className="w-44 shadow-sm border-[#E4E7EB]">
             {PERIODS.map((period, index) => {
               const config = TIME_PERIOD_CONFIG[period];
               const isSelected = period === timePeriod;

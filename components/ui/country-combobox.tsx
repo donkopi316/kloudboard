@@ -57,7 +57,7 @@ export function CountryCombobox({
           role="combobox"
           aria-expanded={open}
           className={cn(
-            "w-full justify-between h-10 rounded-lg border-zinc-200 bg-white px-3 text-sm font-normal hover:bg-gray-50 shadow-sm",
+            "w-full justify-between h-10 rounded-lg border-[#E4E7EB] bg-white px-3 text-sm font-normal hover:bg-gray-50 shadow-sm",
             !selected && "text-muted-foreground",
             className,
           )}
@@ -77,13 +77,13 @@ export function CountryCombobox({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-[--radix-popover-trigger-width] p-0 rounded-md border border-zinc-200 shadow-md overflow-hidden bg-white"
+        className="w-[--radix-popover-trigger-width] p-0 rounded-xl border border-[#E4E7EB] shadow-xl overflow-hidden bg-white"
         align="start"
         sideOffset={4}
       >
         <CommandPrimitive className="flex flex-col">
           {/* Search */}
-          <div className="flex items-center gap-2 px-3 py-2.5 border-b border-zinc-200">
+          <div className="flex items-center gap-2 px-3 py-2.5 border-b border-[#E4E7EB]">
             <Search className="h-3.5 w-3.5 text-gray-400 shrink-0" />
             <CommandPrimitive.Input
               placeholder="Search country or dial code..."

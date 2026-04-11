@@ -505,7 +505,7 @@ export function ChannelInfoModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="p-0 gap-0 sm:max-w-[480px] overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl" aria-describedby="channel-info-description">
+      <DialogContent className="p-0 gap-0 sm:max-w-[480px] overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl" aria-describedby="channel-info-description">
         <DialogDescription id="channel-info-description" className="sr-only">
           {isDM
             ? `Profile, availability, and details for ${modalTitle}`
@@ -519,7 +519,7 @@ export function ChannelInfoModal({
         </DialogDescription>
 
         {/* Header */}
-        <div className="px-5 py-4 border-b border-zinc-200">
+        <div className="px-5 py-4 border-b border-[#E4E7EB]">
           <div className="flex items-center gap-3.5">
             {isDM ? (
               <Avatar className="h-10 w-10 rounded-xl bg-gray-100 flex-shrink-0 overflow-hidden">
@@ -539,7 +539,7 @@ export function ChannelInfoModal({
                   <Input
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
-                    className="h-8 text-base font-semibold border-zinc-200"
+                    className="h-8 text-base font-semibold border-[#E4E7EB]"
                     autoFocus
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleRename();
@@ -594,7 +594,7 @@ export function ChannelInfoModal({
                     <p className="text-[13px] text-gray-400 truncate">{dmOtherMemberInfo.email}</p>
                   )}
                   {dmOtherMemberInfo.role && (
-                    <span className="ml-auto h-6 px-2 rounded-md border border-zinc-200 text-[11px] font-medium text-gray-500 flex items-center shrink-0">
+                    <span className="ml-auto h-6 px-2 rounded-md border border-[#E4E7EB] text-[11px] font-medium text-gray-500 flex items-center shrink-0">
                       {dmOtherMemberInfo.role}
                     </span>
                   )}
@@ -637,7 +637,7 @@ export function ChannelInfoModal({
         ) : (
           <>
             {/* Tabs */}
-            <div className="flex border-b border-zinc-200 px-5">
+            <div className="flex border-b border-[#E4E7EB] px-5">
               <button
                 onClick={() => setActiveTab("about")}
                 className={`py-2.5 text-[13px] font-medium transition-colors border-b-2 -mb-px mr-6 ${activeTab === "about"
@@ -696,7 +696,7 @@ export function ChannelInfoModal({
                           value={editDescription}
                           onChange={(e) => setEditDescription(e.target.value)}
                           placeholder="Add a description..."
-                          className="min-h-[72px] resize-none text-[13px] border-zinc-200 placeholder:text-gray-400"
+                          className="min-h-[72px] resize-none text-[13px] border-[#E4E7EB] placeholder:text-gray-400"
                           disabled={saving}
                           autoFocus
                         />
@@ -726,7 +726,7 @@ export function ChannelInfoModal({
                       onValueChange={handleSidebarCategoryChange}
                       disabled={categoryMoveSaving}
                     >
-                      <SelectTrigger className="h-8 text-[13px] border-zinc-200">
+                      <SelectTrigger className="h-8 text-[13px] border-[#E4E7EB]">
                         <SelectValue placeholder="No category" />
                       </SelectTrigger>
                       <SelectContent>
@@ -762,10 +762,10 @@ export function ChannelInfoModal({
                 <div className="px-5 py-4 space-y-1">
                   {/* Add member */}
                   {canManage && (
-                    <div className="pb-3 mb-2 border-b border-zinc-200">
+                    <div className="pb-3 mb-2 border-b border-[#E4E7EB]">
                       <div className="flex items-center gap-2">
                         <Select value={selectedMemberToInvite} onValueChange={setSelectedMemberToInvite}>
-                          <SelectTrigger className="flex-1 h-8 text-[13px] border-zinc-200">
+                          <SelectTrigger className="flex-1 h-8 text-[13px] border-[#E4E7EB]">
                             <SelectValue placeholder="Add member..." />
                           </SelectTrigger>
                           <SelectContent>
@@ -834,7 +834,7 @@ export function ChannelInfoModal({
 
       <AlertDialog open={!!memberToKick} onOpenChange={(open) => !open && setMemberToKick(null)}>
         <AlertDialogContent className="p-0 gap-0 max-w-sm overflow-hidden" onClose={() => setMemberToKick(null)}>
-          <div className="flex items-center gap-3 px-5 py-4 border-b border-zinc-200">
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
             <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
               <UserMinus className="h-4 w-4 text-red-500" />
             </div>
@@ -848,7 +848,7 @@ export function ChannelInfoModal({
               will no longer be able to see or send messages in this channel.
             </AlertDialogDescription>
           </div>
-          <AlertDialogFooter className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2 sm:space-x-0">
+          <AlertDialogFooter className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 sm:space-x-0">
             <AlertDialogCancel className="rounded-xl mt-0">Cancel</AlertDialogCancel>
             <Button
               size="sm"
@@ -1019,7 +1019,7 @@ function MembersPermissionsSubTab({
   return (
     <div>
       {/* Horizontal member selector */}
-      <div className="px-5 py-2.5 border-b border-zinc-200">
+      <div className="px-5 py-2.5 border-b border-[#E4E7EB]">
         <div className="flex items-center gap-1 overflow-x-auto scrollbar-thin pb-1">
           {channelMembers.map((member) => {
             const isSelected = member.user_id === selectedUserId;
@@ -1260,7 +1260,7 @@ function MemberItem({
         </div>
 
         {member.role && (
-          <span className="h-6 px-2 rounded-md border border-zinc-200 text-[11px] font-medium text-gray-500 flex items-center flex-shrink-0">
+          <span className="h-6 px-2 rounded-md border border-[#E4E7EB] text-[11px] font-medium text-gray-500 flex items-center flex-shrink-0">
             {member.role}
           </span>
         )}

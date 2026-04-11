@@ -4,7 +4,7 @@ export default function CalendarLoading() {
   return (
     <div className="h-full w-full flex flex-col overflow-hidden bg-[#fbfbfb]">
       {/* Thin navbar placeholder */}
-      <div className="shrink-0 h-10 px-8 flex items-center border-b border-zinc-200 bg-white">
+      <div className="shrink-0 h-10 px-8 flex items-center border-b border-[#E4E7EB] bg-white">
         <Skeleton className="h-3.5 w-20" />
       </div>
 

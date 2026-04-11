@@ -107,7 +107,7 @@ export function TaskItem({ task, onToggle, onDelete, onEdit, members = [], curre
 
   if (editing) {
     return (
-      <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-zinc-200 bg-white shadow-sm transition-all focus-within:ring-2 focus-within:ring-gray-900/5 focus-within:border-gray-300">
+      <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-[#E4E7EB] bg-white shadow-sm transition-all focus-within:ring-2 focus-within:ring-gray-900/5 focus-within:border-gray-300">
         <input
           ref={inputRef}
           value={editTitle}

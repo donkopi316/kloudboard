@@ -231,14 +231,14 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
     return (
         <div className="flex flex-col h-full select-none bg-white min-h-0 overflow-hidden" ref={containerRef}>
             {/* Header with navigation */}
-            <div className="shrink-0 px-5 py-4 flex items-center justify-between border-b border-zinc-200">
+            <div className="shrink-0 px-5 py-4 flex items-center justify-between border-b border-[#E4E7EB]">
                 {/* Left side: Today, nav, title */}
                 <div className="flex items-center gap-3">
                     <Button
                         variant="outline"
                         size="sm"
                         onClick={navigateToday}
-                        className="h-9 px-4 text-sm font-medium border-zinc-200"
+                        className="h-9 px-4 text-sm font-medium border-[#E4E7EB]"
                     >
                         Today
                     </Button>
@@ -270,7 +270,7 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
                     {/* Filter dropdown */}
                     <Popover>
                         <PopoverTrigger asChild>
-                            <Button variant="outline" size="sm" className="h-9 gap-2 border-zinc-200">
+                            <Button variant="outline" size="sm" className="h-9 gap-2 border-[#E4E7EB]">
                                 <SlidersHorizontal className="h-4 w-4" />
                                 Filter
                             </Button>
@@ -317,13 +317,13 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
 
                     <ClientOnly
                         fallback={
-                            <div className="w-[100px] h-9 rounded-lg border border-zinc-200 bg-white flex items-center justify-between px-3.5 py-2 text-sm" aria-hidden>
+                            <div className="w-[100px] h-9 rounded-lg border border-[#E4E7EB] bg-white flex items-center justify-between px-3.5 py-2 text-sm" aria-hidden>
                                 View
                             </div>
                         }
                     >
                         <Select value={view} onValueChange={(v: any) => setView(v)}>
-                            <SelectTrigger className="w-[100px] h-9 border-zinc-200">
+                            <SelectTrigger className="w-[100px] h-9 border-[#E4E7EB]">
                                 <SelectValue placeholder="View" />
                             </SelectTrigger>
                             <SelectContent>

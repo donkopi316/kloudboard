@@ -38,7 +38,7 @@ interface PageContentProps {
 export function PageLayout({ children, className = "" }: PageLayoutProps) {
   return (
     <div
-      className={`h-full w-full flex flex-col overflow-hidden bg-background ${className}`}
+      className={`h-full w-full flex flex-col overflow-hidden bg-[#fafbfc] ${className}`}
     >
       {children}
     </div>
@@ -58,7 +58,7 @@ export function PageNavbar({
   return (
     <header
       className={cn(
-        "flex-shrink-0 py-2.5 pr-8 pl-16 bg-background flex items-center border-b border-[var(--theme-border)]",
+        "flex-shrink-0 py-2.5 pr-8 pl-16 bg-[#fafbfc] flex items-center border-b border-gray-200/50",
         mode === "hidden" ? "lg:pl-16" : "lg:pl-8",
         className,
       )}
@@ -120,7 +120,7 @@ export function PageNavbar({
 export function PageToolbar({ children, className = "" }: PageToolbarProps) {
   return (
     <div
-      className={`flex-shrink-0 h-12 pl-6 pr-8 bg-background flex items-center ${className}`}
+      className={`flex-shrink-0 h-12 pl-6 pr-8 bg-[#fafbfc] flex items-center ${className}`}
     >
       {children}
     </div>
@@ -150,7 +150,7 @@ export function PageContentWithSidebar({
 }: PageContentProps) {
   return (
     <div className={`flex-1 overflow-hidden ${className}`}>
-      <div className="w-full h-full bg-background overflow-hidden">{children}</div>
+      <div className="w-full h-full bg-[#fafbfc] overflow-hidden">{children}</div>
     </div>
   );
 }

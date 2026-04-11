@@ -394,7 +394,7 @@ export default function TemplatesPage() {
                   <TemplatesSkeleton />
                 </div>
               ) : boardTemplates.length === 0 ? (
-                <div className="mt-5 flex flex-col items-center justify-center py-16 border border-dashed border-zinc-200 rounded-xl">
+                <div className="mt-5 flex flex-col items-center justify-center py-16 border border-dashed border-[#E4E7EB] rounded-xl">
                   <div className="h-11 w-11 rounded-xl bg-gray-100 flex items-center justify-center mb-3">
                     <LayoutGrid className="h-5 w-5 text-gray-400" />
                   </div>
@@ -418,7 +418,7 @@ export default function TemplatesPage() {
                     return (
                       <div
                         key={template.id}
-                        className="rounded-xl border border-zinc-200 bg-white hover:border-gray-300 transition-all"
+                        className="rounded-xl border border-[#E4E7EB] bg-white hover:border-gray-300 transition-all"
                       >
                         <div className="px-5 py-4">
                           {/* Row 1: Name + visibility + updated */}
@@ -487,7 +487,7 @@ export default function TemplatesPage() {
                           {/* Row 3: Share link (if shared/public) */}
                           {(template.visibility === "shared" || template.visibility === "marketplace") && (
                             <div className="flex items-center gap-1.5 mb-3">
-                              <div className="flex-1 h-8 px-3 rounded-lg border border-zinc-200 bg-gray-50 flex items-center min-w-0">
+                              <div className="flex-1 h-8 px-3 rounded-lg border border-[#E4E7EB] bg-gray-50 flex items-center min-w-0">
                                 <span className="text-[11px] text-gray-500 truncate">{shareUrl}</span>
                               </div>
                               <TemplCopyButton url={shareUrl} />
@@ -546,7 +546,7 @@ export default function TemplatesPage() {
                   <TemplatesSkeleton />
                 </div>
               ) : marketplaceTemplates.length === 0 ? (
-                <div className="mt-5 flex flex-col items-center justify-center py-16 border border-dashed border-zinc-200 rounded-xl">
+                <div className="mt-5 flex flex-col items-center justify-center py-16 border border-dashed border-[#E4E7EB] rounded-xl">
                   <div className="h-11 w-11 rounded-xl bg-gray-100 flex items-center justify-center mb-3">
                     <Globe className="h-5 w-5 text-gray-400" />
                   </div>
@@ -558,7 +558,7 @@ export default function TemplatesPage() {
               ) : (
                 <div className="mt-4">
                   {/* Table header (same layout as My Templates) */}
-                  <div className="grid grid-cols-[1fr_180px_180px_140px] gap-4 px-5 pb-3 border-b border-zinc-200">
+                  <div className="grid grid-cols-[1fr_180px_180px_140px] gap-4 px-5 pb-3 border-b border-[#E4E7EB]">
                     <span className="text-[13px] font-medium text-gray-500">Name</span>
                     <span className="text-[13px] font-medium text-gray-500">Last Updated</span>
                     <span className="text-[13px] font-medium text-gray-500">Created By</span>
@@ -569,7 +569,7 @@ export default function TemplatesPage() {
                   {marketplaceTemplates.map((template: MarketplaceTemplateItem) => (
                     <div
                       key={template.id}
-                      className="grid grid-cols-[1fr_180px_180px_140px] gap-4 px-5 py-3.5 border-b border-zinc-200 last:border-b-0 hover:bg-gray-50/60 transition-colors cursor-pointer group"
+                      className="grid grid-cols-[1fr_180px_180px_140px] gap-4 px-5 py-3.5 border-b border-[#E4E7EB] last:border-b-0 hover:bg-gray-50/60 transition-colors cursor-pointer group"
                       onClick={() => router.push(`/templates/${template.id}`)}
                     >
                       {/* Name + visibility badge */}
@@ -668,7 +668,7 @@ export default function TemplatesPage() {
                         <button
                           key={template.id}
                           onClick={() => can("templates_edit") && setEditingTemplate(template)}
-                          className="text-left w-[340px] rounded-lg border border-zinc-200 hover:border-gray-300 hover:shadow-md transition-all duration-150 group bg-white overflow-hidden"
+                          className="text-left w-[340px] rounded-lg border border-[#E4E7EB] hover:border-gray-300 hover:shadow-md transition-all duration-150 group bg-white overflow-hidden"
                         >
                           <div className="px-3.5 py-3">
                             <div className="flex items-center gap-2">

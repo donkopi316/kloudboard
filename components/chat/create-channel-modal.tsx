@@ -146,12 +146,12 @@ export function CreateChannelModal({
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) handleClose(); else onOpenChange(true); }}>
-      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">New Channel</DialogTitle>
         <DialogDescription className="sr-only">Create a new channel</DialogDescription>
 
         {/* Header */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-zinc-200">
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
             <Hash className="h-4 w-4 text-gray-500" />
           </div>
@@ -218,7 +218,7 @@ export function CreateChannelModal({
 
           {/* Members section */}
           {teamMembers.filter((m) => m.user_id !== currentUserId).length > 0 && (
-            <div className="border-t border-zinc-200">
+            <div className="border-t border-[#E4E7EB]">
               <div className="flex items-center justify-between px-5 py-3">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-medium text-gray-500">Add members</span>
@@ -274,7 +274,7 @@ export function CreateChannelModal({
           )}
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
             <Button
               type="button"
               variant="ghost"

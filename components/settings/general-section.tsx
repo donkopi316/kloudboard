@@ -625,12 +625,12 @@ export function GeneralSection({
       </Dialog>
 
       <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
-        <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
+        <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
           <DialogTitle className="sr-only">Delete Project</DialogTitle>
           <DialogDescription className="sr-only">Confirm project deletion</DialogDescription>
 
           {/* Header */}
-          <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
+          <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
             <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
               <AlertTriangle className="h-4 w-4 text-red-500" />
             </div>
@@ -659,13 +659,13 @@ export function GeneralSection({
                 onChange={(e) => setDeleteConfirmation(e.target.value)}
                 placeholder="Enter project name"
                 autoComplete="off"
-                className="h-10 border-zinc-200 rounded-lg placeholder:text-[#9CA3AF]"
+                className="h-10 border-[#E4E7EB] rounded-lg placeholder:text-[#9CA3AF]"
               />
             </div>
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
             <Button
               variant="ghost"
               size="sm"

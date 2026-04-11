@@ -1878,8 +1878,8 @@ export function VideoDetailModal({
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <AlertDialogContent className="sm:max-w-[400px] p-0 gap-0 border-zinc-200 rounded-2xl shadow-2xl">
-          <div className="flex items-center gap-3 px-5 py-4 border-b border-zinc-200">
+        <AlertDialogContent className="sm:max-w-[400px] p-0 gap-0 border-[#E4E7EB] rounded-2xl shadow-2xl">
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
             <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
               <Trash2 className="h-4 w-4 text-red-500" />
             </div>
@@ -1895,7 +1895,7 @@ export function VideoDetailModal({
               Are you sure you want to permanently delete <span className="font-medium text-gray-900">&quot;{video?.title}&quot;</span>?
             </p>
           </div>
-          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2 rounded-b-2xl">
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 rounded-b-2xl">
             <AlertDialogCancel
               disabled={isDeleting}
               className="border-0 shadow-none"
