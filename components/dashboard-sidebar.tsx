@@ -202,17 +202,17 @@ function DashboardSidebarNavLink({
       onMouseEnter={prefetchRoute}
       onFocus={prefetchRoute}
       className={cn(
-        "w-full flex items-center h-9 rounded-lg text-[13px] transition-colors duration-150 relative",
+        "w-full flex items-center h-10 rounded-xl text-[13px] transition-all duration-150 relative",
         compact ? "justify-center px-0" : "gap-2.5 px-3",
         active
-          ? "bg-[var(--sidebar-accent)] text-white font-medium"
-          : "text-[var(--sidebar-foreground)] hover:text-[var(--sidebar-primary)] hover:bg-[var(--sidebar-accent)]"
+          ? "bg-white/[0.1] text-white font-medium shadow-sm shadow-white/[0.03]"
+          : "text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] active:bg-white/[0.1]"
       )}
     >
       {compact ? (
         <>
           <span className="relative inline-flex size-9 shrink-0 items-center justify-center">
-            <Icon size={18} strokeWidth={1.5} className={cn(active ? "opacity-100" : "opacity-70")} />
+            <Icon size={18} strokeWidth={1.25} className={cn(active ? "opacity-100" : "opacity-70")} />
             {typeof badge === "number" && badge > 0 && (
               <span
                 className="pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-[var(--brand-primary)] ring-2 ring-[hsl(var(--sidebar))] animate-pulse"
@@ -231,7 +231,7 @@ function DashboardSidebarNavLink({
         </>
       ) : (
         <>
-          <Icon size={18} strokeWidth={1.5} className={cn("shrink-0", active ? "opacity-100" : "opacity-70")} />
+          <Icon size={18} strokeWidth={1.25} className={cn("shrink-0", active ? "opacity-100" : "opacity-70")} />
           <span className="flex-1 truncate">{label}</span>
           <NavLinkPendingIndicator />
           {shortcut && (
@@ -876,7 +876,7 @@ export function DashboardSidebar({
                     style={{ background: "rgba(255,255,255,0.04)" }}
                   >
                     <Search size={15} strokeWidth={1.5} className="shrink-0 opacity-50" />
-                    <span className="flex-1 text-left truncate">Search...</span>
+                    <span className="flex-1 text-left truncate">Search</span>
                     <span className="text-[10px] font-normal opacity-40 tracking-wide">{item.shortcut}</span>
                   </button>
                 );
