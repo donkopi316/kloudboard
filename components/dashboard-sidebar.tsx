@@ -1105,7 +1105,7 @@ export function DashboardSidebar({
           </div>
 
           {/* Promo section */}
-          <div className={cn("pt-1", panelCompact ? "space-y-1" : "space-y-1")}>
+          <div className={cn("pt-1", panelCompact ? "space-y-2" : "space-y-2.5")}>
           {!panelCompact && (
             <>
           <button
