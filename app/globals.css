@@ -46,13 +46,13 @@
   --color-status-off-track: 0 72% 51%;
   --color-status-complete: 221 83% 53%;
 
-  --color-sidebar: 225 21% 7.5%;
-  --color-sidebar-foreground: 220 10% 65%;
-  --color-sidebar-primary: 220 5% 93%;
-  --color-sidebar-primary-foreground: 220 13% 11%;
-  --color-sidebar-accent: 220 10% 16%;
-  --color-sidebar-accent-foreground: 220 5% 93%;
-  --color-sidebar-border: 220 10% 16%;
+  --color-sidebar: 210 20% 98%;
+  --color-sidebar-foreground: 215 16% 47%;
+  --color-sidebar-primary: 221 83% 53%;
+  --color-sidebar-primary-foreground: 0 0% 100%;
+  --color-sidebar-accent: 210 10% 96%;
+  --color-sidebar-accent-foreground: 222 47% 11%;
+  --color-sidebar-border: 214 15% 90%;
   --color-sidebar-ring: 221 83% 53%;
 
   --color-chart-1: 221 83% 53%;
@@ -237,15 +237,31 @@
     /* Typography */
     --tracking-tight: -0.025em;
     --tracking-normal: -0.01em;
-    /* Sidebar - Very light grey/white */
+    /* Sidebar — dark theme */
     --sidebar: 225 21% 7.5%;
-    --sidebar-foreground: 220 10% 65%;
-    --sidebar-primary: 220 5% 93%;
-    --sidebar-primary-foreground: 220 13% 11%;
-    --sidebar-accent: 220 10% 16%;
-    --sidebar-accent-foreground: 220 5% 93%;
-    --sidebar-border: 220 10% 16%;
+    --sidebar-foreground: #9CA3B0;
+    --sidebar-primary: #EDEEF0;
+    --sidebar-primary-foreground: #1C1F26;
+    --sidebar-accent: rgba(255, 255, 255, 0.08);
+    --sidebar-accent-foreground: #EDEEF0;
+    --sidebar-border: rgba(255, 255, 255, 0.06);
     --sidebar-ring: 221 83% 53%;
+
+    /* Text aliases (used by sidebar & dropdowns) */
+    --text-primary: #0F172A;
+    --text-secondary: #334155;
+    --text-tertiary: #64748B;
+    --text-quaternary: #94A3B8;
+    --text-muted: #94A3B8;
+
+    /* Interactive aliases */
+    --theme-hover: rgba(15, 23, 42, 0.03);
+    --theme-hover-subtle: rgba(15, 23, 42, 0.02);
+    --theme-hover-strong: rgba(15, 23, 42, 0.05);
+    --theme-hover-active: rgba(15, 23, 42, 0.08);
+
+    /* Brand */
+    --brand-primary: #3B82F6;
   }
 
   .dark {
