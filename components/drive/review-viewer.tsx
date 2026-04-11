@@ -3813,7 +3813,7 @@ export function ReviewViewer({
                           {/* Video — fill bounded box so object-* scales inside viewport (max-h/w on flex + intrinsic size used to overflow). */}
                           <video
                             ref={videoRef}
-                            src={videoPlaybackUrl}
+                            src={`${videoPlaybackUrl}#t=0.001`}
                             playsInline
                             preload="metadata"
                             className={cn(
