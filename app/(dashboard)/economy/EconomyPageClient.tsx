@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
+import { ECONOMY_DEEP_LINK } from "@/lib/economy/deep-links";
 import { Button } from "@/components/ui/button";
 import {
   PageLayout,
@@ -33,8 +35,23 @@ const EconomyFreelancerView = dynamic(
 );
 
 export default function EconomyPageClient() {
-  const { projectId: currentProjectId } = useProjectContext();
+  const searchParams = useSearchParams();
+  const { projectId: currentProjectId, setProjectId, projects } = useProjectContext();
   const [activeView, setActiveView] = useState<EconomyView>("admin");
+
+  const urlProjectId = searchParams.get(ECONOMY_DEEP_LINK.PROJECT_ID)?.trim() ?? "";
+  const highlightPayoutLineId =
+    searchParams.get(ECONOMY_DEEP_LINK.PAYOUT_LINE_ID)?.trim() ?? "";
+
+  // Deep link from notifications/emails: switch project context when URL specifies projectId.
+  useEffect(() => {
+    if (!urlProjectId) return;
+    if (urlProjectId === currentProjectId) return;
+    if (projects.length > 0 && !projects.some((p) => p.id === urlProjectId)) {
+      return;
+    }
+    setProjectId(urlProjectId);
+  }, [urlProjectId, currentProjectId, setProjectId, projects]);
 
   const { can, loading: permissionsLoading, tier } =
     useProjectPermissionsContext();
@@ -126,9 +143,17 @@ export default function EconomyPageClient() {
       />
       <PageContent>
         {activeView === "admin" && hasAdminView ? (
-          <EconomyAdminView projectId={currentProjectId} can={can} />
+          <EconomyAdminView
+            projectId={currentProjectId}
+            can={can}
+            highlightPayoutLineId={highlightPayoutLineId || undefined}
+          />
         ) : (
-          <EconomyFreelancerView projectId={currentProjectId} can={can} />
+          <EconomyFreelancerView
+            projectId={currentProjectId}
+            can={can}
+            highlightPayoutLineId={highlightPayoutLineId || undefined}
+          />
         )}
       </PageContent>
     </PageLayout>

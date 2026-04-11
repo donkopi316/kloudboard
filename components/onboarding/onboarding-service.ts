@@ -32,6 +32,7 @@ export class OnboardingService {
         user_id: user.id,
         name: formData.projectName,
         description: "",
+        payout_mode: "accrual",
       })
       .select()
       .single();

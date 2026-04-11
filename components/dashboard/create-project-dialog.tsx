@@ -94,6 +94,7 @@ export function CreateProjectDialog({ children }: CreateProjectDialogProps) {
           user_id: user.id,
           name,
           description,
+          payout_mode: "accrual",
         })
         .select()
         .single();

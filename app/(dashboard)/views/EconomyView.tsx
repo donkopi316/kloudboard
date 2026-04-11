@@ -3,7 +3,7 @@
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions/types";
@@ -28,6 +28,8 @@ import { FreelancerEconomyDashboard } from "@/components/economy/freelancer-econ
 import { IncomeModal } from "@/components/income-modal";
 import { ExpenseModal } from "@/components/expense-modal";
 import { useAuth } from "@/contexts/auth-context";
+import { ECONOMY_DEEP_LINK } from "@/lib/economy/deep-links";
+import { useToast } from "@/hooks/use-toast";
 
 
 const SECTION_TITLES: Record<EconomySection, string> = {
@@ -56,11 +58,16 @@ export default function EconomyPage() {
   const [editingExpense, setEditingExpense] = useState<any>(null);
 
   const router = useRouter();
+  const searchParams = useSearchParams();
   const supabase = createClient();
   const { user: authUser } = useAuth();
+  const { toast } = useToast();
   const { can, loading: permissionsLoading, isOwner, tier } = useProjectPermissionsContext();
 
   const userId = authUser?.id || undefined;
+
+  const highlightPayoutLineId =
+    searchParams.get(ECONOMY_DEEP_LINK.PAYOUT_LINE_ID)?.trim() ?? undefined;
 
   const {
     income,
@@ -199,13 +206,24 @@ export default function EconomyPage() {
     }
   }, [denyPayouts, loadPayoutLines, payoutTab]);
 
-  const handlePayout = useCallback(async (ids: string[]) => {
-    const success = await executePayouts(ids);
-    if (success) {
-      await loadPayoutLines(payoutTab as PayoutTab);
-      setSelectedPayoutIds([]);
-    }
-  }, [executePayouts, loadPayoutLines, payoutTab]);
+  const handlePayout = useCallback(
+    async (ids: string[]) => {
+      const result = await executePayouts(ids);
+      if (result.success) {
+        await loadPayoutLines(payoutTab as PayoutTab);
+        setSelectedPayoutIds([]);
+        return;
+      }
+      toast({
+        title: "Unable to complete payouts",
+        description:
+          result.errorMessage ??
+          "Add funds to your Kloudboard wallet, or pay each payout from Economy using Pay Now (wallet or card).",
+        variant: "destructive",
+      });
+    },
+    [executePayouts, loadPayoutLines, payoutTab, toast],
+  );
 
   // Income/Expense modal handlers
   const handleIncomeModalSuccess = useCallback(async () => {
@@ -279,12 +297,14 @@ export default function EconomyPage() {
         <PageContentFullHeight>
           <div className="flex-1 overflow-y-auto">
             <FreelancerEconomyDashboard
+              projectId={currentProjectId}
               wallet={wallet}
               walletPayoutLines={walletPayoutLines}
               completedVideos={completedVideos}
               loading={dataLoading}
               onViewVideo={(id) => router.push(`/dashboard/board?video=${id}`)}
               can={can}
+              highlightPayoutLineId={highlightPayoutLineId}
             />
           </div>
         </PageContentFullHeight>

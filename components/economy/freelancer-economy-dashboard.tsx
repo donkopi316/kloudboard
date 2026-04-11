@@ -34,6 +34,9 @@ interface FreelancerEconomyDashboardProps {
   loading: boolean;
   onViewVideo: (videoId: string) => void;
   can: (key: PermissionKey) => boolean;
+  projectId: string;
+  /** From /economy?projectId=&payoutLineId= */
+  highlightPayoutLineId?: string;
 }
 
 export function FreelancerEconomyDashboard({
@@ -43,6 +46,8 @@ export function FreelancerEconomyDashboard({
   loading,
   onViewVideo,
   can,
+  projectId,
+  highlightPayoutLineId,
 }: FreelancerEconomyDashboardProps) {
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("this_month");
   const [withdrawOpen, setWithdrawOpen] = useState(false);
@@ -634,6 +639,13 @@ export function FreelancerEconomyDashboard({
                 </div>
               )}
             </div>
+            {walletPayoutLines.some((l) => l.status === "link_sent") && (
+              <div className="px-6 py-3 border-b border-amber-100 bg-amber-50/80 text-sm text-amber-950">
+                <span className="font-medium">Action required:</span> a secure payment link was sent for one or more
+                rows below. Use <span className="font-medium">Open claim link</span> to complete payout with our
+                payment partner.
+              </div>
+            )}
             <div className="flex-1 overflow-y-auto">
               {walletPayoutLines.length === 0 ? (
                 <div className="text-center py-16">
@@ -653,6 +665,9 @@ export function FreelancerEconomyDashboard({
                   viewType="history"
                   borderless={true}
                   hideFreelancerColumn={true}
+                  projectId={projectId}
+                  freelancerClaimEnabled
+                  highlightPayoutLineId={highlightPayoutLineId}
                 />
               )}
             </div>

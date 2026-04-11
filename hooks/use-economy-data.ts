@@ -62,7 +62,7 @@ interface UseEconomyDataReturn {
   deleteExpense: (id: string) => Promise<boolean>;
   approvePayouts: (ids: string[]) => Promise<boolean>;
   denyPayouts: (ids: string[]) => Promise<boolean>;
-  executePayouts: (ids: string[]) => Promise<boolean>;
+  executePayouts: (ids: string[]) => Promise<{ success: boolean; errorMessage?: string }>;
   refresh: () => Promise<void>;
 }
 
@@ -396,19 +396,31 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
     }
   }, [projectId, loadOverview, loadPayoutCounts]);
 
-  const executePayouts = useCallback(async (ids: string[]): Promise<boolean> => {
+  const executePayouts = useCallback(async (ids: string[]): Promise<{ success: boolean; errorMessage?: string }> => {
     setActionLoading(true);
     try {
       const res = await apiFetch(`/api/projects/${projectId}/economy/payout-lines/payout`, {
         method: "POST",
         credentials: "include",
-        body: JSON.stringify({ payout_line_ids: ids, payment_method: "dots" }),
+        body: JSON.stringify({ payout_line_ids: ids, payment_method: "wallet" }),
       });
       if (res.ok) {
         await Promise.all([loadOverview(), loadPayoutCounts()]);
-        return true;
+        return { success: true };
       }
-      return false;
+      let errorMessage = "Failed to execute payouts.";
+      try {
+        const body = (await res.json()) as { message?: string | string[] };
+        const msg = body?.message;
+        if (typeof msg === "string") {
+          errorMessage = msg;
+        } else if (Array.isArray(msg) && msg.length) {
+          errorMessage = msg.join(", ");
+        }
+      } catch {
+        /* keep default */
+      }
+      return { success: false, errorMessage };
     } finally {
       setActionLoading(false);
     }

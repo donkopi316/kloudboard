@@ -9,9 +9,11 @@ import { useAuth } from "@/contexts/auth-context";
 interface EconomyFreelancerViewProps {
   projectId: string;
   can: (key: PermissionKey) => boolean;
+  /** From /economy?projectId=&payoutLineId= deep links */
+  highlightPayoutLineId?: string;
 }
 
-export function EconomyFreelancerView({ projectId, can }: EconomyFreelancerViewProps) {
+export function EconomyFreelancerView({ projectId, can, highlightPayoutLineId }: EconomyFreelancerViewProps) {
   const router = useRouter();
   const { user } = useAuth();
   const userId = user?.id;
@@ -19,12 +21,14 @@ export function EconomyFreelancerView({ projectId, can }: EconomyFreelancerViewP
 
   return (
     <FreelancerEconomyDashboard
+      projectId={projectId}
       wallet={wallet}
       walletPayoutLines={walletPayoutLines}
       completedVideos={completedVideos}
       loading={loading}
       onViewVideo={(videoId) => router.push(`/dashboard/board?video=${videoId}`)}
       can={can}
+      highlightPayoutLineId={highlightPayoutLineId}
     />
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { PayoutLineWithDetails, PayoutLineStatus } from "@/lib/types/economy.types";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Check, X, DollarSign, MoreHorizontal, ExternalLink, AlertCircle, Edit, Eye, Undo2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
+import { apiFetch } from "@/lib/api-client";
+import { useToast } from "@/hooks/use-toast";
 
 interface PayoutLinesTableProps {
   payoutLines: PayoutLineWithDetails[];
@@ -35,6 +37,12 @@ interface PayoutLinesTableProps {
   hideFreelancerColumn?: boolean;
   /** When true, do not render an outer border around the table (used inside already-bordered cards). */
   borderless?: boolean;
+  /** Scroll to and emphasize this row (e.g. from /economy?payoutLineId=). */
+  highlightPayoutLineId?: string;
+  /** Required when `freelancerClaimEnabled` — used for GET .../claim-url */
+  projectId?: string;
+  /** Freelancer My Earnings: show "Open claim link" for `link_sent` rows */
+  freelancerClaimEnabled?: boolean;
 }
 
 const statusConfig: Record<
@@ -90,7 +98,12 @@ export function PayoutLinesTable({
   canPayout = true,
   hideFreelancerColumn = false,
   borderless = false,
+  highlightPayoutLineId,
+  projectId,
+  freelancerClaimEnabled = false,
 }: PayoutLinesTableProps) {
+  const { toast } = useToast();
+  const [claimingLineId, setClaimingLineId] = useState<string | null>(null);
   const [editingLine, setEditingLine] = useState<PayoutLineWithDetails | null>(null);
   const [editAmount, setEditAmount] = useState("");
   const [editNotes, setEditNotes] = useState("");
@@ -151,6 +164,58 @@ export function PayoutLinesTable({
     }
   };
 
+  const openClaimUrl = async (line: PayoutLineWithDetails) => {
+    if (!projectId?.trim() || line.status !== "link_sent") return;
+    setClaimingLineId(line.id);
+    try {
+      const res = await apiFetch(
+        `/api/projects/${encodeURIComponent(projectId)}/economy/payout-lines/${encodeURIComponent(line.id)}/claim-url`,
+        { cache: "no-store" },
+      );
+      const data = (await res.json().catch(() => ({}))) as { url?: string | null };
+      if (!res.ok) {
+        toast({
+          title: "Could not open claim link",
+          description: typeof (data as { message?: string }).message === "string"
+            ? (data as { message: string }).message
+            : "Try again or use the link from your email.",
+          variant: "destructive",
+        });
+        return;
+      }
+      if (data.url) {
+        window.open(data.url, "_blank", "noopener,noreferrer");
+      } else {
+        toast({
+          title: "Link not ready",
+          description: "Check your email for the payment link or try again later.",
+        });
+      }
+    } catch {
+      toast({
+        title: "Could not open claim link",
+        description: "Check your connection and try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setClaimingLineId(null);
+    }
+  };
+
+  useEffect(() => {
+    const id = highlightPayoutLineId?.trim();
+    if (!id || payoutLines.length === 0) return;
+    if (!payoutLines.some((l) => l.id === id)) return;
+    const t = window.setTimeout(() => {
+      const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(id) : id.replace(/"/g, '\\"');
+      document.querySelector(`[data-payout-line-id="${escaped}"]`)?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }, 120);
+    return () => window.clearTimeout(t);
+  }, [highlightPayoutLineId, payoutLines]);
+
   if (payoutLines.length === 0) {
     return (
       <div className="text-center py-16 bg-gray-50 rounded-xl">
@@ -183,11 +248,14 @@ export function PayoutLinesTable({
         <TableBody className={borderless ? "[&_tr]:border-0" : undefined}>
           {payoutLines.map((line) => {
             const status = statusConfig[line.status];
+            const isHighlighted =
+              !!highlightPayoutLineId?.trim() && line.id === highlightPayoutLineId.trim();
             return (
               <TableRow
                 key={line.id}
+                data-payout-line-id={line.id}
                 data-no-hover={borderless ? "true" : undefined}
-                className="group"
+                className={`group ${isHighlighted ? "bg-blue-50/90 ring-2 ring-inset ring-blue-400/70" : ""}`}
               >
                 {showActions && (
                   <TableCell>
@@ -243,9 +311,25 @@ export function PayoutLinesTable({
                   </div>
                 </TableCell>
                 <TableCell>
-                  <Badge variant={status.variant} className={status.color}>
-                    {status.label}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={status.variant} className={status.color}>
+                      {status.label}
+                    </Badge>
+                    {freelancerClaimEnabled &&
+                      line.status === "link_sent" &&
+                      projectId?.trim() && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs"
+                          disabled={claimingLineId === line.id}
+                          onClick={() => openClaimUrl(line)}
+                        >
+                          {claimingLineId === line.id ? "Opening…" : "Open claim link"}
+                        </Button>
+                      )}
+                  </div>
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">
                   {format(new Date(line.created_at), "MMM d, yyyy")}

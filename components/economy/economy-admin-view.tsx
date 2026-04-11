@@ -154,9 +154,11 @@ interface PayoutEntry {
 interface EconomyAdminViewProps {
   projectId: string;
   can: (key: PermissionKey) => boolean;
+  /** From /economy?projectId=&payoutLineId= — scroll and emphasize the pending payout row */
+  highlightPayoutLineId?: string;
 }
 
-export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
+export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: EconomyAdminViewProps) {
   const [income, setIncome] = useState<Income[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [incomeCategories, setIncomeCategories] = useState<Category[]>([]);
@@ -204,7 +206,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   const [payMethodTarget, setPayMethodTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
   const [walletBalance, setWalletBalance] = useState(0);
   const [linkAppAchOpen, setLinkAppAchOpen] = useState(false);
-  const [payoutProjectMode, setPayoutProjectMode] = useState<"immediate" | "accrual">("immediate");
+  const [payoutProjectMode, setPayoutProjectMode] = useState<"immediate" | "accrual">("accrual");
   const [payoutModeSaving, setPayoutModeSaving] = useState(false);
 
   // Refs for screenshot capture
@@ -221,6 +223,21 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   const loadingProjectIdRef = useRef<string | null>(null);
   const freelancerHistoryRequestIdRef = useRef<string | null>(null);
   const pendingPayoutsLoadGenRef = useRef(0);
+
+  // Deep link: scroll pending payout list to the highlighted row once data is present
+  useEffect(() => {
+    const id = highlightPayoutLineId?.trim();
+    if (!id || pendingPayouts.length === 0) return;
+    if (!pendingPayouts.some((p) => p.id === id)) return;
+    const t = window.setTimeout(() => {
+      const escaped =
+        typeof CSS !== "undefined" && CSS.escape ? CSS.escape(id) : id.replace(/"/g, '\\"');
+      document
+        .querySelector(`[data-admin-payout-line-id="${escaped}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 100);
+    return () => window.clearTimeout(t);
+  }, [highlightPayoutLineId, pendingPayouts]);
 
   const router = useRouter();
   const supabase = createClient();
@@ -426,10 +443,10 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
         credentials: "include",
       });
       const json = await res.json().catch(() => ({}));
-      const mode = json?.payout_mode === "accrual" ? "accrual" : "immediate";
+      const mode = json?.payout_mode === "immediate" ? "immediate" : "accrual";
       setPayoutProjectMode(mode);
     } catch {
-      setPayoutProjectMode("immediate");
+      setPayoutProjectMode("accrual");
     }
   }, [projectId]);
 
@@ -1533,10 +1550,15 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                           badgeLabel = "Pending";
                           badgeClass = "text-violet-700 bg-violet-100";
                         }
+                        const isHighlighted =
+                          !!highlightPayoutLineId?.trim() && payout.id === highlightPayoutLineId.trim();
                         return (
                           <div
                             key={payout.id}
-                            className="px-4 py-2 hover:bg-gray-50/50 transition-colors cursor-pointer flex items-center gap-3"
+                            data-admin-payout-line-id={payout.id}
+                            className={`px-4 py-2 hover:bg-gray-50/50 transition-colors cursor-pointer flex items-center gap-3 ${
+                              isHighlighted ? "ring-2 ring-inset ring-blue-400/80 bg-blue-50/40" : ""
+                            }`}
                             onClick={() => {
                               setPayoutDetailTab("details");
                               setSelectedPayout(payout);

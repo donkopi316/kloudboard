@@ -118,6 +118,7 @@ function WalletPageContent() {
       type: "deposit" | "withdrawal";
       amount_cents: number;
       method?: string;
+      method_label?: string;
       status: string;
       created_at: string;
       user_email: string | null;
@@ -137,10 +138,23 @@ function WalletPageContent() {
       const res = await apiFetch("/api/wallet/admin/transfers");
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.message ?? "Failed to load");
-      const deposits = (json.deposits ?? []).map((d: { id: string; dots_transfer_id: string | null; amount_cents: number; method: string; status: string; created_at: string; user_email: string | null; user_name: string | null }) => ({
-        ...d,
-        type: "deposit" as const,
-      }));
+      const deposits = (json.deposits ?? []).map(
+        (d: {
+          id: string;
+          dots_transfer_id: string | null;
+          amount_cents: number;
+          method: string;
+          method_label?: string | null;
+          status: string;
+          created_at: string;
+          user_email: string | null;
+          user_name: string | null;
+        }) => ({
+          ...d,
+          method_label: d.method_label ?? undefined,
+          type: "deposit" as const,
+        }),
+      );
       const withdrawals = (json.withdrawals ?? []).map((w: { id: string; dots_transfer_id: string | null; amount_cents: number; status: string; created_at: string; user_email: string | null; user_name: string | null }) => ({
         ...w,
         type: "withdrawal" as const,
@@ -825,11 +839,12 @@ function WalletPageContent() {
                 <p className="text-sm text-gray-500">No transfers to show.</p>
               ) : (
                 <div className="overflow-x-auto -mx-2">
-                  <table className="w-full text-left border-collapse min-w-[520px]">
+                  <table className="w-full text-left border-collapse min-w-[640px]">
                     <thead>
                       <tr className="border-b border-gray-200">
                         <th className="py-2 px-2 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Dots transfer ID</th>
                         <th className="py-2 px-2 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Type</th>
+                        <th className="py-2 px-2 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Method</th>
                         <th className="py-2 px-2 text-[11px] font-medium text-gray-500 uppercase tracking-wider text-right">Amount</th>
                         <th className="py-2 px-2 text-[11px] font-medium text-gray-500 uppercase tracking-wider">User</th>
                         <th className="py-2 px-2 text-[11px] font-medium text-gray-500 uppercase tracking-wider text-right">Date</th>
@@ -845,6 +860,16 @@ function WalletPageContent() {
                             <span className={`text-xs font-medium ${t.type === "deposit" ? "text-emerald-700" : "text-red-600"}`}>
                               {t.type === "deposit" ? "Deposit" : "Withdrawal"}
                             </span>
+                          </td>
+                          <td
+                            className="py-2 px-2 text-xs text-gray-700 max-w-[200px] truncate"
+                            title={
+                              t.type === "deposit"
+                                ? t.method_label ?? t.method ?? "—"
+                                : "—"
+                            }
+                          >
+                            {t.type === "deposit" ? t.method_label ?? t.method ?? "—" : "—"}
                           </td>
                           <td className="py-2 px-2 text-xs font-medium tabular-nums text-right">
                             {t.type === "deposit" ? "+" : "-"}

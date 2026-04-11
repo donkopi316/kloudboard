@@ -11,6 +11,7 @@ import { AddFundsModal, type AddFundsFormData } from "@/components/economy/add-f
 import { WithdrawModal, type WithdrawFormData } from "@/components/economy/withdraw-modal";
 import { computeWalletSummary } from "@/lib/mock-data/wallet";
 import type { WalletTransaction, WalletTransactionType } from "@/lib/types/wallet.types";
+import { ECONOMY_DEEP_LINK, buildEconomyPath } from "@/lib/economy/deep-links";
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-US", {
@@ -48,6 +49,15 @@ export default function WalletPage() {
   const [typeFilter, setTypeFilter] = useState<"all" | WalletTransactionType>("all");
 
   const summary = useMemo(() => computeWalletSummary(transactions), [transactions]);
+
+  // Same deep-link contract as /economy: land on My Earnings with payout context
+  useEffect(() => {
+    if (searchParams.get("addFunds") === "1") return;
+    const pid = searchParams.get(ECONOMY_DEEP_LINK.PROJECT_ID)?.trim();
+    if (!pid) return;
+    const plid = searchParams.get(ECONOMY_DEEP_LINK.PAYOUT_LINE_ID)?.trim();
+    router.replace(buildEconomyPath(pid, plid || undefined));
+  }, [searchParams, router]);
 
   useEffect(() => {
     if (searchParams.get("addFunds") !== "1") return;
