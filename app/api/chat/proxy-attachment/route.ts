@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getB2Client, isB2Configured, B2_BUCKETS } from "@/lib/b2/client";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 /**
  * Extract B2 bucket and key from a full B2 URL.
@@ -28,12 +27,12 @@ function parseB2Url(rawUrl: string): { bucket: string; key: string } | null {
       return { bucket: parts[0], key: parts.slice(1).join("/") };
     }
   } catch {
-    // invalid URL
+    // Not a full URL — not parseable
   }
   return null;
 }
 
-/** Proxy B2 attachment directly using S3 signed URL — no backend needed. */
+/** Proxy B2 attachment directly — streams file from B2 to client. */
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -55,15 +54,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Parse bucket/key from the B2 URL
-    const parsed = parseB2Url(url);
-    if (!parsed) {
-      return NextResponse.json(
-        { error: "Invalid B2 URL" },
-        { status: 400 },
-      );
-    }
-
     if (!isB2Configured()) {
       return NextResponse.json(
         { error: "B2 not configured" },
@@ -71,15 +61,55 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Generate a signed URL and redirect (avoids buffering the entire file)
-    const client = getB2Client();
-    const command = new GetObjectCommand({
-      Bucket: parsed.bucket,
-      Key: parsed.key,
-    });
-    const signedUrl = await getSignedUrl(client, command, { expiresIn: 3600 });
+    // Try parsing as a full B2 URL first
+    let bucket: string;
+    let key: string;
+    const parsed = parseB2Url(url);
+    if (parsed) {
+      bucket = parsed.bucket;
+      key = parsed.key;
+    } else {
+      // Treat as a storage key — try known buckets
+      key = url.replace(/^\//, "");
+      // Try chat attachments first, then drive files
+      bucket = B2_BUCKETS.CHAT_ATTACHMENTS;
+    }
 
-    return NextResponse.redirect(signedUrl, 302);
+    const client = getB2Client();
+
+    // Try the primary bucket, fall back to drive files if not found
+    let response;
+    try {
+      response = await client.send(
+        new GetObjectCommand({ Bucket: bucket, Key: key }),
+      );
+    } catch (err: any) {
+      if (!parsed && err?.name === "NoSuchKey") {
+        // Storage key might be in drive files bucket
+        bucket = B2_BUCKETS.DRIVE_FILES;
+        response = await client.send(
+          new GetObjectCommand({ Bucket: bucket, Key: key }),
+        );
+      } else {
+        throw err;
+      }
+    }
+
+    if (!response.Body) {
+      return NextResponse.json({ error: "Empty response from storage" }, { status: 502 });
+    }
+
+    const bytes = await response.Body.transformToByteArray();
+    const contentType = response.ContentType || "application/octet-stream";
+
+    return new NextResponse(Buffer.from(bytes), {
+      status: 200,
+      headers: {
+        "Content-Type": contentType,
+        "Content-Length": String(bytes.length),
+        "Cache-Control": "public, max-age=3600",
+      },
+    });
   } catch (error) {
     console.error("[proxy-attachment]", error);
     return NextResponse.json(

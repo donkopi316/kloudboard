@@ -360,13 +360,20 @@ function resolveReviewVoicePlaybackSrc(
 ): string {
   const u = (rawUrl ?? "").trim();
   if (!u || !auth?.projectId || !auth.fileId) return u;
-  let hostname = "";
+
+  // Check if it's a full URL or a relative storage key
+  let isB2Url = false;
   try {
-    hostname = new URL(u).hostname.toLowerCase();
+    const hostname = new URL(u).hostname.toLowerCase();
+    isB2Url = hostname.includes("backblazeb2.com");
   } catch {
-    return u;
+    // Not a full URL — treat as a storage key
   }
-  if (!hostname.includes("backblazeb2.com")) return u;
+
+  // If it's already a playable URL (not B2, not a storage key), return as-is
+  if (!isB2Url && u.startsWith("http")) return u;
+
+  // Proxy through our API (handles both full B2 URLs and storage keys)
   if (auth.guestMode && auth.shareToken) {
     const q = new URLSearchParams({
       url: u,

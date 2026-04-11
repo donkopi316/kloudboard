@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getB2Client, isB2Configured } from "@/lib/b2/client";
+import { getB2Client, isB2Configured, B2_BUCKETS } from "@/lib/b2/client";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 /**
  * Extract B2 bucket and key from a full B2 URL.
@@ -22,16 +21,12 @@ function parseB2Url(rawUrl: string): { bucket: string; key: string } | null {
       return { bucket: parts[0], key: parts.slice(1).join("/") };
     }
   } catch {
-    // invalid URL
+    // Not a full URL
   }
   return null;
 }
 
-/**
- * Stream review voice audio for guest share links via B2 signed URL redirect.
- * Guest auth is validated by share token presence (the review page already
- * validated the token to load comments — this just serves the audio file).
- */
+/** Stream review voice audio for guest share links directly from B2. */
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -46,14 +41,6 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const parsed = parseB2Url(url);
-    if (!parsed) {
-      return NextResponse.json(
-        { error: "Invalid B2 URL" },
-        { status: 400 },
-      );
-    }
-
     if (!isB2Configured()) {
       return NextResponse.json(
         { error: "B2 not configured" },
@@ -61,14 +48,50 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const client = getB2Client();
-    const command = new GetObjectCommand({
-      Bucket: parsed.bucket,
-      Key: parsed.key,
-    });
-    const signedUrl = await getSignedUrl(client, command, { expiresIn: 3600 });
+    let bucket: string;
+    let key: string;
+    const parsed = parseB2Url(url);
+    if (parsed) {
+      bucket = parsed.bucket;
+      key = parsed.key;
+    } else {
+      key = url.replace(/^\//, "");
+      bucket = B2_BUCKETS.CHAT_ATTACHMENTS;
+    }
 
-    return NextResponse.redirect(signedUrl, 302);
+    const client = getB2Client();
+
+    let response;
+    try {
+      response = await client.send(
+        new GetObjectCommand({ Bucket: bucket, Key: key }),
+      );
+    } catch (err: any) {
+      if (!parsed && err?.name === "NoSuchKey") {
+        bucket = B2_BUCKETS.DRIVE_FILES;
+        response = await client.send(
+          new GetObjectCommand({ Bucket: bucket, Key: key }),
+        );
+      } else {
+        throw err;
+      }
+    }
+
+    if (!response.Body) {
+      return NextResponse.json({ error: "Empty response from storage" }, { status: 502 });
+    }
+
+    const bytes = await response.Body.transformToByteArray();
+    const contentType = response.ContentType || "audio/webm";
+
+    return new NextResponse(Buffer.from(bytes), {
+      status: 200,
+      headers: {
+        "Content-Type": contentType,
+        "Content-Length": String(bytes.length),
+        "Cache-Control": "private, max-age=300",
+      },
+    });
   } catch (error) {
     console.error("[guest-voice-proxy]", error);
     return NextResponse.json({ error: "Proxy failed" }, { status: 500 });
