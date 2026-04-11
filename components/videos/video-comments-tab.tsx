@@ -853,7 +853,7 @@ export function VideoCommentsTab({
             {mentionOpen && mentionTarget === "main" && filteredMentionMembers.length > 0 && (
               <div
                 ref={mentionDropdownRef}
-                className="absolute left-0 right-0 bottom-full mb-1 z-50 max-h-[160px] overflow-y-auto rounded-lg border border-[#E4E7EB] bg-white shadow-lg"
+                className="absolute left-0 right-0 top-full mt-1 z-50 max-h-[160px] overflow-y-auto rounded-lg border border-[#E4E7EB] bg-white shadow-lg"
               >
                 {filteredMentionMembers.slice(0, 6).map((member) => {
                   const name = member.full_name || member.user?.full_name || member.email || "Unknown";
