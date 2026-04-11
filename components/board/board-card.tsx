@@ -126,7 +126,7 @@ export function BoardCard({ board, onSelect, onSettings, members = [], stats }: 
       tabIndex={0}
       onClick={() => onSelect(board.id)}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(board.id); } }}
-      className="text-left w-full h-[130px] rounded-xl hover:shadow-lg transition-all duration-150 group overflow-hidden cursor-pointer relative"
+      className="text-left w-full h-[120px] rounded-xl hover:shadow-lg transition-all duration-150 group overflow-hidden cursor-pointer relative"
       style={{ backgroundColor: color }}
     >
       {board.image_url && (
@@ -139,7 +139,7 @@ export function BoardCard({ board, onSelect, onSettings, members = [], stats }: 
       {board.image_url && (
         <div className="absolute inset-0 bg-black/40" />
       )}
-      <div className={`flex flex-col h-full px-4 py-3.5 ${board.image_url ? "relative z-10" : ""}`}>
+      <div className={`flex flex-col h-full px-3.5 py-3 ${board.image_url ? "relative z-10" : ""}`}>
         {/* Title row */}
         <div className="flex items-center gap-2.5">
           {board.emoji && (

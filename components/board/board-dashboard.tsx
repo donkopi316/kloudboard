@@ -246,8 +246,8 @@ export function BoardDashboard({
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {/* Top section — boards (compact, scrollable) */}
-      <div className="shrink-0 px-6 pt-5 pb-4 border-b border-gray-100">
-        <div className="flex items-center gap-2.5 mb-3">
+      <div className="shrink-0 px-5 pt-4 pb-3 border-b border-gray-100">
+        <div className="flex items-center gap-2.5 mb-2.5">
           <h2 className="text-sm font-medium text-gray-900">Your boards</h2>
           <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-gray-100 text-gray-500 tabular-nums">
             {boards.length}
@@ -275,9 +275,9 @@ export function BoardDashboard({
             </div>
           </div>
         ) : (
-          <div className="flex gap-3 overflow-x-auto pb-1 -mb-1">
+          <div className="flex gap-2.5 overflow-x-auto pb-1 -mb-1">
             {boards.map((board) => (
-              <div key={board.id} className="w-[260px] shrink-0">
+              <div key={board.id} className="w-[240px] shrink-0">
                 <BoardCard
                   board={board}
                   onSelect={onSelectBoard}
@@ -289,7 +289,7 @@ export function BoardDashboard({
             ))}
             <button
               onClick={onCreateBoard}
-              className="w-[260px] h-[130px] shrink-0 rounded-xl border border-dashed border-gray-200 hover:border-gray-300 hover:bg-gray-50/50 transition-all flex items-center justify-center group"
+              className="w-[240px] h-[120px] shrink-0 rounded-xl border border-dashed border-gray-200 hover:border-gray-300 hover:bg-gray-50/50 transition-all flex items-center justify-center group"
             >
               <div className="flex items-center gap-1.5 text-gray-400 group-hover:text-gray-500 transition-colors">
                 <Plus className="h-4 w-4" />
