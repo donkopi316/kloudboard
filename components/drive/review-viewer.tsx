@@ -175,7 +175,16 @@ function DraggableReviewKloudie({ containerRef, onClick }: DraggableReviewKloudi
     }
 
     window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    const container = containerRef.current;
+    let observer: ResizeObserver | undefined;
+    if (container) {
+      observer = new ResizeObserver(handleResize);
+      observer.observe(container);
+    }
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      observer?.disconnect();
+    };
   }, [containerRef]);
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -3785,8 +3794,9 @@ export function ReviewViewer({
                       }}
                     >
                       {(!displayUrl && !isText) && (
-                        <div className="flex items-center justify-center w-full h-full">
-                          <div className="w-full h-full max-w-[80%] max-h-[80%] rounded-md bg-gray-100 animate-pulse flex items-center justify-center">
+                        <div className="absolute inset-0 flex items-center justify-center bg-gray-100">
+                          <div className="flex flex-col items-center gap-3">
+                            <div className="h-10 w-10 rounded-full bg-gray-200 animate-pulse" />
                             <span className="text-sm text-gray-400">Loading asset...</span>
                           </div>
                         </div>
@@ -3794,10 +3804,13 @@ export function ReviewViewer({
                       {isVideo && displayUrl && videoPlaybackUrl && (
                         <div className="relative flex h-full w-full min-h-0 min-w-0 items-center justify-center overflow-hidden">
                           {/* Skeleton overlay while video loads */}
-                          {!videoReady && (
-                            <div className="absolute inset-0 z-10 flex items-center justify-center">
-                              <div className="w-full h-full max-w-[80%] max-h-[80%] rounded-md bg-gray-100 animate-pulse flex items-center justify-center">
-                                <span className="text-sm text-gray-400">Loading asset...</span>
+                          {!videoReady && !videoLoadError && (
+                            <div className="absolute inset-0 z-10 flex items-center justify-center bg-gray-100">
+                              <div className="flex flex-col items-center gap-3">
+                                <div className="h-12 w-12 rounded-full bg-gray-200 flex items-center justify-center">
+                                  <Play className="h-5 w-5 text-gray-400 ml-0.5" />
+                                </div>
+                                <span className="text-sm text-gray-400">Loading video...</span>
                               </div>
                             </div>
                           )}
@@ -4319,7 +4332,7 @@ export function ReviewViewer({
                       </div>
                     )}
 
-                    {!guestMode && !showDrawingTools && (
+                    {!guestMode && (
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <DraggableReviewKloudie containerRef={containerRef} onClick={toggleAiChat} />
