@@ -393,10 +393,10 @@ export default function TeamPage() {
           {/* Members table */}
           <div className="border border-gray-200 rounded-lg overflow-hidden">
             {/* Table header */}
-            <div className="grid grid-cols-[1fr_120px_140px_40px] gap-3 px-4 py-2 bg-gray-50 border-b border-gray-200">
+            <div className="grid grid-cols-[1fr_40px] sm:grid-cols-[1fr_120px_40px] md:grid-cols-[1fr_120px_140px_40px] gap-3 px-4 py-2 bg-gray-50 border-b border-gray-200">
               <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Member</span>
-              <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Role</span>
-              <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Joined</span>
+              <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider hidden sm:block">Role</span>
+              <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider hidden md:block">Joined</span>
               <span />
             </div>
 
@@ -405,7 +405,7 @@ export default function TeamPage() {
               {members.map((member) => (
                 <div
                   key={member.id}
-                  className="grid grid-cols-[1fr_120px_140px_40px] gap-3 items-center px-4 py-3 group hover:bg-gray-50/50 transition-colors"
+                  className="grid grid-cols-[1fr_40px] sm:grid-cols-[1fr_120px_40px] md:grid-cols-[1fr_120px_140px_40px] gap-3 items-center px-4 py-3 group hover:bg-gray-50/50 transition-colors"
                 >
                   {/* Member info */}
                   <div className="flex items-center gap-3 min-w-0">
@@ -428,12 +428,12 @@ export default function TeamPage() {
                   </div>
 
                   {/* Role */}
-                  <span className="text-[12px] text-gray-500">
+                  <span className="text-[12px] text-gray-500 hidden sm:block">
                     {member.is_owner ? "Owner" : (member.role || member.user_type || "Member")}
                   </span>
 
                   {/* Joined */}
-                  <span className="text-[12px] text-gray-400">
+                  <span className="text-[12px] text-gray-400 hidden md:block">
                     {formatDate(member.joined_at) || "—"}
                   </span>
 

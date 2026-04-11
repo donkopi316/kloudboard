@@ -81,10 +81,10 @@ export function SettingsLayout({ children, currentSection, isOwner, can }: Setti
   }, [router]);
 
   return (
-    <div className="flex h-full overflow-hidden bg-[#fbfbfb]">
+    <div className="flex flex-col md:flex-row h-full overflow-hidden bg-[#fbfbfb]">
       {/* Sidebar — mirrors DriveSidebar structure */}
-      <aside className="w-[280px] h-full flex-shrink-0 p-3 pr-0 bg-[#fbfbfb]">
-        <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <aside className="w-full md:w-[280px] md:h-full flex-shrink-0 p-3 md:pr-0 bg-[#fbfbfb]">
+        <div className="max-h-[200px] md:max-h-none md:h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
           <ScrollArea className="flex-1 min-h-0">
             <div className="px-3 pt-3 pb-4">
               {settingsSections.map((section) => {
@@ -136,7 +136,7 @@ export function SettingsLayout({ children, currentSection, isOwner, can }: Setti
 
       {/* Main content — scrollable */}
       <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
-        <div className="flex-1 overflow-y-auto px-8 py-5">
+        <div className="flex-1 overflow-y-auto px-4 md:px-8 py-5">
           {children}
         </div>
       </main>
