@@ -3311,10 +3311,13 @@ export function ReviewViewer({
   };
 
   const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
+    const hrs = Math.floor(seconds / 3600);
+    const mins = Math.floor((seconds % 3600) / 60);
     const secs = Math.floor(seconds % 60);
-    const ms = Math.floor((seconds % 1) * 100);
-    return `${mins}:${secs.toString().padStart(2, "0")}.${ms.toString().padStart(2, "0")}`;
+    if (hrs > 0) {
+      return `${hrs}:${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+    }
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
   };
 
   const getReviewerName = (comment: ReviewComment) => {
@@ -4338,16 +4341,16 @@ export function ReviewViewer({
 
                 {/* Unified Bottom Controls Bar */}
                 {(hasTimestamps || hasAnnotations || isImage) && (
-                  <div className="relative flex min-w-0 flex-col border-t border-gray-200 bg-white">
+                  <div className="relative flex min-w-0 flex-col bg-gray-900">
                     {/* Seek bar - video/audio only */}
                     {hasTimestamps && (
                       <div
                         ref={seekBarRef}
-                        className="group relative h-1 cursor-pointer bg-gray-200/60 hover:h-1.5 transition-all"
+                        className="group relative h-[3px] cursor-pointer bg-white/20 hover:h-[5px] transition-all"
                         onMouseDown={handleSeekMouseDown}
                       >
                         <div
-                          className="absolute h-full bg-[#2563EB]"
+                          className="absolute h-full bg-white"
                           style={{ width: `${(currentTime / duration) * 100}%` }}
                         />
 
@@ -4364,12 +4367,12 @@ export function ReviewViewer({
                           >
                             <div
                               className={cn(
-                                "h-3 w-3 rounded-full shadow-sm transition-transform hover:scale-150",
-                                comment.resolved ? "bg-emerald-500" : "bg-amber-500",
+                                "h-2.5 w-2.5 rounded-full shadow-sm transition-transform hover:scale-150",
+                                comment.resolved ? "bg-emerald-400" : "bg-amber-400",
                                 selectedComments.has(comment.id) && (
                                   comment.resolved
-                                    ? "scale-150 ring-2 ring-emerald-500/30"
-                                    : "scale-150 ring-2 ring-amber-500/30"
+                                    ? "scale-150 ring-2 ring-emerald-400/40"
+                                    : "scale-150 ring-2 ring-amber-400/40"
                                 )
                               )}
                             />
@@ -4377,25 +4380,25 @@ export function ReviewViewer({
                         ))}
 
                         <div
-                          className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-md border border-gray-300 opacity-0 group-hover:opacity-100 transition-opacity"
+                          className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-md opacity-0 group-hover:opacity-100 transition-opacity"
                           style={{ left: `${(currentTime / duration) * 100}%` }}
                         />
                       </div>
                     )}
 
                     {/* Controls row — playback + time + zoom only (draw tools get their own row) */}
-                    <div className="relative flex min-w-0 items-center justify-between gap-2 px-2 py-2 sm:px-4">
+                    <div className="relative flex min-w-0 items-center justify-between gap-2 px-2 py-1.5 sm:px-4">
                       {/* Left: Playback controls + speed */}
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-0.5">
                         {hasTimestamps && (
                           <>
                             <Button
                               variant="ghost"
                               size="icon"
                               onClick={togglePlayPause}
-                              className="h-9 w-9 text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+                              className="h-8 w-8 text-white/90 hover:text-white hover:bg-white/10"
                             >
-                              {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
+                              {isPlaying ? <Pause className="h-4 w-4" fill="currentColor" /> : <Play className="h-4 w-4" fill="currentColor" />}
                             </Button>
 
                             <Tooltip>
@@ -4404,9 +4407,9 @@ export function ReviewViewer({
                                   variant="ghost"
                                   size="icon"
                                   onClick={skipBackward}
-                                  className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                                  className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
                                 >
-                                  <SkipBack className="h-4 w-4" />
+                                  <SkipBack className="h-3.5 w-3.5" fill="currentColor" />
                                 </Button>
                               </TooltipTrigger>
                               <TooltipContent>Back 5s</TooltipContent>
@@ -4418,15 +4421,15 @@ export function ReviewViewer({
                                   variant="ghost"
                                   size="icon"
                                   onClick={skipForward}
-                                  className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                                  className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
                                 >
-                                  <SkipForward className="h-4 w-4" />
+                                  <SkipForward className="h-3.5 w-3.5" fill="currentColor" />
                                 </Button>
                               </TooltipTrigger>
                               <TooltipContent>Forward 5s</TooltipContent>
                             </Tooltip>
 
-                            <div className="h-4 w-px bg-gray-200 mx-1.5" />
+                            <div className="h-4 w-px bg-white/20 mx-1" />
 
                             <Tooltip>
                               <TooltipTrigger asChild>
@@ -4434,25 +4437,25 @@ export function ReviewViewer({
                                   variant="ghost"
                                   size="icon"
                                   onClick={toggleMute}
-                                  className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                                  className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
                                 >
-                                  {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                                  {isMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
                                 </Button>
                               </TooltipTrigger>
                               <TooltipContent>{isMuted ? "Unmute" : "Mute"}</TooltipContent>
                             </Tooltip>
 
-                            <div className="h-4 w-px bg-gray-200 mx-1.5" />
+                            <div className="h-4 w-px bg-white/20 mx-1" />
 
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  className="text-gray-500 hover:text-gray-900 hover:bg-gray-100 text-xs px-2 gap-1"
+                                  className="text-white/70 hover:text-white hover:bg-white/10 text-xs px-2 gap-1"
                                 >
                                   {playbackSpeed}x
-                                  <ChevronDown className="h-3 w-3 text-gray-400" />
+                                  <ChevronDown className="h-3 w-3 text-white/50" />
                                 </Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="start" className="w-32 bg-white border-[#E4E7EB]">
@@ -4472,21 +4475,18 @@ export function ReviewViewer({
                                 ))}
                               </DropdownMenuContent>
                             </DropdownMenu>
+
+                            <div className="h-4 w-px bg-white/20 mx-1" />
+
+                            <span className="text-xs text-white/60 tabular-nums px-1">
+                              {formatTime(currentTime)} <span className="text-white/30">/</span> {formatTime(duration)}
+                            </span>
                           </>
                         )}
                       </div>
 
-                      {/* Center: Timecode pill (absolute positioned) */}
-                      {hasTimestamps && (
-                        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-                          <span className="inline-flex items-center px-3 py-1 rounded-full bg-gray-100 text-sm font-mono font-medium text-gray-700 tabular-nums">
-                            {formatTime(currentTime)} / {formatTime(duration)}
-                          </span>
-                        </div>
-                      )}
-
                       {/* Right: Zoom + fullscreen */}
-                      <div className="flex items-center gap-1 ml-auto">
+                      <div className="flex items-center gap-0.5 ml-auto">
                         {/* Zoom controls */}
                         {(isImage || isVideo) && (
                           <>
@@ -4496,15 +4496,15 @@ export function ReviewViewer({
                                   variant="ghost"
                                   size="icon"
                                   onClick={handleZoomOut}
-                                  className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                                  className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
                                 >
-                                  <ZoomOut className="h-4 w-4" />
+                                  <ZoomOut className="h-3.5 w-3.5" />
                                 </Button>
                               </TooltipTrigger>
                               <TooltipContent>Zoom Out</TooltipContent>
                             </Tooltip>
 
-                            <span className="text-[11px] text-gray-400 font-medium w-10 text-center tabular-nums">
+                            <span className="text-[11px] text-white/50 font-medium w-10 text-center tabular-nums">
                               {Math.round(zoom * 100)}%
                             </span>
 
@@ -4514,15 +4514,15 @@ export function ReviewViewer({
                                   variant="ghost"
                                   size="icon"
                                   onClick={handleZoomIn}
-                                  className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                                  className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
                                 >
-                                  <ZoomIn className="h-4 w-4" />
+                                  <ZoomIn className="h-3.5 w-3.5" />
                                 </Button>
                               </TooltipTrigger>
                               <TooltipContent>Zoom In</TooltipContent>
                             </Tooltip>
 
-                            <div className="h-4 w-px bg-gray-200 mx-1.5" />
+                            <div className="h-4 w-px bg-white/20 mx-1" />
 
                             <Tooltip>
                               <TooltipTrigger asChild>
@@ -4530,9 +4530,9 @@ export function ReviewViewer({
                                   variant="ghost"
                                   size="icon"
                                   onClick={handleResetView}
-                                  className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                                  className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
                                 >
-                                  <RotateCcw className="h-4 w-4" />
+                                  <RotateCcw className="h-3.5 w-3.5" />
                                 </Button>
                               </TooltipTrigger>
                               <TooltipContent>Reset View</TooltipContent>
@@ -4547,9 +4547,9 @@ export function ReviewViewer({
                               variant="ghost"
                               size="icon"
                               onClick={toggleFullscreen}
-                              className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                              className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
                             >
-                              {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+                              {isFullscreen ? <Minimize className="h-3.5 w-3.5" /> : <Maximize className="h-3.5 w-3.5" />}
                             </Button>
                           </TooltipTrigger>
                           <TooltipContent>{isFullscreen ? "Exit Fullscreen" : "Fullscreen"}</TooltipContent>
@@ -4560,13 +4560,13 @@ export function ReviewViewer({
 
                     {/* Full-width draw toolbar — avoids clipping colors/tools in narrow modals */}
                     {hasAnnotations && showDrawingTools && (
-                      <div className="flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-2 border-t border-[#E4E7EB] bg-gray-50/60 px-2 py-2 sm:px-3 sm:py-2.5 [scrollbar-width:thin]">
+                      <div className="flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-2 border-t border-white/10 bg-gray-800 px-2 py-2 sm:px-3 sm:py-2.5 [scrollbar-width:thin]">
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <button
                               type="button"
                               onClick={() => closeDrawingTools()}
-                              className="h-7 w-7 shrink-0 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 transition-all"
+                              className="h-7 w-7 shrink-0 rounded-md flex items-center justify-center text-white/40 hover:text-white/80 transition-all"
                             >
                               <ChevronLeft className="h-4 w-4" />
                             </button>
@@ -4574,11 +4574,11 @@ export function ReviewViewer({
                           <TooltipContent>Close</TooltipContent>
                         </Tooltip>
 
-                        <span className="hidden text-[11px] text-gray-400 md:inline shrink-0">
+                        <span className="hidden text-[11px] text-white/40 md:inline shrink-0">
                           {drawingTool ? "Click and drag to draw on the image." : "Click the image to drop a pin comment."}
                         </span>
 
-                        <div className="h-5 w-px shrink-0 bg-gray-200 hidden sm:block" />
+                        <div className="h-5 w-px shrink-0 bg-white/15 hidden sm:block" />
 
                         <div className="flex shrink-0 items-center gap-0.5">
                           {([
@@ -4595,8 +4595,8 @@ export function ReviewViewer({
                                   className={cn(
                                     "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
                                     drawingTool === tool
-                                      ? "bg-gray-200 text-gray-900"
-                                      : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                                      ? "bg-white/20 text-white"
+                                      : "text-white/50 hover:text-white/80 hover:bg-white/10"
                                   )}
                                 >
                                   {icon}
@@ -4607,7 +4607,7 @@ export function ReviewViewer({
                           ))}
                         </div>
 
-                        <div className="h-5 w-px shrink-0 bg-gray-200" />
+                        <div className="h-5 w-px shrink-0 bg-white/15" />
 
                         <div className="flex shrink-0 flex-wrap items-center justify-center gap-1">
                           {COLORS.map((color) => (
@@ -4625,7 +4625,7 @@ export function ReviewViewer({
                               className={cn(
                                 "h-5 w-5 shrink-0 rounded-full transition-all hover:cursor-pointer",
                                 drawingColor === color
-                                  ? "outline-2 outline-gray-900 outline-offset-2"
+                                  ? "outline-2 outline-white outline-offset-2"
                                   : "hover:scale-110"
                               )}
                               style={{ backgroundColor: color }}
@@ -4633,7 +4633,7 @@ export function ReviewViewer({
                           ))}
                         </div>
 
-                        <div className="h-5 w-px shrink-0 bg-gray-200" />
+                        <div className="h-5 w-px shrink-0 bg-white/15" />
 
                         <div className="flex shrink-0 items-center gap-0.5">
                           <Tooltip>
@@ -4642,7 +4642,7 @@ export function ReviewViewer({
                                 type="button"
                                 onClick={handleUndo}
                                 disabled={historyIndex < 0}
-                                className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-25 disabled:pointer-events-none transition-all"
+                                className="h-7 w-7 rounded-md flex items-center justify-center text-white/50 hover:text-white/80 hover:bg-white/10 disabled:opacity-25 disabled:pointer-events-none transition-all"
                               >
                                 <Undo2 className="h-3.5 w-3.5" />
                               </button>
@@ -4655,7 +4655,7 @@ export function ReviewViewer({
                                 type="button"
                                 onClick={handleRedo}
                                 disabled={historyIndex >= annotationHistory.length - 1}
-                                className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-25 disabled:pointer-events-none transition-all"
+                                className="h-7 w-7 rounded-md flex items-center justify-center text-white/50 hover:text-white/80 hover:bg-white/10 disabled:opacity-25 disabled:pointer-events-none transition-all"
                               >
                                 <Redo2 className="h-3.5 w-3.5" />
                               </button>
