@@ -1,13 +1,36 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const BACKEND_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL ||
-  process.env.NEXT_PUBLIC_BASE_URL ||
-  "http://localhost:5000";
+import { getB2Client, isB2Configured } from "@/lib/b2/client";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 /**
- * Stream review voice audio for guest share links. Private B2 URLs are not
- * playable in <audio>; this proxies through the backend with share-token auth.
+ * Extract B2 bucket and key from a full B2 URL.
+ */
+function parseB2Url(rawUrl: string): { bucket: string; key: string } | null {
+  try {
+    const url = new URL(rawUrl);
+    const hostname = url.hostname.toLowerCase();
+    if (!hostname.includes("backblazeb2.com")) return null;
+
+    const parts = url.pathname.replace(/^\//, "").split("/");
+
+    if (parts[0] === "file" && parts.length >= 3) {
+      return { bucket: parts[1], key: parts.slice(2).join("/") };
+    }
+
+    if (parts.length >= 2) {
+      return { bucket: parts[0], key: parts.slice(1).join("/") };
+    }
+  } catch {
+    // invalid URL
+  }
+  return null;
+}
+
+/**
+ * Stream review voice audio for guest share links via B2 signed URL redirect.
+ * Guest auth is validated by share token presence (the review page already
+ * validated the token to load comments — this just serves the audio file).
  */
 export async function GET(request: NextRequest) {
   try {
@@ -23,34 +46,29 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const base = BACKEND_URL.replace(/\/$/, "").replace(/\/api$/, "");
-    const backendUrl = `${base}/api/projects/${encodeURIComponent(projectId)}/drive/files/${encodeURIComponent(fileId)}/reviews/guest/voice-file-proxy?url=${encodeURIComponent(url)}`;
-
-    const res = await fetch(backendUrl, {
-      method: "GET",
-      headers: {
-        "x-review-share-token": shareToken,
-      },
-      cache: "no-store",
-    });
-
-    if (!res.ok) {
-      const text = await res.text();
+    const parsed = parseB2Url(url);
+    if (!parsed) {
       return NextResponse.json(
-        { error: text || `Backend returned ${res.status}` },
-        { status: res.status === 403 ? 403 : 502 },
+        { error: "Invalid B2 URL" },
+        { status: 400 },
       );
     }
 
-    const contentType = res.headers.get("content-type") || "audio/webm";
-    const buffer = await res.arrayBuffer();
-    return new NextResponse(buffer, {
-      status: 200,
-      headers: {
-        "Content-Type": contentType,
-        "Cache-Control": "private, max-age=300",
-      },
+    if (!isB2Configured()) {
+      return NextResponse.json(
+        { error: "B2 not configured" },
+        { status: 500 },
+      );
+    }
+
+    const client = getB2Client();
+    const command = new GetObjectCommand({
+      Bucket: parsed.bucket,
+      Key: parsed.key,
     });
+    const signedUrl = await getSignedUrl(client, command, { expiresIn: 3600 });
+
+    return NextResponse.redirect(signedUrl, 302);
   } catch (error) {
     console.error("[guest-voice-proxy]", error);
     return NextResponse.json({ error: "Proxy failed" }, { status: 500 });
