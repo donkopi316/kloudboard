@@ -212,7 +212,7 @@ function DashboardLayoutInner({
   }, [toggle, isOnKloudie]);
 
   return (
-    <div className={cn("h-screen w-screen flex overflow-hidden bg-[#0f1117] p-1.5 transition-[padding] duration-300", mode === "hidden" ? "pl-1.5" : "pl-0")}>
+    <div className={cn("h-screen w-screen flex overflow-hidden bg-[hsl(var(--sidebar))] p-1.5 transition-[padding] duration-300", mode === "hidden" ? "pl-1.5" : "pl-0")}>
       <div className="transition-all duration-300 ease-in-out min-w-0" style={{ width: mode === "hidden" ? 0 : undefined }}>
         <DashboardSidebar
           projects={projects}
