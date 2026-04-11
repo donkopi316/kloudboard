@@ -212,7 +212,7 @@ function DashboardLayoutInner({
   }, [toggle, isOnKloudie]);
 
   return (
-    <div className={cn("h-screen w-screen flex overflow-hidden transition-[padding] duration-300")} style={{ background: "var(--bg-base)" }}>
+    <div className={cn("h-screen w-screen flex overflow-hidden bg-[#0f1117] p-1.5 transition-[padding] duration-300", mode === "hidden" ? "pl-1.5" : "pl-0")}>
       <div className="transition-all duration-300 ease-in-out min-w-0" style={{ width: mode === "hidden" ? 0 : undefined }}>
         <DashboardSidebar
           projects={projects}
@@ -222,7 +222,7 @@ function DashboardLayoutInner({
         />
       </div>
 
-      <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden transition-[margin] duration-300" style={{ background: "var(--bg-base)" }}>
+      <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-xl bg-[#fafbfc] shadow-lg shadow-black/5 transition-[margin] duration-300">
         {mode === "hidden" && (
           <button
             type="button"
@@ -248,7 +248,7 @@ function DashboardLayoutInner({
         )}
       >
         {showMainAiPanel && (
-          <div className="w-[340px] h-full overflow-hidden border-l border-[var(--theme-border)]" style={{ background: "var(--bg-base)" }}>
+          <div className="w-[340px] h-full overflow-hidden rounded-xl bg-[#fafbfc] shadow-lg shadow-black/5">
             <Suspense fallback={null}>
               <GlobalAiChatPanel />
             </Suspense>
