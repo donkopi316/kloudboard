@@ -2,10 +2,8 @@
 
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 
-import { lazy, Suspense } from "react";
 import { apiFetch, nestHttpErrorMessage } from "@/lib/api-client";
 import { useRouter, useSearchParams } from "next/navigation";
-import { BarChart3, Home } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 import {
@@ -34,10 +32,6 @@ import { dispatchSocialChannelStatsUpdated } from "@/lib/social/stats-events";
 import { useNotificationsApi } from "@/hooks/use-notifications-api";
 import { resolveSocialOAuthErrorToast } from "@/lib/social-oauth-error-toast";
 import { openNangoConnect, openYoutubeNangoConnect } from "@/lib/youtube-nango-connect";
-
-const AnalyticsEmbed = lazy(() =>
-  import("@/app/(dashboard)/analytics/page").then((mod) => ({ default: mod.AnalyticsEmbed }))
-);
 
 /** POST /api/social/stats/:platform — include project so the backend picks the right social_connections row. */
 function socialStatsRefreshUrl(platform: SocialPlatform, projectId: string, twitterForce: boolean): string {
@@ -1354,52 +1348,10 @@ export default function DashboardPage() {
   );
 
 
-  const homeTab = searchParams.get("tab") === "analytics" ? "analytics" as const : "overview" as const;
-
-  const homeTabToggle = (
-    <div className="flex items-center gap-0.5 rounded-lg bg-gray-100 p-0.5">
-      <button
-        onClick={() => router.replace("/dashboard", { scroll: false })}
-        className={cn(
-          "flex items-center gap-1.5 h-7 px-3 rounded-md text-[12px] font-medium transition-all",
-          homeTab === "overview"
-            ? "bg-white text-gray-900 shadow-sm"
-            : "text-gray-500 hover:text-gray-700"
-        )}
-      >
-        <Home className="h-3.5 w-3.5" />
-        Overview
-      </button>
-      <button
-        onClick={() => router.replace("/dashboard?tab=analytics", { scroll: false })}
-        className={cn(
-          "flex items-center gap-1.5 h-7 px-3 rounded-md text-[12px] font-medium transition-all",
-          homeTab === "analytics"
-            ? "bg-white text-gray-900 shadow-sm"
-            : "text-gray-500 hover:text-gray-700"
-        )}
-      >
-        <BarChart3 className="h-3.5 w-3.5" />
-        Analytics
-      </button>
-    </div>
-  );
-
-  if (homeTab === "analytics") {
-    return (
-      <PageLayout>
-        <PageNavbar title={homeTabToggle} />
-        <Suspense fallback={<div className="flex-1 flex items-center justify-center text-sm text-gray-400">Loading...</div>}>
-          <AnalyticsEmbed />
-        </Suspense>
-      </PageLayout>
-    );
-  }
-
   return (
     <PageLayout>
       <PageNavbar
-        title={homeTabToggle}
+        title="Dashboard"
         actions={
           process.env.NODE_ENV === "development" &&
             !isOwner &&

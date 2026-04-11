@@ -19,7 +19,6 @@ const nextConfig: NextConfig = {
       },
       // Absorbed routes → new tab locations
       { source: "/tasks", destination: "/board?tab=tasks", permanent: false },
-      { source: "/analytics", destination: "/dashboard?tab=analytics", permanent: false },
       { source: "/memory", destination: "/kloudie?tab=memory", permanent: false },
     ];
   },

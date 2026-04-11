@@ -87,8 +87,7 @@ function formatPlatformMetricValue(v: unknown): string {
   return String(v);
 }
 
-/** Embeddable analytics content without page chrome (used by Dashboard Home) */
-export function AnalyticsEmbed() {
+export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
   const [connections, setConnections] = useState<SocialConnection[]>([]);
   const [stats, setStats] = useState<Record<string, SocialChannelStats>>({});
@@ -898,8 +897,27 @@ export function AnalyticsEmbed() {
   }, [allHistoricalStats, connections, filteredConnectionsForStats, stats, selectedPlatformsForStats, activeTimePeriod]);
 
   return (
-    <>
-      <div className="flex-1 overflow-auto p-6">
+    <PageLayout>
+      <PageNavbar
+        title="Platform Analytics"
+        breadcrumbs={[
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Platform Analytics" },
+        ]}
+        actions={
+          hasConnections ? (
+            <Button
+              size="sm"
+              className="h-8 gap-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-white text-xs"
+              onClick={() => setShowConnectModal(true)}
+            >
+              <Settings className="h-3.5 w-3.5" />
+              Manage Channels
+            </Button>
+          ) : null
+        }
+      />
+      <PageContent>
         <div className="space-y-4">
           {/* KPI Stat Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -1212,7 +1230,7 @@ export function AnalyticsEmbed() {
             </div>
           )}
         </div>
-      </div>
+      </PageContent>
 
       <ConnectSocialsModal
         open={showConnectModal}
@@ -1221,23 +1239,6 @@ export function AnalyticsEmbed() {
         onConnect={handleConnect}
         onDisconnect={handleDisconnect}
       />
-    </>
-  );
-}
-
-export default function AnalyticsPage() {
-  return (
-    <PageLayout>
-      <PageNavbar
-        title="Platform Analytics"
-        breadcrumbs={[
-          { label: "Dashboard", href: "/dashboard" },
-          { label: "Platform Analytics" },
-        ]}
-      />
-      <PageContent>
-        <AnalyticsEmbed />
-      </PageContent>
     </PageLayout>
   );
 }
