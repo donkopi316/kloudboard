@@ -171,7 +171,7 @@ interface MessageComposerProps {
     title?: string | null;
   }) => void;
   /** Handler for sending a voice message. Receives the audio blob and duration. */
-  onSendVoice?: (blob: Blob, duration: number) => void;
+  onSendVoice?: (blob: Blob, duration: number) => Promise<void> | void;
   onTyping?: () => void;
   sending: boolean;
   channel: ChatChannelWithMembers;
@@ -725,7 +725,7 @@ export function MessageComposer({
                   if (!onSendVoice) return;
                   setVoiceUploading(true);
                   try {
-                    onSendVoice(blob, duration);
+                    await onSendVoice(blob, duration);
                   } finally {
                     setVoiceUploading(false);
                     setIsVoiceRecording(false);
