@@ -853,10 +853,10 @@ export function DashboardSidebar({
                     <button
                       key="search"
                       onClick={() => setSearchOpen(true)}
-                      className="w-full flex items-center justify-center h-9 rounded-lg text-[13px] transition-colors duration-150 text-[var(--sidebar-foreground)] hover:text-[var(--sidebar-primary)] hover:bg-[var(--sidebar-accent)]"
+                      className="w-full flex items-center justify-center h-10 rounded-xl text-[13px] transition-all duration-150 text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] active:bg-white/[0.1]"
                     >
                       <span className="inline-flex size-9 shrink-0 items-center justify-center">
-                        <Search size={18} strokeWidth={1.5} className="opacity-70" />
+                        <Search size={18} strokeWidth={1.25} className="opacity-70" />
                       </span>
                     </button>
                   );
@@ -867,15 +867,13 @@ export function DashboardSidebar({
                     </Tooltip>
                   );
                 }
-                // Expanded mode: render as input-like search bar (Linear pattern)
                 return (
                   <button
                     key="search"
                     onClick={() => setSearchOpen(true)}
-                    className="w-full flex items-center gap-2.5 h-8 rounded-lg px-3 text-[13px] text-[var(--sidebar-foreground)] transition-colors duration-150 hover:bg-[var(--sidebar-accent)] mb-1"
-                    style={{ background: "rgba(255,255,255,0.04)" }}
+                    className="w-full flex items-center gap-2.5 h-10 rounded-xl px-3 text-[13px] transition-all duration-150 text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] active:bg-white/[0.1]"
                   >
-                    <Search size={15} strokeWidth={1.5} className="shrink-0 opacity-50" />
+                    <Search size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
                     <span className="flex-1 text-left truncate">Search</span>
                     <span className="text-[10px] font-normal opacity-40 tracking-wide">{item.shortcut}</span>
                   </button>
