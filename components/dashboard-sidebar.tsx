@@ -609,6 +609,7 @@ export function DashboardSidebar({
 
   const allNavItems: Array<NavEntry> = [
       { icon: Home, label: "Home", path: "/dashboard", permissionKey: "page_dashboard", tabKey: "" },
+      { icon: Search, label: "Search", action: "search", shortcut: isMac ? "⌘K" : "Ctrl+K" },
       {
         icon: MessageSquare,
         label: "Chat",
