@@ -609,7 +609,6 @@ export function DashboardSidebar({
 
   const allNavItems: Array<NavEntry> = [
       { icon: Home, label: "Home", path: "/dashboard", permissionKey: "page_dashboard", tabKey: "" },
-      { divider: true },
       {
         icon: MessageSquare,
         label: "Chat",
@@ -618,7 +617,6 @@ export function DashboardSidebar({
         permissionKey: "page_chat",
         tabKey: "chat",
       },
-      { divider: true },
       { icon: BoardIcon, label: "Board", path: "/board", permissionKey: "page_board", tabKey: "board" },
       { icon: CalendarDays, label: "Calendar", path: "/calendar", permissionKey: "page_calendar", tabKey: "calendar" },
       {
@@ -630,13 +628,11 @@ export function DashboardSidebar({
         permissionKey: "page_drive",
         tabKey: "drive",
       },
-      { divider: true },
       { icon: LineChart, label: "Economy", path: "/economy", permissionKey: "page_economy", tabKey: "economy", children: [
         { icon: DollarSign, label: "Income", path: "/income", permissionKey: "page_economy" },
         { icon: Receipt, label: "Expenses", path: "/expenses", permissionKey: "page_economy" },
         { icon: Wallet, label: "Payouts", path: "/payouts", permissionKey: "page_economy" },
       ] },
-      { divider: true },
       { icon: Sparkles, label: "Kloudie", path: "/kloudie", tabKey: "kloudie", badge: "Soon" },
     ];
 
@@ -835,7 +831,7 @@ export function DashboardSidebar({
 
         {/* Main Navigation */}
         <div className={cn("flex-1 overflow-y-auto pt-1 pb-3", panelCompact ? "px-0" : "px-2.5")}>
-          <div>
+          <div className="space-y-0.5">
             {navItems.map((item, index) => {
               if ('divider' in item) {
                 return <div key={`divider-${index}`} className={panelCompact ? "h-3" : "h-3"} />;
