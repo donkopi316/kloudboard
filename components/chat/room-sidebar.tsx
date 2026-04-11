@@ -626,11 +626,16 @@ export function RoomSidebar({
     (e: React.MouseEvent) => {
       // Only trigger on direct clicks on the background, not on channels/buttons
       if ((e.target as HTMLElement).closest("button, [role='menuitem'], [data-channel-item]")) return;
+      // No actionable items → suppress the native menu but don't show an empty dropdown.
+      if (!(can("chat_create_channels") && isOwner)) {
+        e.preventDefault();
+        return;
+      }
       e.preventDefault();
       setBgContextMenuPos({ x: e.clientX, y: e.clientY });
       setBgContextMenuOpen(true);
     },
-    []
+    [can, isOwner]
   );
 
   const handleToggleStarFromMenu = useCallback(async (channel: ChatChannelWithMembers) => {
@@ -660,14 +665,36 @@ export function RoomSidebar({
         { method: "DELETE" }
       );
       if (!res.ok) {
-        const t = await res.text();
-        throw new Error(t || res.statusText);
+        const body = await res.text();
+        console.error("[deleteChannel] backend error", {
+          status: res.status,
+          statusText: res.statusText,
+          body,
+        });
+        let errorMessage = `${res.status} ${res.statusText}`;
+        try {
+          const parsed = JSON.parse(body);
+          errorMessage = parsed.error || parsed.message || errorMessage;
+        } catch {
+          if (body) errorMessage = body;
+        }
+        toast({
+          title: "Failed to delete channel",
+          description: errorMessage,
+          variant: "destructive",
+        });
+        return;
       }
       setChannelToDelete(null);
       onChannelsRefresh();
       toast({ title: "Channel deleted", description: `"${channelToDelete.name}" has been removed.` });
-    } catch {
-      toast({ title: "Error", description: "Failed to delete channel", variant: "destructive" });
+    } catch (err) {
+      console.error("[deleteChannel] request failed", err);
+      toast({
+        title: "Failed to delete channel",
+        description: err instanceof Error ? err.message : "Network error",
+        variant: "destructive",
+      });
     } finally {
       setDeleteChannelLoading(false);
     }
@@ -891,7 +918,7 @@ export function RoomSidebar({
                         <TooltipContent side="top" className="text-xs">New category</TooltipContent>
                       </Tooltip>
                     )}
-                    {can("chat_create_channels") && (
+                    {can("chat_create_channels") && isOwner && (
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <button
@@ -1206,7 +1233,7 @@ export function RoomSidebar({
           sideOffset={2}
           className="w-48"
         >
-          {can("chat_create_channels") && (
+          {can("chat_create_channels") && isOwner && (
             <DropdownMenuItem
               onClick={() => {
                 setBgContextMenuOpen(false);

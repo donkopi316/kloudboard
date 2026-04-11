@@ -15,7 +15,7 @@ import {
 import { fromDbPermissions } from "@/lib/permissions/legacy-compat";
 import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-permissions";
 import { useAuth } from "@/contexts/auth-context";
-import { getAccessToken } from "@/lib/utils/token";
+import { apiFetch } from "@/lib/api-client";
 
 // ---------------------------------------------------------------------------
 // Shared types
@@ -63,10 +63,8 @@ export async function fetchPermissionsForUser(
   projectId: string,
   _userId: string,
 ): Promise<PermissionsFetchResult> {
-  const token = getAccessToken();
-  const res = await fetch(`/api/projects/${projectId}/member-permissions`, {
+  const res = await apiFetch(`/api/projects/${projectId}/member-permissions`, {
     credentials: "include",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
 
   if (!res.ok) {

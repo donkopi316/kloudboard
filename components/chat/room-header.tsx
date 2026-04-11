@@ -162,12 +162,37 @@ export function RoomHeader({
     setDeleteLoading(true);
     try {
       const res = await apiFetch(`/api/projects/${projectId}/chat/channels/${channel.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const body = await res.text();
+        console.error("[deleteChannel] backend error", {
+          status: res.status,
+          statusText: res.statusText,
+          body,
+        });
+        let errorMessage = `${res.status} ${res.statusText}`;
+        try {
+          const parsed = JSON.parse(body);
+          errorMessage = parsed.error || parsed.message || errorMessage;
+        } catch {
+          if (body) errorMessage = body;
+        }
+        toast({
+          title: "Failed to delete channel",
+          description: errorMessage,
+          variant: "destructive",
+        });
+        return;
+      }
       toast({ title: "Channel deleted" });
       setDeleteOpen(false);
       onChannelUpdated?.();
-    } catch {
-      toast({ title: "Error", description: "Failed to delete channel", variant: "destructive" });
+    } catch (err) {
+      console.error("[deleteChannel] request failed", err);
+      toast({
+        title: "Failed to delete channel",
+        description: err instanceof Error ? err.message : "Network error",
+        variant: "destructive",
+      });
     } finally {
       setDeleteLoading(false);
     }
