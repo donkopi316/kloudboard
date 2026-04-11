@@ -154,23 +154,16 @@ function DraggableReviewKloudie({ containerRef, onClick }: DraggableReviewKloudi
     setPos({ x, y });
   }, [containerRef]);
 
-  // Reposition on resize so it stays inside bounds
+  // Reposition on resize — always pin to bottom-right of container
   useEffect(() => {
     function handleResize() {
-      setPos(prev => {
-        const container = containerRef.current;
-        if (!container || !prev) return prev;
-        const w = container.clientWidth;
-        const h = container.clientHeight;
-        const x = Math.min(
-          Math.max(REVIEW_KLOUDIE_PADDING, prev.x),
-          w - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING
-        );
-        const y = Math.min(
-          Math.max(REVIEW_KLOUDIE_PADDING, prev.y),
-          h - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING
-        );
-        return { x, y };
+      const container = containerRef.current;
+      if (!container) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      setPos({
+        x: w - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING,
+        y: h - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING,
       });
     }
 
