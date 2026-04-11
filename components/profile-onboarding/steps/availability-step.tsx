@@ -45,7 +45,7 @@ function TimeSelect({
   const label = TIME_OPTIONS.find((t) => t.value === value)?.label || value;
   return (
     <Select value={value} onValueChange={onValueChange}>
-      <SelectTrigger className={cn("h-8 text-xs w-[100px] border-[#E4E7EB]", className)}>
+      <SelectTrigger className={cn("h-8 text-xs w-[100px] border-zinc-200", className)}>
         <SelectValue>{label}</SelectValue>
       </SelectTrigger>
       <SelectContent className="max-h-48 data-[state=closed]:!animate-none">
@@ -88,7 +88,7 @@ export function AvailabilityStep({ formData, updateField, hideTimezone }: Availa
                 variant="outline"
                 role="combobox"
                 aria-expanded={tzOpen}
-                className="w-full justify-between h-10 rounded-lg border-[#E4E7EB] bg-white px-3 text-sm font-normal hover:bg-white"
+                className="w-full justify-between h-10 rounded-lg border-zinc-200 bg-white px-3 text-sm font-normal hover:bg-white"
               >
                 <span className="truncate text-gray-700">
                   {selectedTzLabel}
@@ -97,10 +97,10 @@ export function AvailabilityStep({ formData, updateField, hideTimezone }: Availa
               </Button>
             </PopoverTrigger>
             <PopoverContent
-              className="w-[--radix-popover-trigger-width] p-0 rounded-lg border-[#E4E7EB] bg-white shadow-lg"
+              className="w-[--radix-popover-trigger-width] p-0 rounded-lg border-zinc-200 bg-white shadow-lg"
               align="start"
             >
-              <Command className="rounded-lg bg-white [&_[cmdk-input-wrapper]]:border-[#E4E7EB]">
+              <Command className="rounded-lg bg-white [&_[cmdk-input-wrapper]]:border-zinc-200">
                 <CommandInput placeholder="Search timezone..." />
                 <CommandList className="max-h-[220px] p-1">
                   <CommandEmpty className="py-3 text-center text-xs text-gray-400">No timezone found.</CommandEmpty>
@@ -138,7 +138,7 @@ export function AvailabilityStep({ formData, updateField, hideTimezone }: Availa
         <label className="text-xs font-medium text-gray-500">
           Working hours
         </label>
-        <div className="border border-[#E4E7EB] rounded-lg overflow-hidden divide-y divide-[#E4E7EB]">
+        <div className="border border-zinc-200 rounded-lg overflow-hidden divide-y divide-[#E4E7EB]">
           {DAYS_OF_WEEK.map(({ key, short }) => {
             const day = formData.availability[key];
             return (

@@ -383,14 +383,14 @@ export function TemplateManagementDialog({
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl max-h-[85vh] flex flex-col">
+      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl max-h-[85vh] flex flex-col">
         <DialogTitle className="sr-only">{isEditMode ? 'Edit' : 'New'} Template</DialogTitle>
         <DialogDescription className="sr-only">
           {isEditMode ? 'Edit permission template' : 'Create a new permission template'}
         </DialogDescription>
 
         {/* Header */}
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB] shrink-0">
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200 shrink-0">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
             <SlidersHorizontal className="h-4 w-4 text-gray-500" />
           </div>
@@ -416,7 +416,7 @@ export function TemplateManagementDialog({
                 value={templateName}
                 onChange={(e) => setTemplateName(e.target.value)}
                 disabled={loading}
-                className="h-10 border-[#E4E7EB] rounded-xl"
+                className="h-10 border-zinc-200 rounded-xl"
               />
             </div>
 
@@ -448,7 +448,7 @@ export function TemplateManagementDialog({
             </div>
 
             {/* Permissions */}
-            <div className="border-t border-[#E4E7EB] pt-4">
+            <div className="border-t border-zinc-200 pt-4">
               <PermissionEditor
                 permissions={permissions}
                 tier={userType}
@@ -466,7 +466,7 @@ export function TemplateManagementDialog({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between shrink-0">
+        <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-between shrink-0">
           {hasUnsavedChanges ? (
             <p className="text-xs text-amber-600 font-medium">Unsaved changes</p>
           ) : (

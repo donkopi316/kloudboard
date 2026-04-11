@@ -19,6 +19,7 @@ import {
   Loader2,
   User,
   ChevronDown,
+  ChevronRight,
   Plus,
   Check,
   CheckCircle,
@@ -32,9 +33,16 @@ import {
   Lock,
   FolderOpen,
   Gift,
-  PanelLeftClose,
-  PanelLeftOpen,
+  CheckSquare,
+  BarChart3,
+  LayoutTemplate,
+  DollarSign,
+  Receipt,
+  Wallet,
+  Brain,
+  Users,
 } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import { BoardIcon } from "@/components/icons/board-icon";
 import { cn, getCurrentUserId } from "@/lib/utils";
 import { canCreateIndependentProjectFromProjectList } from "@/lib/project-creation-eligibility";
@@ -85,7 +93,7 @@ function NavLinkPendingIndicator() {
       )}
       aria-hidden
     >
-      <Loader2 className="h-3.5 w-3.5 animate-spin text-white/75" />
+      <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--sidebar-foreground)]" />
     </span>
   );
 }
@@ -134,8 +142,8 @@ function DashboardSidebarNavLink({
     const inactiveEl = (
       <div
         className={cn(
-          "w-full flex items-center h-10 rounded-lg text-[13px] text-gray-600 cursor-not-allowed select-none",
-          compact ? "justify-center px-0" : "gap-2 px-3"
+          "w-full flex items-center h-9 rounded-lg text-[13px] text-[var(--sidebar-foreground)] opacity-40 cursor-not-allowed select-none",
+          compact ? "justify-center px-0" : "gap-2.5 px-3"
         )}
         aria-disabled
         title={compact ? undefined : "You don't have access"}
@@ -151,13 +159,13 @@ function DashboardSidebarNavLink({
       >
         {compact ? (
           <span className="inline-flex size-9 shrink-0 items-center justify-center">
-            <Icon size={18} strokeWidth={1.25} className="opacity-50" />
+            <Icon size={18} strokeWidth={1.5} className="opacity-40" />
           </span>
         ) : (
           <>
-            <Icon size={18} strokeWidth={1.25} className="shrink-0 opacity-50" />
+            <Icon size={18} strokeWidth={1.5} className="shrink-0 opacity-40" />
             <span className="flex-1 truncate">{label}</span>
-            <Lock className="size-3.5 shrink-0 opacity-50" aria-hidden />
+            <Lock className="size-3 shrink-0 opacity-40" aria-hidden />
           </>
         )}
       </div>
@@ -198,25 +206,25 @@ function DashboardSidebarNavLink({
       onMouseEnter={prefetchRoute}
       onFocus={prefetchRoute}
       className={cn(
-        "w-full flex items-center h-10 rounded-xl text-[13px] transition-all duration-150 relative",
+        "w-full flex items-center h-9 rounded-lg text-[13px] transition-colors duration-150 relative",
         compact ? "justify-center px-0" : "gap-2.5 px-3",
         active
-          ? "bg-white/[0.1] text-white font-medium shadow-sm shadow-white/[0.03]"
-          : "text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] active:bg-white/[0.1]"
+          ? "bg-[var(--sidebar-accent)] text-white font-medium"
+          : "text-[var(--sidebar-foreground)] hover:text-[var(--sidebar-primary)] hover:bg-[var(--sidebar-accent)]"
       )}
     >
       {compact ? (
         <>
           <span className="relative inline-flex size-9 shrink-0 items-center justify-center">
-            <Icon size={18} strokeWidth={1.25} className={cn(active ? "opacity-100" : "opacity-70")} />
+            <Icon size={18} strokeWidth={1.5} className={cn(active ? "opacity-100" : "opacity-70")} />
             {typeof badge === "number" && badge > 0 && (
               <span
-                className="pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-[#3B82F6] ring-2 ring-[#1a1a2e] animate-pulse"
+                className="pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-[var(--brand-primary)] ring-2 ring-[hsl(var(--sidebar))] animate-pulse"
                 aria-label={`${badge} unread`}
               />
             )}
             {typeof badge === "string" && (
-              <span className="pointer-events-none absolute -right-0.5 -top-1 max-w-[30px] truncate text-[8px] font-semibold leading-none text-blue-200 bg-white/15 px-0.5 py-px rounded">
+              <span className="pointer-events-none absolute -right-0.5 -top-1 max-w-[30px] truncate text-[8px] font-semibold leading-none text-indigo-300 bg-indigo-500/15 px-0.5 py-px rounded">
                 {badge}
               </span>
             )}
@@ -227,20 +235,20 @@ function DashboardSidebarNavLink({
         </>
       ) : (
         <>
-          <Icon size={18} strokeWidth={1.25} className={cn("shrink-0", active ? "opacity-100" : "opacity-70")} />
+          <Icon size={18} strokeWidth={1.5} className={cn("shrink-0", active ? "opacity-100" : "opacity-70")} />
           <span className="flex-1 truncate">{label}</span>
           <NavLinkPendingIndicator />
           {shortcut && (
-            <span className="text-[11px] text-gray-500 font-medium">
+            <span className="text-[10px] text-[var(--sidebar-foreground)] font-normal tracking-wide opacity-50">
               {shortcut}
             </span>
           )}
           {badge !== undefined && (typeof badge === "string" ? (
-            <span className="shrink-0 text-[10px] font-semibold text-blue-200 bg-white/10 px-2 py-0.5 rounded-md">
+            <span className="shrink-0 text-[9px] font-medium text-indigo-300 bg-indigo-500/15 px-1.5 py-0.5 rounded-md">
               {badge}
             </span>
           ) : badge > 0 ? (
-            <span className="text-[11px] font-medium bg-[#3B82F6] text-white rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center">
+            <span className="text-[10px] font-medium bg-indigo-500 text-white rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center">
               {badge}
             </span>
           ) : null)}
@@ -351,6 +359,13 @@ export function DashboardSidebar({
   const [showBankConnected, setShowBankConnected] = useState(false);
   const [showDiscordModal, setShowDiscordModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const raw = localStorage.getItem("kloud-nav-expanded");
+      return raw ? JSON.parse(raw) : {};
+    } catch { return {}; }
+  });
 
   const pathname = usePathname();
   const [optimisticPath, setOptimisticPath] = useState<string | null>(null);
@@ -503,6 +518,7 @@ export function DashboardSidebar({
       "/dashboard",
       "/chat",
       "/board",
+      "/tasks",
       "/calendar",
       currentProjectId ? `/projects/${currentProjectId}/drive` : "/drive",
       "/economy",
@@ -528,7 +544,28 @@ export function DashboardSidebar({
     logout();
   };
 
+  const toggleSection = useCallback((key: string) => {
+    setExpandedSections((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try { localStorage.setItem("kloud-nav-expanded", JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, []);
+
   const activePath = optimisticPath ?? pathname;
+
+  // Auto-expand Economy when navigating to a child route
+  useEffect(() => {
+    const economyChildPaths = ["/income", "/expenses", "/payouts"];
+    if (economyChildPaths.some((p) => activePath.startsWith(p))) {
+      setExpandedSections((prev) => {
+        if (prev["/economy"]) return prev;
+        const next = { ...prev, "/economy": true };
+        try { localStorage.setItem("kloud-nav-expanded", JSON.stringify(next)); } catch {}
+        return next;
+      });
+    }
+  }, [activePath]);
 
   const isActive = (path: string) => {
     if (path === "/dashboard") {
@@ -560,22 +597,21 @@ export function DashboardSidebar({
     // Avoid router.refresh() on project switch — it refetches the route and makes the screen feel slow
   };
 
-  // Navigation items with optional permission key (no key = always visible, e.g. Search)
-  // tabKey: used to preload dashboard view chunk on hover for faster tab switch
-  const allNavItems: Array<
-    | { divider: true }
-    | { sectionLabel: string }
-    | {
-      icon: DashboardNavIcon;
-      label: string;
-      path?: string;
-      action?: string;
-      shortcut?: string;
-      badge?: number | string;
-      permissionKey?: PermissionKey;
-      tabKey?: string;
-    }
-  > = [
+  // Navigation items — grouped with gaps, expandable parents for Economy & Kloudie
+  type NavItem = {
+    icon: DashboardNavIcon;
+    label: string;
+    path?: string;
+    action?: string;
+    shortcut?: string;
+    badge?: number | string;
+    permissionKey?: PermissionKey;
+    tabKey?: string;
+    children?: NavItem[];
+  };
+  type NavEntry = { divider: true } | { sectionLabel: string } | NavItem;
+
+  const allNavItems: Array<NavEntry> = [
       { icon: Home, label: "Dashboard", path: "/dashboard", permissionKey: "page_dashboard", tabKey: "" },
       { icon: Search, label: "Search", action: "search", shortcut: isMac ? "⌘K" : "Ctrl+K" },
       { divider: true },
@@ -587,7 +623,9 @@ export function DashboardSidebar({
         permissionKey: "page_chat",
         tabKey: "chat",
       },
+      { divider: true },
       { icon: BoardIcon, label: "Board", path: "/board", permissionKey: "page_board", tabKey: "board" },
+      { icon: CheckSquare, label: "Tasks", path: "/tasks", tabKey: "tasks" },
       { icon: CalendarDays, label: "Calendar", path: "/calendar", permissionKey: "page_calendar", tabKey: "calendar" },
       {
         icon: FolderOpen,
@@ -598,14 +636,21 @@ export function DashboardSidebar({
         permissionKey: "page_drive",
         tabKey: "drive",
       },
-      { icon: LineChart, label: "Economy", path: "/economy", permissionKey: "page_economy", tabKey: "economy" },
-      { icon: SlidersHorizontal, label: "Settings", path: "/settings", permissionKey: "page_settings", tabKey: "settings" },
-      { sectionLabel: "Agent" },
+      { divider: true },
+      { icon: LineChart, label: "Economy", path: "/economy", permissionKey: "page_economy", tabKey: "economy", children: [
+        { icon: DollarSign, label: "Income", path: "/income", permissionKey: "page_economy" },
+        { icon: Receipt, label: "Expenses", path: "/expenses", permissionKey: "page_economy" },
+        { icon: Wallet, label: "Payouts", path: "/payouts", permissionKey: "page_economy" },
+      ] },
+      { divider: true },
+      { icon: BarChart3, label: "Analytics", path: "/analytics" },
+      { icon: LayoutTemplate, label: "Templates", path: "/templates", permissionKey: "page_templates", tabKey: "templates" },
+      { divider: true },
       { icon: Sparkles, label: "Kloudie", path: "/kloudie", tabKey: "kloudie", badge: "Soon" },
-
+      { icon: Brain, label: "Memory", path: "/memory", tabKey: "memory" },
     ];
 
-  const hasAccess = (item: (typeof allNavItems)[number]): boolean => {
+  const hasAccess = (item: NavEntry | { icon: DashboardNavIcon; label: string; path: string; permissionKey?: PermissionKey; tabKey?: string }): boolean => {
     if ("divider" in item || "sectionLabel" in item) return true;
     if (!("permissionKey" in item) || item.permissionKey == null) return true;
     if (item.permissionKey === "page_drive") {
@@ -667,7 +712,8 @@ export function DashboardSidebar({
   function renderSidebarPanel({ compact: panelCompact }: { compact: boolean }) {
     return (
       <div
-        className={cn("flex flex-col h-full bg-[#0f1117] group/sidebar", panelCompact && "items-stretch")}
+        className={cn("flex flex-col h-full group/sidebar", panelCompact && "items-stretch")}
+        style={{ background: "hsl(var(--sidebar))", borderRight: "1px solid var(--sidebar-border)" }}
       >
         {/* Bank Information Connected — shown after onboarding redirect */}
         {showBankConnected && !panelCompact && (
@@ -679,16 +725,16 @@ export function DashboardSidebar({
           </div>
         )}
         {/* Project Selector */}
-        <div className={cn("pt-2 pb-1", panelCompact ? "px-0" : "px-3")}>
+        <div className={cn("pt-3 pb-1.5", panelCompact ? "px-0" : "px-2.5")}>
           <div className={cn(panelCompact ? "flex flex-col items-stretch gap-2" : "flex items-center gap-1")}>
             <div className={cn("min-w-0", panelCompact ? "flex w-full justify-center" : "flex-1")}>
           {projects.length === 0 ? (
             <div className={cn(
-              "w-full flex items-center py-2.5",
-              panelCompact ? "justify-center px-0" : "gap-2.5 px-3",
+              "w-full flex items-center py-1.5",
+              panelCompact ? "justify-center px-0" : "gap-2 px-2.5",
             )}>
-              <Skeleton className="h-7 w-7 rounded-lg shrink-0 bg-white/10" />
-              {!panelCompact && <Skeleton className="h-4 flex-1 bg-white/10" />}
+              <Skeleton className="h-7 w-7 rounded-lg shrink-0 bg-[var(--sidebar-accent)]" />
+              {!panelCompact && <Skeleton className="h-3.5 flex-1 bg-[var(--sidebar-accent)]" />}
             </div>
           ) : (
             <DropdownMenu open={projectDropdownOpen} onOpenChange={setProjectDropdownOpen}>
@@ -697,8 +743,8 @@ export function DashboardSidebar({
                   suppressHydrationWarning
                   title={panelCompact ? (currentProject?.name || "Select Workspace") : undefined}
                   className={cn(
-                    "flex items-center gap-2.5 rounded hover:bg-white/[0.08] active:bg-white/[0.12] transition-all duration-150 cursor-pointer group",
-                    panelCompact ? "h-10 w-full justify-center px-0 py-0" : "w-full px-3 py-2.5",
+                    "flex items-center gap-2.5 rounded-lg hover:bg-[var(--sidebar-accent)] active:bg-[var(--sidebar-accent)] transition-colors duration-150 cursor-pointer group",
+                    panelCompact ? "h-9 w-full justify-center px-0 py-0" : "w-full px-3 py-2",
                   )}
                 >
                   {currentProject?.logo_url ? (
@@ -708,7 +754,7 @@ export function DashboardSidebar({
                         alt={currentProject.name}
                         className="object-contain"
                       />
-                      <AvatarFallback className="rounded-lg bg-white/15 text-gray-300 text-xs font-semibold">
+                      <AvatarFallback className="rounded-lg bg-[var(--sidebar-accent)] text-[var(--sidebar-foreground)] text-[10px] font-semibold">
                         {getInitials(currentProject.name)}
                       </AvatarFallback>
                     </Avatar>
@@ -719,17 +765,17 @@ export function DashboardSidebar({
                         alt={currentProject?.name || "kloudboard"}
                         className="object-contain"
                       />
-                      <AvatarFallback className="rounded-lg bg-white/15 text-gray-300 text-xs font-semibold">
+                      <AvatarFallback className="rounded-lg bg-[var(--sidebar-accent)] text-[var(--sidebar-foreground)] text-[10px] font-semibold">
                         {currentProject ? getInitials(currentProject.name) : "?"}
                       </AvatarFallback>
                     </Avatar>
                   )}
                   {!panelCompact && (
                     <>
-                      <span className="flex-1 text-left text-sm font-semibold truncate text-gray-200 group-hover:text-white transition-colors">
+                      <span className="flex-1 text-left text-[13px] font-semibold truncate text-[var(--sidebar-primary)] group-hover:text-[var(--sidebar-primary)] transition-colors">
                         {currentProject?.name || "Select Workspace"}
                       </span>
-                      <ChevronDown size={16} className="text-gray-500 shrink-0 group-hover:text-gray-400 transition-colors" />
+                      <ChevronDown size={14} className="text-[var(--sidebar-foreground)] shrink-0 group-hover:text-[var(--sidebar-primary)] transition-colors" />
                     </>
                   )}
                 </button>
@@ -743,7 +789,7 @@ export function DashboardSidebar({
                       onClick={() => handleProjectChange(project.id)}
                       className={cn(
                         "cursor-pointer justify-between h-9 px-2.5 rounded-md",
-                        isSelected && "bg-white/[0.08]"
+                        isSelected && "bg-[var(--theme-hover-active)]"
                       )}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -754,7 +800,7 @@ export function DashboardSidebar({
                               alt={project.name}
                               className="object-contain"
                             />
-                            <AvatarFallback className="rounded-md bg-white/15 text-gray-300 text-[10px] font-semibold">
+                            <AvatarFallback className="rounded-md bg-[var(--theme-hover)] text-[var(--text-tertiary)] text-[10px] font-semibold">
                               {getInitials(project.name)}
                             </AvatarFallback>
                           </Avatar>
@@ -765,7 +811,7 @@ export function DashboardSidebar({
                               alt={project.name}
                               className="object-contain"
                             />
-                            <AvatarFallback className="rounded-md bg-white/15 text-gray-300 text-[10px] font-semibold">
+                            <AvatarFallback className="rounded-md bg-[var(--theme-hover)] text-[var(--text-tertiary)] text-[10px] font-semibold">
                               {getInitials(project.name)}
                             </AvatarFallback>
                           </Avatar>
@@ -773,7 +819,7 @@ export function DashboardSidebar({
                         <span className="truncate text-sm">{project.name}</span>
                       </div>
                       {isSelected && (
-                        <Check className="h-4 w-4 text-gray-200 shrink-0" />
+                        <Check className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
                       )}
                     </DropdownMenuItem>
                   );
@@ -794,79 +840,59 @@ export function DashboardSidebar({
             </DropdownMenu>
           )}
             </div>
-            <button
-              type="button"
-              aria-label={mode === "mini" ? "Expand sidebar" : "Collapse sidebar"}
-              className={cn(
-                "hidden lg:flex items-center justify-center rounded-lg text-gray-400 hover:bg-white/[0.08] hover:text-gray-200 transition-colors",
-                panelCompact ? "h-10 w-full shrink-0" : "h-9 w-9 shrink-0",
-              )}
-              onClick={() => setMode(mode === "expanded" ? "mini" : "expanded")}
-            >
-              {mode === "mini" ? (
-                <PanelLeftOpen className="h-4 w-4" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" />
-              )}
-            </button>
           </div>
         </div>
 
         {/* Main Navigation */}
-        <div className={cn("flex-1 overflow-y-auto pt-1 pb-4", panelCompact ? "px-0" : "px-3")}>
-          <div className="space-y-0.5">
+        <div className={cn("flex-1 overflow-y-auto pt-1 pb-3", panelCompact ? "px-0" : "px-2.5")}>
+          <div>
             {navItems.map((item, index) => {
               if ('divider' in item) {
-                return <div key={`divider-${index}`} className={panelCompact ? "h-2" : "h-3"} />;
+                return <div key={`divider-${index}`} className={panelCompact ? "h-3" : "h-3"} />;
               }
               if ('sectionLabel' in item) {
                 if (panelCompact) {
-                  return <div key={`section-${index}`} className="h-2" aria-hidden />;
+                  return <div key={`section-${index}`} className="h-3" />;
                 }
                 return (
-                  <div key={`section-${index}`} className="pt-2 pb-1 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">
+                  <div key={`section-${index}`} className="pt-3 pb-1 px-2.5 text-[10px] font-medium text-[var(--sidebar-foreground)] uppercase tracking-widest opacity-60">
                     {item.sectionLabel}
                   </div>
                 );
               }
               if ('action' in item && item.action === 'search') {
-                const searchBtn = (
-                  <button
-                    key="search"
-                    onClick={() => setSearchOpen(true)}
-                    className={cn(
-                      "w-full flex items-center h-10 rounded-xl text-[13px] transition-all duration-150 text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] active:bg-white/[0.1]",
-                      panelCompact ? "justify-center px-0" : "gap-2.5 px-3",
-                    )}
-                  >
-                    {panelCompact ? (
-                      <span className="inline-flex size-9 shrink-0 items-center justify-center">
-                        <Search size={18} strokeWidth={1.25} className="opacity-70" />
-                      </span>
-                    ) : (
-                      <Search size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
-                    )}
-                    {!panelCompact && (
-                      <>
-                        <span className="flex-1 truncate text-left">{item.label}</span>
-                        {item.shortcut && (
-                          <span className="text-[13px] text-gray-500 transition-opacity duration-200 opacity-0 group-hover/sidebar:opacity-100">
-                            {item.shortcut}
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </button>
-                );
                 if (panelCompact) {
+                  const searchBtnCompact = (
+                    <button
+                      key="search"
+                      onClick={() => setSearchOpen(true)}
+                      className="w-full flex items-center justify-center h-9 rounded-lg text-[13px] transition-colors duration-150 text-[var(--sidebar-foreground)] hover:text-[var(--sidebar-primary)] hover:bg-[var(--sidebar-accent)]"
+                    >
+                      <span className="inline-flex size-9 shrink-0 items-center justify-center">
+                        <Search size={18} strokeWidth={1.5} className="opacity-70" />
+                      </span>
+                    </button>
+                  );
                   return (
                     <Tooltip key="search" delayDuration={300}>
-                      <TooltipTrigger asChild>{searchBtn}</TooltipTrigger>
-                      <TooltipContent side="right">{item.label}</TooltipContent>
+                      <TooltipTrigger asChild>{searchBtnCompact}</TooltipTrigger>
+                      <TooltipContent side="right">Search</TooltipContent>
                     </Tooltip>
                   );
                 }
-                return searchBtn;
+                // Expanded mode: render as input-like search bar (Linear pattern)
+                return (
+                  <button
+                    key="search"
+                    onClick={() => setSearchOpen(true)}
+                    className="w-full flex items-center gap-2.5 h-8 rounded-lg px-3 text-[13px] text-[var(--sidebar-foreground)] transition-colors duration-150 hover:bg-[var(--sidebar-accent)] mb-1"
+                    style={{ background: "rgba(255,255,255,0.04)" }}
+                  >
+                    <Search size={15} strokeWidth={1.5} className="shrink-0 opacity-50" />
+                    <span className="flex-1 text-left truncate">Search...</span>
+                    <span className="text-[10px] font-normal opacity-40 tracking-wide">{item.shortcut}</span>
+                  </button>
+                );
               }
               const hasPermissionKey = "permissionKey" in item && item.permissionKey != null;
               const inactive = Boolean(
@@ -878,6 +904,163 @@ export function DashboardSidebar({
               if ("permissionKey" in item && item.permissionKey === "page_economy" && !can("page_economy") && can("page_wallet")) {
                 navLabel = "My Earnings";
               }
+
+              const hasChildren = "children" in item && item.children && item.children.length > 0;
+              const isExpanded = hasChildren && !!expandedSections[item.path!];
+              const childPaths = hasChildren ? item.children!.map((c) => c.path!) : [];
+              const isParentOrChildActive = !inactive && (isActive(item.path!) || childPaths.some((p) => isActive(p)));
+
+              if (hasChildren) {
+                const ParentIcon = item.icon;
+                const parentActive = !inactive && isActive(item.path!);
+                const childIsActive = !inactive && !parentActive && childPaths.some((p) => isActive(p));
+
+                // Compact mode: just render parent as icon-only nav link
+                if (panelCompact) {
+                  return (
+                    <DashboardSidebarNavLink
+                      key={item.path}
+                      icon={item.icon}
+                      label={navLabel}
+                      path={item.path!}
+                      badge={item.badge}
+                      tabKey={"tabKey" in item ? item.tabKey : undefined}
+                      inactive={inactive}
+                      active={parentActive || childIsActive}
+                      pathname={pathname}
+                      router={router}
+                      setOptimisticPath={setOptimisticPath}
+                      setMobileOpen={setMobileOpen}
+                      beginRouteTransition={beginRouteTransition}
+                      prefetchDataForRoute={prefetchDataForRoute}
+                      compact
+                    />
+                  );
+                }
+
+                const prefetchParent = () => {
+                  if (item.path) router.prefetch(item.path);
+                  if (item.tabKey) preloadDashboardView(item.tabKey);
+                  prefetchDataForRoute(item.path!);
+                };
+
+                return (
+                  <div key={item.path}>
+                    {/* Parent row: link with inline chevron next to label */}
+                    <Link
+                      href={item.path!}
+                      prefetch
+                      onClick={() => {
+                        if (item.path !== pathname) {
+                          setOptimisticPath(item.path!);
+                          beginRouteTransition();
+                        }
+                        setMobileOpen(false);
+                      }}
+                      onMouseEnter={prefetchParent}
+                      onFocus={prefetchParent}
+                      className={cn(
+                        "w-full flex items-center h-9 rounded-lg text-[13px] transition-colors duration-150",
+                        "gap-2.5 px-3",
+                        parentActive
+                          ? "bg-[var(--sidebar-accent)] text-white font-medium"
+                          : childIsActive
+                            ? "text-[var(--sidebar-primary)] font-medium"
+                            : "text-[var(--sidebar-foreground)] hover:text-[var(--sidebar-primary)] hover:bg-[var(--sidebar-accent)]"
+                      )}
+                    >
+                      <ParentIcon size={18} strokeWidth={1.5} className={cn("shrink-0", parentActive || childIsActive ? "opacity-100" : "opacity-70")} />
+                      <span className="flex-1 truncate">{navLabel}</span>
+                      {!inactive && (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleSection(item.path!); }}
+                          className="shrink-0 flex h-5 w-5 items-center justify-center rounded text-[var(--sidebar-foreground)] hover:text-[var(--sidebar-primary)] hover:bg-[var(--sidebar-accent)] transition-colors duration-150"
+                          aria-label={isExpanded ? `Collapse ${navLabel}` : `Expand ${navLabel}`}
+                        >
+                          <ChevronRight
+                            size={12}
+                            strokeWidth={1.5}
+                            className={cn("transition-transform duration-200", isExpanded && "rotate-90")}
+                          />
+                        </button>
+                      )}
+                      <NavLinkPendingIndicator />
+                    </Link>
+                    {/* Animated children */}
+                    <AnimatePresence initial={false}>
+                      {isExpanded && (
+                        <motion.div
+                          key="children"
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.15, ease: "easeInOut" }}
+                          className="overflow-hidden"
+                        >
+                          <div className="pt-0.5 pb-0.5 space-y-px">
+                            {item.children!.map((child) => {
+                              const childInactive = Boolean(
+                                child.permissionKey &&
+                                currentProjectId && !permissionsLoading && !hasAccess(child)
+                              );
+                              const childActive = !childInactive && isActive(child.path!);
+                              const ChildIcon = child.icon;
+                              const prefetchChild = () => {
+                                if (child.path) router.prefetch(child.path);
+                                prefetchDataForRoute(child.path!);
+                              };
+
+                              if (childInactive) {
+                                return (
+                                  <div
+                                    key={child.path}
+                                    className="flex items-center h-8 rounded-md text-[12.5px] pl-10 pr-3 gap-2 text-[var(--sidebar-foreground)] opacity-40 cursor-not-allowed select-none"
+                                    aria-disabled
+                                  >
+                                    <ChildIcon size={15} strokeWidth={1.5} className="shrink-0 opacity-30" />
+                                    <span className="flex-1 truncate">{child.label}</span>
+                                    <Lock className="size-2.5 shrink-0 opacity-40" aria-hidden />
+                                  </div>
+                                );
+                              }
+
+                              return (
+                                <Link
+                                  key={child.path}
+                                  href={child.path!}
+                                  prefetch
+                                  onClick={() => {
+                                    if (child.path !== pathname) {
+                                      setOptimisticPath(child.path!);
+                                      beginRouteTransition();
+                                    }
+                                    setMobileOpen(false);
+                                  }}
+                                  onMouseEnter={prefetchChild}
+                                  onFocus={prefetchChild}
+                                  className={cn(
+                                    "flex items-center h-8 rounded-md text-[12.5px] transition-colors duration-150",
+                                    "pl-10 pr-3 gap-2",
+                                    childActive
+                                      ? "bg-[var(--sidebar-accent)] text-white font-medium"
+                                      : "text-[var(--sidebar-foreground)] hover:text-[var(--sidebar-primary)] hover:bg-[var(--sidebar-accent)]"
+                                  )}
+                                >
+                                  <ChildIcon size={15} strokeWidth={1.5} className={cn("shrink-0", childActive ? "opacity-100" : "opacity-50")} />
+                                  <span className="flex-1 truncate">{child.label}</span>
+                                  <NavLinkPendingIndicator />
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              }
+
               return (
                 <DashboardSidebarNavLink
                   key={item.path}
@@ -903,45 +1086,75 @@ export function DashboardSidebar({
         </div>
 
         {/* Footer */}
-        <div className={cn("pb-3 space-y-2.5", panelCompact ? "px-0" : "px-3")}>
+        <div className={cn("pb-3 space-y-1", panelCompact ? "px-0" : "px-2.5")}>
+          {/* Bottom nav: Team + Settings */}
+          <div>
+            <DashboardSidebarNavLink
+              icon={Users}
+              label="Team"
+              path="/team"
+              inactive={Boolean(currentProjectId && !permissionsLoading && !can("page_team"))}
+              active={isActive("/team")}
+              pathname={pathname}
+              router={router}
+              setOptimisticPath={setOptimisticPath}
+              setMobileOpen={setMobileOpen}
+              beginRouteTransition={beginRouteTransition}
+              prefetchDataForRoute={prefetchDataForRoute}
+              compact={panelCompact}
+            />
+            <DashboardSidebarNavLink
+              icon={SlidersHorizontal}
+              label="Settings"
+              path="/settings"
+              inactive={Boolean(currentProjectId && !permissionsLoading && !can("page_settings"))}
+              active={isActive("/settings")}
+              pathname={pathname}
+              router={router}
+              setOptimisticPath={setOptimisticPath}
+              setMobileOpen={setMobileOpen}
+              beginRouteTransition={beginRouteTransition}
+              prefetchDataForRoute={prefetchDataForRoute}
+              compact={panelCompact}
+            />
+          </div>
+
+          {/* Promo section */}
+          <div className={cn("pt-1", panelCompact ? "space-y-1" : "space-y-1")}>
           {!panelCompact && (
             <>
-          {/* Affiliate — opens share modal */}
           <button
             onClick={() => setShowShareModal(true)}
-            className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-3 transition-all duration-200 hover:bg-white/[0.06] hover:border-white/[0.1] w-full text-left"
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 transition-colors duration-150 hover:bg-[var(--sidebar-accent)] w-full text-left"
           >
-            <div className="min-w-0">
-              <p className="text-[13px] font-medium text-gray-200 truncate">Share kloudboard</p>
-              <p className="text-[11px] text-gray-500 truncate">40% lifetime commission</p>
+            <Gift className="h-4 w-4 shrink-0 text-[var(--sidebar-foreground)]" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[12px] font-medium text-[var(--sidebar-foreground)] truncate">Share kloudboard</p>
             </div>
-            <Gift className="h-4 w-4 shrink-0 text-gray-400" />
           </button>
 
-          {/* Discord link — opens modal */}
           <button
             onClick={() => setShowDiscordModal(true)}
-            className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-3 transition-all duration-200 hover:bg-white/[0.06] hover:border-white/[0.1] w-full text-left"
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 transition-colors duration-150 hover:bg-[var(--sidebar-accent)] w-full text-left"
           >
-            <div className="min-w-0">
-              <p className="text-[13px] font-medium text-gray-200 truncate">Join Discord</p>
-              <p className="text-[11px] text-gray-500 truncate">Connect with founders</p>
-            </div>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="shrink-0 text-gray-400">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" className="shrink-0 text-[var(--sidebar-foreground)]">
               <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
             </svg>
+            <div className="min-w-0 flex-1">
+              <p className="text-[12px] font-medium text-[var(--sidebar-foreground)] truncate">Join Discord</p>
+            </div>
           </button>
             </>
           )}
           {panelCompact && (
-            <div className="flex flex-col items-stretch gap-2">
+            <div className="flex flex-col items-stretch gap-1">
               <Tooltip delayDuration={300}>
                 <TooltipTrigger asChild>
                   <a
                     href="https://kloudboard.firstpromoter.com"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex h-10 w-full items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-gray-400 transition-colors hover:bg-white/[0.08] hover:text-gray-200"
+                    className="flex h-9 w-full items-center justify-center rounded-lg text-[var(--sidebar-foreground)] transition-colors hover:bg-[var(--sidebar-accent)] hover:text-[var(--sidebar-primary)]"
                   >
                     <span className="inline-flex size-9 items-center justify-center">
                       <Gift className="h-4 w-4 shrink-0" />
@@ -955,10 +1168,10 @@ export function DashboardSidebar({
                   <button
                     type="button"
                     onClick={() => setShowDiscordModal(true)}
-                    className="flex h-10 w-full items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-gray-400 transition-colors hover:bg-white/[0.08] hover:text-gray-200"
+                    className="flex h-9 w-full items-center justify-center rounded-lg text-[var(--sidebar-foreground)] transition-colors hover:bg-[var(--sidebar-accent)] hover:text-[var(--sidebar-primary)]"
                   >
                     <span className="inline-flex size-9 items-center justify-center">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="shrink-0">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" className="shrink-0">
                         <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
                       </svg>
                     </span>
@@ -968,13 +1181,14 @@ export function DashboardSidebar({
               </Tooltip>
             </div>
           )}
+          </div>
 
           {/* Bottom row: Avatar + Give feedback */}
-          <div className={cn("flex pt-1.5", panelCompact ? "w-full flex-col items-stretch gap-2" : "items-center gap-1.5")}>
+          <div className={cn("flex pt-1", panelCompact ? "w-full flex-col items-stretch gap-1" : "items-center gap-1")}>
             {/* Avatar / Account */}
             {!effectiveUserEmail && !user?.id ? (
               <div className={cn(panelCompact && "flex w-full justify-center")}>
-                <Skeleton className="h-10 w-10 rounded-lg bg-white/10 shrink-0" />
+                <Skeleton className="h-9 w-9 rounded-lg bg-[var(--sidebar-accent)] shrink-0" />
               </div>
             ) : (
               <DropdownMenu>
@@ -982,8 +1196,8 @@ export function DashboardSidebar({
                   <button
                     suppressHydrationWarning
                     className={cn(
-                      "flex shrink-0 items-center justify-center rounded-lg hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors",
-                      panelCompact ? "h-10 w-full" : "h-10 w-10",
+                      "flex shrink-0 items-center justify-center rounded-lg hover:bg-[var(--sidebar-accent)] active:bg-[var(--sidebar-accent)] transition-colors",
+                      panelCompact ? "h-9 w-full" : "h-9 w-9",
                     )}
                   >
                     <ProfileAvatarImage
@@ -998,8 +1212,8 @@ export function DashboardSidebar({
                 <DropdownMenuContent variant="dark" align="start" side="top" className="w-56 mb-1">
                   <DropdownMenuLabel className="font-normal">
                     <div className="flex flex-col space-y-1">
-                      <p className="text-sm font-medium leading-none text-gray-100">{effectiveUserName || "Account"}</p>
-                      <p className="text-xs leading-none text-gray-400 truncate">
+                      <p className="text-sm font-medium leading-none text-[var(--text-primary)]">{effectiveUserName || "Account"}</p>
+                      <p className="text-xs leading-none text-[var(--text-quaternary)] truncate">
                         {effectiveUserEmail || user?.email || ""}
                       </p>
                     </div>
@@ -1009,7 +1223,7 @@ export function DashboardSidebar({
                     onClick={() => router.push("/account")}
                     className="cursor-pointer"
                   >
-                    <User className="h-4 w-4 mr-2 text-gray-400" />
+                    <User className="h-4 w-4 mr-2 text-[var(--text-quaternary)]" />
                     <span>Account Settings</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
@@ -1051,7 +1265,8 @@ export function DashboardSidebar({
           <SheetContent
             side="left"
             forceMount
-            className="p-0 w-[272px] mobile-sidebar-sheet overflow-hidden bg-[#0f1117] border-r-0"
+            className="p-0 w-[272px] mobile-sidebar-sheet overflow-hidden border-r-0"
+            style={{ background: "hsl(var(--sidebar))" }}
           >
             <VisuallyHidden>
               <SheetTitle>Navigation Menu</SheetTitle>

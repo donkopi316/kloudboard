@@ -103,7 +103,7 @@ export function ExpensesSection({ expenses, timeFilter, onTimeFilterChange, onAd
                 placeholder="Search expenses..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#E4E7EB] bg-white text-sm shadow-sm placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                className="w-full h-9 pl-9 pr-3 rounded-lg border border-zinc-200 bg-white text-sm shadow-sm placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
               />
             </div>
           </div>

@@ -227,14 +227,14 @@ export function ShareBoardTemplateModal({
       }
       onOpenChange(v);
     }}>
-      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Share & Earn</DialogTitle>
         <DialogDescription className="sr-only">
           Share your board template and earn affiliate commission
         </DialogDescription>
 
         {/* Header */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-zinc-200">
           <div className="h-9 w-9 rounded-full bg-orange-50 flex items-center justify-center shrink-0">
             <Gift className="h-4 w-4 text-orange-500" />
           </div>
@@ -269,7 +269,7 @@ export function ShareBoardTemplateModal({
                 </label>
                 <div className="flex items-center gap-1.5">
                   <div
-                    className="flex-1 h-9 px-3 rounded-lg border border-[#E4E7EB] bg-gray-50 flex items-center min-w-0 cursor-pointer hover:bg-gray-100 transition-colors"
+                    className="flex-1 h-9 px-3 rounded-lg border border-zinc-200 bg-gray-50 flex items-center min-w-0 cursor-pointer hover:bg-gray-100 transition-colors"
                     onClick={() => handleCopy(getShareUrl(template))}
                   >
                     <span className="text-xs text-gray-600 truncate">
@@ -296,7 +296,7 @@ export function ShareBoardTemplateModal({
                 <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">
                   Sharing
                 </label>
-                <div className="rounded-xl border border-[#E4E7EB] divide-y divide-[#E4E7EB]">
+                <div className="rounded-xl border border-zinc-200 divide-y divide-[#E4E7EB]">
                   <div className="flex items-center justify-between px-3.5 py-2 bg-gray-50/80">
                     <div className="flex items-center gap-2.5">
                       <Columns3 className="h-3.5 w-3.5 text-gray-400" />
@@ -352,7 +352,7 @@ export function ShareBoardTemplateModal({
                 <label className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">
                   What to share
                 </label>
-                <div className="rounded-xl border border-[#E4E7EB] divide-y divide-[#E4E7EB]">
+                <div className="rounded-xl border border-zinc-200 divide-y divide-[#E4E7EB]">
                   {/* Columns — always included */}
                   <div className="flex items-center justify-between px-3.5 py-2.5 bg-gray-50/80">
                     <div className="flex items-center gap-2.5">
@@ -389,7 +389,7 @@ export function ShareBoardTemplateModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 rounded-b-2xl">
+        <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2 rounded-b-2xl">
           {!loading && template ? (
             <>
               {hasUnsavedChanges ? (
@@ -446,7 +446,7 @@ export function ShareBoardTemplateModal({
     </Dialog>
 
     <AlertDialog open={showDiscardConfirm} onOpenChange={setShowDiscardConfirm}>
-      <AlertDialogContent className="sm:max-w-[400px] p-0 gap-0 border-[#E4E7EB] rounded-2xl shadow-2xl">
+      <AlertDialogContent className="sm:max-w-[400px] p-0 gap-0 border-zinc-200 rounded-2xl shadow-2xl">
         <AlertDialogHeader className="px-5 pt-5 pb-0">
           <AlertDialogTitle className="text-base font-semibold text-gray-900">Discard changes?</AlertDialogTitle>
           <AlertDialogDescription className="text-sm text-gray-500 mt-1">

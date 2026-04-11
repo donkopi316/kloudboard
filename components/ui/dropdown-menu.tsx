@@ -27,7 +27,7 @@ const DropdownMenuSubTrigger = React.forwardRef<
   <DropdownMenuPrimitive.SubTrigger
     ref={ref}
     className={cn(
-      "flex cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-2 text-sm outline-none focus:bg-gray-50 data-[state=open]:bg-gray-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+      "flex cursor-pointer select-none items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none focus:bg-muted data-[state=open]:bg-muted [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
       inset && "pl-8",
       className
     )}
@@ -47,7 +47,7 @@ const DropdownMenuSubContent = React.forwardRef<
   <DropdownMenuPrimitive.SubContent
     ref={ref}
     className={cn(
-      "z-[220] min-w-[8rem] overflow-hidden rounded-xl bg-white p-1.5 text-popover-foreground border border-gray-200/80 shadow-[rgba(0,0,0,0.04)_0px_4px_8px,rgba(0,0,0,0.03)_0px_12px_40px]",
+      "z-[220] min-w-[8rem] overflow-hidden rounded-lg bg-white p-1 text-popover-foreground border border-zinc-200 shadow-md",
       className
     )}
     {...props}
@@ -71,10 +71,10 @@ const DropdownMenuContent = React.forwardRef<
         sideOffset={sideOffset}
         collisionPadding={10}
         className={cn(
-          "z-[220] pointer-events-auto max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[8rem] overflow-y-auto overflow-x-hidden rounded-xl p-1.5",
+          "z-[220] pointer-events-auto max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[8rem] overflow-y-auto overflow-x-hidden rounded-lg p-1",
           variant === "dark"
-            ? "dropdown-dark bg-[#2f313f] border border-white/[0.10] text-gray-200 shadow-2xl shadow-black/50"
-            : "bg-white text-popover-foreground border border-gray-200/80 shadow-[rgba(0,0,0,0.04)_0px_4px_8px,rgba(0,0,0,0.03)_0px_12px_40px]",
+            ? "dropdown-dark bg-[var(--bg-elevated,#161822)] border border-[var(--theme-border)] text-[var(--text-secondary)] shadow-lg"
+            : "bg-white text-popover-foreground border border-zinc-200 shadow-md",
           className
         )}
         {...props}
@@ -97,10 +97,10 @@ const DropdownMenuItem = React.forwardRef<
     <DropdownMenuPrimitive.Item
       ref={ref}
       className={cn(
-        "relative flex cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-2 text-sm outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&>svg]:size-4 [&>svg]:shrink-0",
+        "relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&>svg]:size-4 [&>svg]:shrink-0",
         variant === "dark"
-          ? "bg-transparent text-gray-200 focus:bg-white/[0.08] focus:text-white"
-          : "focus:bg-gray-50 focus:text-foreground",
+          ? "bg-transparent focus:bg-[var(--theme-hover)] focus:text-[var(--text-primary)]"
+          : "focus:bg-muted focus:text-foreground",
         inset && "pl-8",
         className
       )}

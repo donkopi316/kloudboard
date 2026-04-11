@@ -14,7 +14,7 @@ export function PlaygroundLayout() {
       {/* Sidebar */}
       <div
         className={cn(
-          "h-full flex-shrink-0 border-r border-[#E4E7EB]/60 transition-all duration-200 overflow-hidden",
+          "h-full flex-shrink-0 border-r border-zinc-200/60 transition-all duration-200 overflow-hidden",
           sidebarOpen ? "w-[260px]" : "w-0"
         )}
       >

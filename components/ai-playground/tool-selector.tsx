@@ -68,8 +68,8 @@ export function ToolSelector() {
       </button>
 
       {isOpen && (
-        <div className="absolute bottom-full left-0 mb-2 w-56 bg-white rounded-xl border border-[#E4E7EB] shadow-lg py-1.5 z-50">
-          <div className="px-3 py-1.5 border-b border-[#E4E7EB]">
+        <div className="absolute bottom-full left-0 mb-2 w-56 bg-white rounded-xl border border-zinc-200 shadow-lg py-1.5 z-50">
+          <div className="px-3 py-1.5 border-b border-zinc-200">
             <p className="text-xs font-medium text-gray-500">Available Tools</p>
           </div>
           {availableTools.map((tool) => {

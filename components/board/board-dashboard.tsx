@@ -140,7 +140,7 @@ function TeamActivityPanel({ team }: { team: TeamActivityMember[] }) {
   return (
     <div className="space-y-3">
       <h2 className="text-sm font-medium text-gray-900">Team</h2>
-      <div className="rounded-lg border border-[#E4E7EB] bg-white divide-y divide-[#E4E7EB]">
+      <div className="rounded-lg border border-zinc-200 bg-white divide-y divide-[#E4E7EB]">
         {team.map((member) => {
           const isActive = member.lastActiveAt && (Date.now() - new Date(member.lastActiveAt).getTime()) < 5 * 60 * 1000;
           return (

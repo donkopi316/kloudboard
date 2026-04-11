@@ -222,7 +222,7 @@ export function ManageColumnsModal({
               {stages.map((stage) => (
                 <div
                   key={stage.id}
-                  className="flex items-center gap-3 p-3 border border-[#e2e5e9] rounded-[5px] bg-gray-50 hover:bg-gray-100 transition-colors"
+                  className="flex items-center gap-3 p-3 border border-zinc-200 rounded-[5px] bg-gray-50 hover:bg-gray-100 transition-colors"
                 >
                   <div className="cursor-move text-gray-400">
                     <GripVertical className="h-5 w-5" />

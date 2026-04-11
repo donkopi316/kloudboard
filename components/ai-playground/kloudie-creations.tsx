@@ -82,7 +82,7 @@ export function KloudieCreations() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search creations..."
-            className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#E4E7EB] bg-white text-sm text-gray-700 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+            className="w-full h-9 pl-9 pr-3 rounded-lg border border-zinc-200 bg-white text-sm text-gray-700 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
           />
         </div>
 
@@ -109,7 +109,7 @@ export function KloudieCreations() {
       <div className="flex-1 overflow-y-auto px-6 pb-6">
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full -mt-8">
-            <div className="h-14 w-14 rounded-2xl bg-gray-50 border border-[#E4E7EB] flex items-center justify-center mb-4">
+            <div className="h-14 w-14 rounded-2xl bg-gray-50 border border-zinc-200 flex items-center justify-center mb-4">
               <Sparkles className="h-6 w-6 text-gray-300" />
             </div>
             <h3 className="text-[15px] font-semibold text-gray-900">
@@ -134,7 +134,7 @@ export function KloudieCreations() {
                   key={creation.id}
                   onMouseEnter={() => setHoveredId(creation.id)}
                   onMouseLeave={() => setHoveredId(null)}
-                  className="group relative rounded-xl border border-[#E4E7EB] bg-white p-4 hover:border-gray-300 hover:shadow-sm transition-all cursor-pointer"
+                  className="group relative rounded-xl border border-zinc-200 bg-white p-4 hover:border-gray-300 hover:shadow-sm transition-all cursor-pointer"
                 >
                   {/* Top row: type badge + actions */}
                   <div className="flex items-start justify-between mb-3">

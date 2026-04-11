@@ -633,7 +633,7 @@ export function PermissionEditor({
                 ? "bg-gray-50/50 border border-gray-100"
                 : hasAccess
                   ? "bg-gray-50 border border-gray-200"
-                  : "bg-white border border-[#E4E7EB]"
+                  : "bg-white border border-zinc-200"
             )}
           >
             <div

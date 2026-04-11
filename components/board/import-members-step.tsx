@@ -116,7 +116,7 @@ export function ImportMembersStep({
           </p>
         </div>
       ) : (
-        <div className="flex items-start gap-2 p-2.5 rounded-lg bg-gray-50 border border-[#E4E7EB]">
+        <div className="flex items-start gap-2 p-2.5 rounded-lg bg-gray-50 border border-zinc-200">
           <Info className="h-3.5 w-3.5 text-gray-400 shrink-0 mt-0.5" />
           <p className="text-[11px] text-gray-500 leading-relaxed">
             <strong>Map</strong> links to an existing team member. <strong>Invite</strong> sends an email invitation to join your project. <strong>Ghost</strong> keeps their content visible under a placeholder name.
@@ -149,7 +149,7 @@ export function ImportMembersStep({
                   ? "bg-amber-50/50 border-amber-200"
                   : isGhost
                     ? "bg-gray-50/50 border-gray-200"
-                    : "bg-white border-[#E4E7EB]"
+                    : "bg-white border-zinc-200"
               }`}
             >
               {/* Member name + card count */}
@@ -186,7 +186,7 @@ export function ImportMembersStep({
                     className={`flex-1 h-7 text-xs rounded-md font-medium transition-colors flex items-center justify-center gap-1 ${
                       mapping.action === "map"
                         ? "bg-gray-900 text-white"
-                        : "bg-white text-gray-500 border border-[#E4E7EB] hover:bg-gray-50"
+                        : "bg-white text-gray-500 border border-zinc-200 hover:bg-gray-50"
                     }`}
                   >
                     <Users className="h-3 w-3" />
@@ -208,7 +208,7 @@ export function ImportMembersStep({
                   className={`flex-1 h-7 text-xs rounded-md font-medium transition-colors flex items-center justify-center gap-1 ${
                     mapping.action === "invite"
                       ? "bg-gray-900 text-white"
-                      : "bg-white text-gray-500 border border-[#E4E7EB] hover:bg-gray-50"
+                      : "bg-white text-gray-500 border border-zinc-200 hover:bg-gray-50"
                   }`}
                 >
                   <Mail className="h-3 w-3" />
@@ -230,7 +230,7 @@ export function ImportMembersStep({
                   className={`flex-1 h-7 text-xs rounded-md font-medium transition-colors flex items-center justify-center gap-1 ${
                     mapping.action === "ghost"
                       ? "bg-gray-900 text-white"
-                      : "bg-white text-gray-500 border border-[#E4E7EB] hover:bg-gray-50"
+                      : "bg-white text-gray-500 border border-zinc-200 hover:bg-gray-50"
                   }`}
                 >
                   <UserX className="h-3 w-3" />
@@ -250,7 +250,7 @@ export function ImportMembersStep({
                     });
                   }}
                 >
-                  <SelectTrigger className="h-8 text-xs rounded-md border-[#E4E7EB] bg-white">
+                  <SelectTrigger className="h-8 text-xs rounded-md border-zinc-200 bg-white">
                     <SelectValue placeholder="Select team member..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -292,7 +292,7 @@ export function ImportMembersStep({
                               ? "border-amber-300 focus:border-amber-400 focus:ring-amber-200"
                               : isSent
                                 ? "border-green-200 bg-green-50/50"
-                                : "border-[#E4E7EB]"
+                                : "border-zinc-200"
                           }`}
                         />
                       </div>
@@ -343,7 +343,7 @@ export function ImportMembersStep({
                     placeholder="Display name for this user"
                     value={mapping.ghostName || ""}
                     onChange={(e) => updateMemberMapping(index, { ghostName: e.target.value })}
-                    className="h-8 text-xs rounded-md border-[#E4E7EB]"
+                    className="h-8 text-xs rounded-md border-zinc-200"
                   />
                   <p className="text-[10px] text-gray-400 mt-1">
                     Their content will be visible but attributed to this inactive user

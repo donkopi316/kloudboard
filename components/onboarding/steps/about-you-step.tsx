@@ -49,17 +49,17 @@ export function AboutYouStep({ formData, updateField }: AboutYouStepProps) {
               variant="outline"
               role="combobox"
               aria-expanded={tzOpen}
-              className="w-full justify-between h-10 rounded-lg border-[#E4E7EB] bg-white px-3 text-sm font-normal hover:bg-white"
+              className="w-full justify-between h-10 rounded-lg border-zinc-200 bg-white px-3 text-sm font-normal hover:bg-white"
             >
               <span className="truncate text-gray-700">{selectedTzLabel}</span>
               <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 text-gray-400" />
             </Button>
           </PopoverTrigger>
           <PopoverContent
-            className="w-[--radix-popover-trigger-width] p-0 rounded-lg border-[#E4E7EB] bg-white shadow-lg"
+            className="w-[--radix-popover-trigger-width] p-0 rounded-lg border-zinc-200 bg-white shadow-lg"
             align="start"
           >
-            <Command className="rounded-lg bg-white [&_[cmdk-input-wrapper]]:border-[#E4E7EB]">
+            <Command className="rounded-lg bg-white [&_[cmdk-input-wrapper]]:border-zinc-200">
               <CommandInput placeholder="Search timezone..." />
               <CommandList className="max-h-[220px] p-1">
                 <CommandEmpty className="py-3 text-center text-xs text-gray-400">

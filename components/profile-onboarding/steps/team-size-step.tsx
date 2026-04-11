@@ -29,7 +29,7 @@ export function TeamSizeStep({ formData, updateField }: ProfileStepProps) {
                 "flex w-full items-center gap-4 rounded-xl border px-4 py-3.5 text-left transition-all",
                 isSelected
                   ? "border-gray-900 bg-gray-50 ring-1 ring-gray-900"
-                  : "border-[#E4E7EB] bg-white hover:border-gray-300 hover:bg-gray-50/50",
+                  : "border-zinc-200 bg-white hover:border-gray-300 hover:bg-gray-50/50",
               )}
             >
               <div

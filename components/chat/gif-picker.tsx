@@ -70,8 +70,8 @@ export function GifPicker({ projectId, onSelect }: GifPickerProps) {
   }, [query, fetchGifs]);
 
   return (
-    <div className="w-[360px] h-[320px] flex flex-col bg-white border border-[#E4E7EB] rounded-xl shadow-lg overflow-hidden">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-[#E4E7EB] bg-gray-50">
+    <div className="w-[360px] h-[320px] flex flex-col bg-white border border-zinc-200 rounded-xl shadow-lg overflow-hidden">
+      <div className="flex items-center gap-2 px-3 py-2 border-b border-zinc-200 bg-gray-50">
         <div className="flex items-center gap-2 flex-1">
           <Search className="h-4 w-4 text-gray-400" />
           <Input
@@ -120,7 +120,7 @@ export function GifPicker({ projectId, onSelect }: GifPickerProps) {
         )}
       </ScrollArea>
 
-      <div className="px-3 py-1.5 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between">
+      <div className="px-3 py-1.5 border-t border-zinc-200 bg-gray-50 flex items-center justify-between">
         <span className="text-[10px] text-gray-400">
           Powered by GIF search
         </span>

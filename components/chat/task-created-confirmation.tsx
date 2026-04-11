@@ -131,7 +131,7 @@ export function TaskCreatedConfirmation({
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v && dirty && task) handleSave(); else onOpenChange(v); }}>
-      <DialogContent className="p-0 gap-0 max-w-[420px] overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-[420px] overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Task Created</DialogTitle>
         <DialogDescription className="sr-only">
           AI-generated task confirmation
@@ -163,7 +163,7 @@ export function TaskCreatedConfirmation({
             <Input
               value={title}
               onChange={(e) => { setTitle(e.target.value); setDirty(true); }}
-              className="mt-1.5 h-10 text-sm border-[#E4E7EB] font-medium"
+              className="mt-1.5 h-10 text-sm border-zinc-200 font-medium"
               placeholder="Task title"
             />
           </div>
@@ -177,7 +177,7 @@ export function TaskCreatedConfirmation({
               value={description}
               onChange={(e) => { setDescription(e.target.value); setDirty(true); }}
               rows={2}
-              className="mt-1.5 text-sm border-[#E4E7EB] resize-none"
+              className="mt-1.5 text-sm border-zinc-200 resize-none"
               placeholder="No description"
             />
           </div>
@@ -196,7 +196,7 @@ export function TaskCreatedConfirmation({
                     variant="outline"
                     role="combobox"
                     className={cn(
-                      "w-full justify-between font-normal h-10 mt-1.5 border-[#E4E7EB] text-sm",
+                      "w-full justify-between font-normal h-10 mt-1.5 border-zinc-200 text-sm",
                       !assigneeId && "text-gray-400"
                     )}
                   >
@@ -281,7 +281,7 @@ export function TaskCreatedConfirmation({
                     type="button"
                     variant="outline"
                     className={cn(
-                      "w-full justify-start text-left font-normal h-10 mt-1.5 border-[#E4E7EB] text-sm",
+                      "w-full justify-start text-left font-normal h-10 mt-1.5 border-zinc-200 text-sm",
                       !deadline && "text-gray-400"
                     )}
                   >
@@ -309,7 +309,7 @@ export function TaskCreatedConfirmation({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+        <div className="px-6 py-3.5 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
           <Button
             type="button"
             size="sm"

@@ -113,7 +113,7 @@ export function RevenueShareCard({
               {rules.map((rule) => (
                 <div
                   key={rule.id}
-                  className="group flex items-center gap-2 px-3 py-2 rounded-lg border border-[#E4E7EB] hover:bg-gray-50 transition-colors cursor-pointer"
+                  className="group flex items-center gap-2 px-3 py-2 rounded-lg border border-zinc-200 hover:bg-gray-50 transition-colors cursor-pointer"
                   onClick={() => onEdit(rule)}
                 >
                   <Checkbox

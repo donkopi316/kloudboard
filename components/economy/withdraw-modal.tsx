@@ -67,12 +67,12 @@ export function WithdrawModal({ isOpen, onClose, onSubmit, walletBalance }: With
         }
       }}
     >
-      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Withdraw Funds</DialogTitle>
         <DialogDescription className="sr-only">Withdraw funds from your wallet.</DialogDescription>
 
         {/* Header */}
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
             <ArrowDownRight className="h-4 w-4 text-gray-500" />
           </div>
@@ -126,8 +126,8 @@ export function WithdrawModal({ isOpen, onClose, onSubmit, walletBalance }: With
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" className="border-[#E4E7EB] text-gray-600 hover:bg-gray-100" onClick={() => { form.reset(); onClose(); }}>
+          <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" className="border-zinc-200 text-gray-600 hover:bg-gray-100" onClick={() => { form.reset(); onClose(); }}>
               Cancel
             </Button>
             <Button type="submit" size="sm" className="bg-gray-900 text-white hover:bg-gray-800" disabled={loading}>

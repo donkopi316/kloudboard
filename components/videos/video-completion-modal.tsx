@@ -259,11 +259,11 @@ export function VideoCompletionModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Complete Card</DialogTitle>
 
         {/* Header */}
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
           <div className="h-9 w-9 rounded-full bg-blue-50 flex items-center justify-center shrink-0">
             <Check className="h-4 w-4 text-blue-600" />
           </div>
@@ -363,7 +363,7 @@ export function VideoCompletionModal({
                             type="number"
                             value={contributor?.amount || 0}
                             onChange={(e) => updateContributorAmount(member.user_id, parseFloat(e.target.value) || 0)}
-                            className="w-24 h-8 text-right text-sm border-[#E4E7EB] bg-white rounded-lg shadow-sm"
+                            className="w-24 h-8 text-right text-sm border-zinc-200 bg-white rounded-lg shadow-sm"
                             min={0}
                             step={0.01}
                           />
@@ -387,7 +387,7 @@ export function VideoCompletionModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex flex-wrap items-center gap-2">
+        <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex flex-wrap items-center gap-2">
           <div className="flex-1 min-w-0">
             {selectedContributors.size > 0 ? (
               <div className="flex flex-col">

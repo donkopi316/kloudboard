@@ -769,7 +769,7 @@ export default function PayoutsPage() {
                   <ChevronDown className="h-3 w-3 text-gray-400 group-hover:text-gray-600 transition-colors" />
                 </button>
               </PopoverTrigger>
-              <PopoverContent align="end" sideOffset={8} className="w-64 p-0 rounded-xl shadow-lg border-[#E4E7EB]">
+              <PopoverContent align="end" sideOffset={8} className="w-64 p-0 rounded-xl shadow-lg border-zinc-200">
                 {/* Balance header */}
                 <div className="px-4 pt-4 pb-3">
                   <div className="flex items-center gap-2 mb-3">
@@ -793,7 +793,7 @@ export default function PayoutsPage() {
                   </button>
                   <button
                     onClick={() => setWithdrawOpen(true)}
-                    className="h-8 rounded-lg text-[12px] font-medium border border-[#E4E7EB] text-gray-700 hover:bg-gray-50 transition-colors flex items-center justify-center gap-1.5"
+                    className="h-8 rounded-lg text-[12px] font-medium border border-zinc-200 text-gray-700 hover:bg-gray-50 transition-colors flex items-center justify-center gap-1.5"
                   >
                     <ArrowDownRight className="h-3 w-3" />
                     Withdraw
@@ -802,7 +802,7 @@ export default function PayoutsPage() {
 
                 {/* Recent activity */}
                 {recentDeposits.length > 0 && (
-                  <div className="border-t border-[#E4E7EB]">
+                  <div className="border-t border-zinc-200">
                     <div className="px-4 pt-2.5 pb-1.5">
                       <p className="text-[10px] text-gray-400 uppercase tracking-wider font-medium">Recent</p>
                     </div>
@@ -823,7 +823,7 @@ export default function PayoutsPage() {
                 )}
 
                 {/* View all link */}
-                <div className="border-t border-[#E4E7EB] px-3 py-2">
+                <div className="border-t border-zinc-200 px-3 py-2">
                   <Link
                     href="/economy/wallet"
                     className="flex items-center justify-center gap-1.5 text-[12px] font-medium text-gray-500 hover:text-gray-900 transition-colors rounded-lg py-1.5 hover:bg-gray-50"
@@ -853,7 +853,7 @@ export default function PayoutsPage() {
           {/* Analytics + Status Cards + People */}
           <div className="grid grid-cols-12 gap-4 flex-shrink-0">
             {/* Chart */}
-            <div className="col-span-7 bg-white rounded-xl border border-[#E4E7EB] px-6 py-5 flex flex-col h-[320px]">
+            <div className="col-span-7 bg-white rounded-xl border border-zinc-200 px-6 py-5 flex flex-col h-[320px]">
               <div className="flex items-start justify-between mb-4">
                 <div>
                   <p className="text-[11px] text-gray-400 uppercase tracking-widest font-medium mb-1">Total Payouts</p>
@@ -918,7 +918,7 @@ export default function PayoutsPage() {
               <div className="grid grid-cols-3 gap-3 flex-shrink-0">
                 <button
                   onClick={() => handleTabChange("needs_review")}
-                  className="bg-white rounded-xl border border-[#E4E7EB] px-4 py-3.5 text-left hover:bg-gray-50 transition-colors"
+                  className="bg-white rounded-xl border border-zinc-200 px-4 py-3.5 text-left hover:bg-gray-50 transition-colors"
                 >
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <span className="h-2 w-2 rounded-full bg-amber-400" />
@@ -928,7 +928,7 @@ export default function PayoutsPage() {
                 </button>
                 <button
                   onClick={() => handleTabChange("ready")}
-                  className="bg-white rounded-xl border border-[#E4E7EB] px-4 py-3.5 text-left hover:bg-gray-50 transition-colors"
+                  className="bg-white rounded-xl border border-zinc-200 px-4 py-3.5 text-left hover:bg-gray-50 transition-colors"
                 >
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <span className="h-2 w-2 rounded-full bg-blue-400" />
@@ -938,7 +938,7 @@ export default function PayoutsPage() {
                 </button>
                 <button
                   onClick={() => handleTabChange("history")}
-                  className="bg-white rounded-xl border border-[#E4E7EB] px-4 py-3.5 text-left hover:bg-gray-50 transition-colors"
+                  className="bg-white rounded-xl border border-zinc-200 px-4 py-3.5 text-left hover:bg-gray-50 transition-colors"
                 >
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <span className="h-2 w-2 rounded-full bg-emerald-400" />
@@ -949,8 +949,8 @@ export default function PayoutsPage() {
               </div>
 
               {/* People */}
-              <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col flex-1 min-h-0">
-                <div className="px-4 py-3 border-b border-[#E4E7EB] flex items-center justify-between flex-shrink-0">
+              <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden flex flex-col flex-1 min-h-0">
+                <div className="px-4 py-3 border-b border-zinc-200 flex items-center justify-between flex-shrink-0">
                   <p className="text-[13px] font-semibold text-gray-900">People</p>
                   <p className="text-[11px] text-gray-400">{peopleSummary.length} contributor{peopleSummary.length !== 1 ? "s" : ""}</p>
                 </div>
@@ -987,9 +987,9 @@ export default function PayoutsPage() {
           </div>
 
           {/* Main Card */}
-          <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col flex-1 min-h-0">
+          <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden flex flex-col flex-1 min-h-0">
             {/* Tabs + Filters */}
-            <div className="flex items-center justify-between px-5 border-b border-[#E4E7EB] flex-shrink-0">
+            <div className="flex items-center justify-between px-5 border-b border-zinc-200 flex-shrink-0">
               {/* View tabs (left) */}
               <div className="flex items-center gap-0">
                 {([
@@ -1124,7 +1124,7 @@ export default function PayoutsPage() {
                   <PopoverContent align="end" className="w-auto p-0">
                     <div className="flex">
                       {/* Presets sidebar */}
-                      <div className="w-[150px] border-r border-[#E4E7EB] p-2 flex flex-col gap-0.5 relative z-10 bg-white ml-[25px]">
+                      <div className="w-[150px] border-r border-zinc-200 p-2 flex flex-col gap-0.5 relative z-10 bg-white ml-[25px]">
                         {datePresets.map((preset) => (
                           <button
                             key={preset.label}
@@ -1188,7 +1188,7 @@ export default function PayoutsPage() {
             {/* Content */}
             <div className="flex-1 min-h-0 overflow-y-auto">
               {/* Table Header — sticky so it stays visible on scroll */}
-              <div className="grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-white sticky top-0 z-10">
+              <div className="grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-zinc-200 bg-white sticky top-0 z-10">
                 <div
                   className="w-5 -my-2.5 py-2.5 flex items-center cursor-pointer"
                   onClick={() => toggleAll()}
@@ -1296,7 +1296,7 @@ export default function PayoutsPage() {
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-7 px-3 text-xs text-gray-500 border-[#E4E7EB] hover:text-red-600 hover:border-red-200 hover:bg-red-50 shadow-none"
+                              className="h-7 px-3 text-xs text-gray-500 border-zinc-200 hover:text-red-600 hover:border-red-200 hover:bg-red-50 shadow-none"
                               onClick={() => requestDeny(payout.id, payout.freelancer_name, payout.amount)}
                             >
                               Deny
@@ -1315,7 +1315,7 @@ export default function PayoutsPage() {
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-7 px-3 text-xs text-gray-500 border-[#E4E7EB] hover:text-red-600 hover:border-red-200 hover:bg-red-50 shadow-none"
+                              className="h-7 px-3 text-xs text-gray-500 border-zinc-200 hover:text-red-600 hover:border-red-200 hover:bg-red-50 shadow-none"
                               onClick={() => requestRevoke(payout.id, payout.freelancer_name, payout.amount)}
                             >
                               Revoke
@@ -1326,7 +1326,7 @@ export default function PayoutsPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 px-3 text-xs text-gray-500 border-[#E4E7EB] hover:text-red-600 hover:border-red-200 hover:bg-red-50 shadow-none"
+                            className="h-7 px-3 text-xs text-gray-500 border-zinc-200 hover:text-red-600 hover:border-red-200 hover:bg-red-50 shadow-none"
                             onClick={() => requestCancel(payout.id, payout.freelancer_name, payout.amount)}
                           >
                             Cancel
@@ -1472,7 +1472,7 @@ export default function PayoutsPage() {
 
         {/* Deny Dialog with Reason */}
         <Dialog open={!!denyTarget} onOpenChange={(open) => { if (!open) { setDenyTarget(null); setDenyReason(""); } }}>
-          <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+          <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
             <DialogTitle className="sr-only">
               {denyTarget?.context === "revoke" ? "Revoke Approval" : denyTarget?.context === "cancel" ? "Cancel Payment" : "Deny Payout"}
             </DialogTitle>
@@ -1481,7 +1481,7 @@ export default function PayoutsPage() {
             </DialogDescription>
 
             {/* Header */}
-            <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+            <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
               <div className="flex-1">
                 <h2 className="text-lg font-semibold text-gray-900">
                   {denyTarget?.context === "revoke" ? "Revoke Approval" : denyTarget?.context === "cancel" ? "Cancel Payment" : "Deny Payout"}
@@ -1519,13 +1519,13 @@ export default function PayoutsPage() {
                   }
                   rows={3}
                   autoFocus
-                  className="w-full rounded-lg border border-[#E4E7EB] bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none"
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none"
                 />
               </div>
             </div>
 
             {/* Footer */}
-            <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+            <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
               <Button
                 type="button"
                 variant="ghost"
@@ -1549,7 +1549,7 @@ export default function PayoutsPage() {
 
         {/* Payout Detail Modal */}
         <Dialog open={!!selectedPayout} onOpenChange={(open) => { if (!open) setSelectedPayout(null); }}>
-          <DialogContent className={`p-0 gap-0 overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl ${detailMode === "full" ? "max-w-2xl" : "max-w-md"}`}>
+          <DialogContent className={`p-0 gap-0 overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl ${detailMode === "full" ? "max-w-2xl" : "max-w-md"}`}>
             <DialogTitle className="sr-only">Payout Details</DialogTitle>
             <DialogDescription className="sr-only">View payout details and take action.</DialogDescription>
 
@@ -1569,7 +1569,7 @@ export default function PayoutsPage() {
 
                 {/* Tab bar (only for full mode) */}
                 {detailMode === "full" && (
-                  <div className="flex items-center gap-0 px-7 border-b border-[#E4E7EB]">
+                  <div className="flex items-center gap-0 px-7 border-b border-zinc-200">
                     {(["details", "history"] as const).map((tab) => (
                       <button
                         key={tab}
@@ -1639,7 +1639,7 @@ export default function PayoutsPage() {
 
                 {/* Footer */}
                 {(selectedPayout.status === "pending_approval" || selectedPayout.status === "approved_unpaid" || selectedPayout.status === "pending_payout") && (
-                  <div className="px-7 py-4 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2.5">
+                  <div className="px-7 py-4 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2.5">
                     {selectedPayout.status === "pending_approval" && (
                       <>
                         <Button
@@ -1729,7 +1729,7 @@ export default function PayoutsPage() {
         </Dialog>
         {/* Person Modal */}
         <Dialog open={!!selectedPerson} onOpenChange={(open) => { if (!open) setSelectedPerson(null); }}>
-          <DialogContent className="p-0 gap-0 max-w-lg overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+          <DialogContent className="p-0 gap-0 max-w-lg overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
             <DialogTitle className="sr-only">Person Details</DialogTitle>
             <DialogDescription className="sr-only">View person details and payment history.</DialogDescription>
 
@@ -1745,7 +1745,7 @@ export default function PayoutsPage() {
 
                   {/* Stats row */}
                   <div className="mt-6 grid grid-cols-3 gap-3">
-                    <div className="rounded-xl bg-gray-50 border border-[#E4E7EB] py-3 px-2">
+                    <div className="rounded-xl bg-gray-50 border border-zinc-200 py-3 px-2">
                       <p className="text-2xl font-bold text-gray-900 tabular-nums">{formatCurrency(personStats.total)}</p>
                       <p className="text-[11px] text-gray-400 font-medium mt-1">Total</p>
                     </div>
@@ -1761,7 +1761,7 @@ export default function PayoutsPage() {
                 </div>
 
                 {/* Payments list */}
-                <div className="border-t border-[#E4E7EB]">
+                <div className="border-t border-zinc-200">
                   <div className="px-7 py-3 bg-gray-50/80">
                     <p className="text-[11px] uppercase tracking-wider text-gray-400 font-medium">
                       Payments ({personPayouts.length})

@@ -46,7 +46,7 @@ export function DriveContentSkeleton() {
   return (
     <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 p-4">
       {[...Array(12)].map((_, i) => (
-        <div key={i} className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden">
+        <div key={i} className="bg-white rounded-xl border border-zinc-200 overflow-hidden">
           <Skeleton className="aspect-square w-full" />
           <div className="p-3 space-y-2">
             <Skeleton className="h-4 w-3/4" />

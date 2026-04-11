@@ -199,7 +199,7 @@ export function MyTasksWidget({ tasks, onAdd, onToggle, onDelete, onEdit, member
                     <Check className="h-2.5 w-2.5 text-transparent group-hover:text-gray-300" />
                   </button>
                   {isEditing ? (
-                    <div className="flex-1 min-w-0 flex items-center gap-2 px-2 py-1 rounded-lg border border-[#E4E7EB] bg-white shadow-sm transition-all focus-within:ring-2 focus-within:ring-gray-900/5 focus-within:border-gray-300">
+                    <div className="flex-1 min-w-0 flex items-center gap-2 px-2 py-1 rounded-lg border border-zinc-200 bg-white shadow-sm transition-all focus-within:ring-2 focus-within:ring-gray-900/5 focus-within:border-gray-300">
                       <input
                         autoFocus
                         value={editValue}
@@ -395,7 +395,7 @@ export function MyTasksWidget({ tasks, onAdd, onToggle, onDelete, onEdit, member
 
       <div className="px-3 py-2.5 border-t border-gray-100 shrink-0">
         {adding ? (
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-[#E4E7EB] bg-white shadow-sm transition-all focus-within:ring-2 focus-within:ring-gray-900/5 focus-within:border-gray-300">
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-white shadow-sm transition-all focus-within:ring-2 focus-within:ring-gray-900/5 focus-within:border-gray-300">
             <input
               autoFocus
               value={value}

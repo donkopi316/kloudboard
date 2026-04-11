@@ -285,13 +285,13 @@ function PayMethodModalInner({
         }
       }}
     >
-      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Confirm payment</DialogTitle>
         <DialogDescription className="sr-only">
           Confirm how you want to pay {payoutName}.
         </DialogDescription>
 
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
           <div className="flex-1">
             <h2 className="text-lg font-semibold text-gray-900">Confirm payment</h2>
             <p className="text-sm text-gray-500">
@@ -306,7 +306,7 @@ function PayMethodModalInner({
             className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border cursor-pointer transition-colors ${
               selectedMethod === "wallet"
                 ? "border-gray-900 bg-gray-50"
-                : "border-[#E4E7EB] bg-white hover:bg-gray-50/50"
+                : "border-zinc-200 bg-white hover:bg-gray-50/50"
             }`}
             onClick={() => {
               setSelectedMethod("wallet");
@@ -371,7 +371,7 @@ function PayMethodModalInner({
             className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border cursor-pointer transition-colors ${
               selectedMethod === "card_direct"
                 ? "border-gray-900 bg-gray-50"
-                : "border-[#E4E7EB] bg-white hover:bg-gray-50/50"
+                : "border-zinc-200 bg-white hover:bg-gray-50/50"
             }`}
             onClick={() => {
               setSelectedMethod("card_direct");
@@ -411,7 +411,7 @@ function PayMethodModalInner({
             className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border cursor-pointer transition-colors ${
               selectedMethod === "bank_transfer"
                 ? "border-gray-900 bg-gray-50"
-                : "border-[#E4E7EB] bg-white hover:bg-gray-50/50"
+                : "border-zinc-200 bg-white hover:bg-gray-50/50"
             }`}
             onClick={() => {
               setSelectedMethod("bank_transfer");
@@ -484,7 +484,7 @@ function PayMethodModalInner({
           </div>
         )}
 
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+        <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2">
           <Button
             type="button"
             variant="ghost"
@@ -531,16 +531,16 @@ function CardFields() {
 
   return (
     <div className="space-y-2.5">
-      <div className="rounded-lg border border-[#E4E7EB] bg-white px-3 py-2">
+      <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2">
         <p className="text-[11px] font-medium text-gray-500 mb-1">Card number</p>
         <CardNumberElement options={{ style: elementStyle }} />
       </div>
       <div className="grid grid-cols-2 gap-2.5">
-        <div className="rounded-lg border border-[#E4E7EB] bg-white px-3 py-1.5">
+        <div className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5">
           <p className="text-[11px] font-medium text-gray-500 mb-1">MM / YY</p>
           <CardExpiryElement options={{ style: elementStyle }} />
         </div>
-        <div className="rounded-lg border border-[#E4E7EB] bg-white px-3 py-1.5">
+        <div className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5">
           <p className="text-[11px] font-medium text-gray-500 mb-1">CVC</p>
           <CardCvcElement options={{ style: elementStyle }} />
         </div>

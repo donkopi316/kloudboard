@@ -31,7 +31,7 @@ export default function TestOnboardingPage() {
 
         <button
           onClick={() => setActiveFlow("new-project")}
-          className="px-6 py-4 rounded-xl border-2 border-[#E4E7EB] bg-white text-left hover:bg-gray-50 transition-colors"
+          className="px-6 py-4 rounded-xl border-2 border-zinc-200 bg-white text-left hover:bg-gray-50 transition-colors"
         >
           <span className="text-sm font-semibold text-gray-900">Flow 2: Create New Project</span>
           <span className="block text-xs text-gray-500 mt-1">
@@ -41,7 +41,7 @@ export default function TestOnboardingPage() {
 
         <button
           onClick={() => setActiveFlow("invited-member")}
-          className="px-6 py-4 rounded-xl border-2 border-[#E4E7EB] bg-white text-left hover:bg-gray-50 transition-colors"
+          className="px-6 py-4 rounded-xl border-2 border-zinc-200 bg-white text-left hover:bg-gray-50 transition-colors"
         >
           <span className="text-sm font-semibold text-gray-900">Flow 3: Invited Member</span>
           <span className="block text-xs text-gray-500 mt-1">
@@ -56,7 +56,7 @@ export default function TestOnboardingPage() {
               description: "Guests auto-accept the invite with no onboarding UI. There's nothing to preview.",
             });
           }}
-          className="px-6 py-4 rounded-xl border-2 border-[#E4E7EB] bg-white text-left hover:bg-gray-50 transition-colors"
+          className="px-6 py-4 rounded-xl border-2 border-zinc-200 bg-white text-left hover:bg-gray-50 transition-colors"
         >
           <span className="text-sm font-semibold text-gray-900">Flow 4: Invited Guest</span>
           <span className="block text-xs text-gray-500 mt-1">

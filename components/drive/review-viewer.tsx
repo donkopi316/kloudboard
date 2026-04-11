@@ -252,7 +252,7 @@ function DraggableReviewKloudie({ containerRef, onClick }: DraggableReviewKloudi
 
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 text-[10px] font-medium bg-gray-100 border border-[#E4E7EB] rounded text-gray-500">
+    <kbd className="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 text-[10px] font-medium bg-gray-100 border border-zinc-200 rounded text-gray-500">
       {children}
     </kbd>
   );
@@ -3531,7 +3531,7 @@ export function ReviewViewer({
                 {!guestMode && !viewOnly && !isMobile && !videoContext?.videoId && (
                   <>
                     <div className="h-5 w-px bg-gray-200 shrink-0" />
-                    <div className="flex items-center h-8 rounded-lg border border-[#E4E7EB] overflow-hidden shrink-0">
+                    <div className="flex items-center h-8 rounded-lg border border-zinc-200 overflow-hidden shrink-0">
                       {/* Link preview */}
                       <div className="flex items-center gap-1.5 px-2.5 h-full min-w-0 max-w-[300px]">
                         <Link2 className="h-3.5 w-3.5 text-gray-400 shrink-0" />
@@ -3633,7 +3633,7 @@ export function ReviewViewer({
                     onClick={() => setShowSaveToDrive(true)}
                     size="sm"
                     variant="outline"
-                    className="gap-2 border-[#E4E7EB] text-gray-900 hover:bg-gray-100"
+                    className="gap-2 border-zinc-200 text-gray-900 hover:bg-gray-100"
                   >
                     <Check className="h-4 w-4" />
                     Save Review
@@ -3909,7 +3909,7 @@ export function ReviewViewer({
                                       className="w-full max-h-32 resize-none overflow-y-auto border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
                                     />
                                   </div>
-                                  <div className="px-3 py-2.5 border-t border-[#E4E7EB] bg-gray-50/50 flex items-center justify-end gap-2">
+                                  <div className="px-3 py-2.5 border-t border-zinc-200 bg-gray-50/50 flex items-center justify-end gap-2">
                                     <button
                                       className="h-7 px-2.5 text-[12px] font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
                                       onClick={() => {
@@ -3985,7 +3985,7 @@ export function ReviewViewer({
                                       className="w-full max-h-32 resize-none overflow-y-auto border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
                                     />
                                   </div>
-                                  <div className="px-3 py-2.5 border-t border-[#E4E7EB] bg-gray-50/50 flex items-center justify-end gap-2">
+                                  <div className="px-3 py-2.5 border-t border-zinc-200 bg-gray-50/50 flex items-center justify-end gap-2">
                                     <button
                                       className="h-7 px-2.5 text-[12px] font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
                                       onClick={() => {
@@ -4123,7 +4123,7 @@ export function ReviewViewer({
                                       className="w-full max-h-32 resize-none overflow-y-auto border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
                                     />
                                   </div>
-                                  <div className="px-3 py-2.5 border-t border-[#E4E7EB] bg-gray-50/50 flex items-center justify-end gap-2">
+                                  <div className="px-3 py-2.5 border-t border-zinc-200 bg-gray-50/50 flex items-center justify-end gap-2">
                                     <button
                                       className="h-7 px-2.5 text-[12px] font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
                                       onClick={() => {
@@ -4199,7 +4199,7 @@ export function ReviewViewer({
                                       className="w-full max-h-32 resize-none overflow-y-auto border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
                                     />
                                   </div>
-                                  <div className="px-3 py-2.5 border-t border-[#E4E7EB] bg-gray-50/50 flex items-center justify-end gap-2">
+                                  <div className="px-3 py-2.5 border-t border-zinc-200 bg-gray-50/50 flex items-center justify-end gap-2">
                                     <button
                                       className="h-7 px-2.5 text-[12px] font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
                                       onClick={() => {
@@ -4238,7 +4238,7 @@ export function ReviewViewer({
                         <div className="flex flex-col items-center justify-center gap-4">
                           <FileSpreadsheet className="h-20 w-20 text-gray-400" />
                           <p className="text-gray-500 text-sm">{file.name}</p>
-                          <Button variant="outline" onClick={handleDownload} className="border-[#E4E7EB] text-gray-900 hover:bg-gray-100">
+                          <Button variant="outline" onClick={handleDownload} className="border-zinc-200 text-gray-900 hover:bg-gray-100">
                             <Download className="h-4 w-4 mr-2" /> Download to view
                           </Button>
                         </div>
@@ -4247,7 +4247,7 @@ export function ReviewViewer({
                         <div className="flex flex-col items-center justify-center gap-4">
                           <FileIcon className="h-20 w-20 text-gray-400" />
                           <p className="text-gray-500 text-sm">{file.name}</p>
-                          <Button variant="outline" onClick={handleDownload} className="border-[#E4E7EB] text-gray-900 hover:bg-gray-100">
+                          <Button variant="outline" onClick={handleDownload} className="border-zinc-200 text-gray-900 hover:bg-gray-100">
                             <Download className="h-4 w-4 mr-2" /> Download to view
                           </Button>
                         </div>
@@ -4270,7 +4270,7 @@ export function ReviewViewer({
 
 
                     {zoom !== 1 && (
-                      <div className="absolute bottom-4 left-4 bg-white/90 text-gray-600 text-xs px-3 py-1.5 rounded-full border border-[#E4E7EB] shadow-sm">
+                      <div className="absolute bottom-4 left-4 bg-white/90 text-gray-600 text-xs px-3 py-1.5 rounded-full border border-zinc-200 shadow-sm">
                         {Math.round(zoom * 100)}% • Scroll to zoom, drag to pan
                       </div>
                     )}
@@ -4405,7 +4405,7 @@ export function ReviewViewer({
                                   <ChevronDown className="h-3 w-3 text-gray-400" />
                                 </Button>
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align="start" className="w-32 bg-white border-[#E4E7EB]">
+                              <DropdownMenuContent align="start" className="w-32 bg-white border-zinc-200">
                                 {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((speed) => (
                                   <DropdownMenuItem
                                     key={speed}
@@ -4660,7 +4660,7 @@ export function ReviewViewer({
                 </div>
 
                 {/* Toolbar Row */}
-                <div className="border-b border-[#E4E7EB] px-4 py-2 flex items-center justify-between">
+                <div className="border-b border-zinc-200 px-4 py-2 flex items-center justify-between">
                   <span className="text-[11px] text-gray-400 font-medium">
                     {selectedComments.size > 0
                       ? (
@@ -4686,7 +4686,7 @@ export function ReviewViewer({
                           <SlidersHorizontal className="h-3.5 w-3.5" />
                         </button>
                       </PopoverTrigger>
-                      <PopoverContent align="end" className="w-52 p-3 space-y-2.5 bg-white border-[#E4E7EB] rounded-xl">
+                      <PopoverContent align="end" className="w-52 p-3 space-y-2.5 bg-white border-zinc-200 rounded-xl">
                         <p className="text-xs font-medium text-gray-700">Filter by</p>
                         <label className="flex items-center gap-2 cursor-pointer">
                           <Checkbox
@@ -4744,7 +4744,7 @@ export function ReviewViewer({
                           <ArrowUpDown className="h-3.5 w-3.5" />
                         </button>
                       </PopoverTrigger>
-                      <PopoverContent align="end" className="w-44 p-1.5 bg-white border-[#E4E7EB] rounded-xl">
+                      <PopoverContent align="end" className="w-44 p-1.5 bg-white border-zinc-200 rounded-xl">
                         {([
                           { value: 'timecode' as const, label: 'Timecode' },
                           { value: 'oldest' as const, label: 'Oldest' },
@@ -4785,7 +4785,7 @@ export function ReviewViewer({
                           <MoreVertical className="h-3.5 w-3.5" />
                         </button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-48 bg-white border-[#E4E7EB]">
+                      <DropdownMenuContent align="end" className="w-48 bg-white border-zinc-200">
                         {!guestMode && (
                           <>
                             <DropdownMenuItem onClick={handleCopyComments}>
@@ -4811,7 +4811,7 @@ export function ReviewViewer({
 
                 {/* Inline Search Bar */}
                 {showCommentSearch && (
-                  <div className="border-b border-[#E4E7EB] px-4 py-2.5 flex items-center gap-2">
+                  <div className="border-b border-zinc-200 px-4 py-2.5 flex items-center gap-2">
                     <Search className="h-3.5 w-3.5 text-gray-400 shrink-0" />
                     <input
                       type="text"
@@ -4840,7 +4840,7 @@ export function ReviewViewer({
                       /* Skeleton loading - card style */
                       <div className="space-y-2">
                         {[0, 1, 2].map((i) => (
-                          <div key={i} className="rounded-lg border border-[#E4E7EB] p-3 space-y-2.5 animate-pulse">
+                          <div key={i} className="rounded-lg border border-zinc-200 p-3 space-y-2.5 animate-pulse">
                             <div className="flex items-center gap-2">
                               <div className="h-6 w-6 rounded-full bg-gray-100 shrink-0" />
                               <div className="h-3 w-20 rounded bg-gray-100" />
@@ -4883,7 +4883,7 @@ export function ReviewViewer({
                           <div
                             key={comment.id}
                             className={cn(
-                              "group relative rounded-lg border border-[#E4E7EB] transition-all cursor-pointer",
+                              "group relative rounded-lg border border-zinc-200 transition-all cursor-pointer",
                               selectedComments.has(comment.id)
                                 ? "border-primary/40 ring-1 ring-primary/20 bg-primary/6"
                                 : "bg-white hover:bg-gray-50",
@@ -4949,7 +4949,7 @@ export function ReviewViewer({
                                         if (e.key === "Escape") cancelEditComment();
                                       }}
                                       rows={2}
-                                      className="resize-none rounded-lg border border-[#E4E7EB] bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                      className="resize-none rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:ring-2 focus:ring-primary/20 focus:border-primary"
                                       autoFocus
                                     />
                                     <div className="flex items-center gap-1.5 justify-end">
@@ -5113,7 +5113,7 @@ export function ReviewViewer({
                                         </button>
                                       </DropdownMenuTrigger>
                                     </div>
-                                    <DropdownMenuContent align="end" className="w-44 bg-white border-[#E4E7EB]">
+                                    <DropdownMenuContent align="end" className="w-44 bg-white border-zinc-200">
                                       <DropdownMenuItem onClick={() => setReplyingTo(comment.id)}>
                                         <Reply className="h-4 w-4 mr-2" />
                                         Reply
@@ -5175,7 +5175,7 @@ export function ReviewViewer({
 
                             {/* Thread Replies (inside card) */}
                             {comment.replies && comment.replies.length > 0 && expandedComments.has(comment.id) && (
-                              <div className="border-t border-[#E4E7EB] px-3 py-2 space-y-2">
+                              <div className="border-t border-zinc-200 px-3 py-2 space-y-2">
                                 {comment.replies.map((reply) => (
                                   <div key={reply.id} className="group/reply flex gap-2">
                                     <Avatar className="h-5 w-5 shrink-0 mt-0.5">
@@ -5236,7 +5236,7 @@ export function ReviewViewer({
                                                 </button>
                                               </DropdownMenuTrigger>
                                             </div>
-                                            <DropdownMenuContent align="end" className="w-36 bg-white border-[#E4E7EB]">
+                                            <DropdownMenuContent align="end" className="w-36 bg-white border-zinc-200">
                                               {!reply.voice_note_url && (
                                                 <DropdownMenuItem onClick={() => startEditReply(reply)}>
                                                   <Pencil className="h-4 w-4 mr-2" />
@@ -5267,7 +5267,7 @@ export function ReviewViewer({
                                               if (e.key === "Escape") cancelEditReply();
                                             }}
                                             rows={2}
-                                            className="resize-none rounded-lg border border-[#E4E7EB] bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                            className="resize-none rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:ring-2 focus:ring-primary/20 focus:border-primary"
                                             autoFocus
                                           />
                                           <div className="flex items-center gap-1.5 justify-end">
@@ -5313,7 +5313,7 @@ export function ReviewViewer({
 
                             {/* Reply input (inside card) */}
                             {replyingTo === comment.id && (
-                              <div className="border-t border-[#E4E7EB] p-3 space-y-2">
+                              <div className="border-t border-zinc-200 p-3 space-y-2">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {replyVoice.kind === "none" && (
                                     <Tooltip>
@@ -5321,7 +5321,7 @@ export function ReviewViewer({
                                         <button
                                           type="button"
                                           className={cn(
-                                            "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#E4E7EB] text-gray-500 hover:bg-gray-50",
+                                            "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-zinc-200 text-gray-500 hover:bg-gray-50",
                                             voiceUploadBusy && "pointer-events-none opacity-50",
                                           )}
                                           onClick={() => void startVoiceRecording("reply")}
@@ -5407,7 +5407,7 @@ export function ReviewViewer({
                                     }}
                                     disabled={submittingReply}
                                     rows={2}
-                                    className="flex-1 min-h-8 max-h-28 resize-y text-xs bg-white border-[#E4E7EB] text-gray-900 placeholder:text-gray-400"
+                                    className="flex-1 min-h-8 max-h-28 resize-y text-xs bg-white border-zinc-200 text-gray-900 placeholder:text-gray-400"
                                     autoFocus
                                   />
                                   <Button
@@ -5476,7 +5476,7 @@ export function ReviewViewer({
                     ta.focus({ preventScroll: true });
                   }}
                 >
-                  <div className="rounded-2xl border border-[#E4E7EB] bg-white shadow-sm overflow-x-hidden">
+                  <div className="rounded-2xl border border-zinc-200 bg-white shadow-sm overflow-x-hidden">
                     {/* Active markup badges */}
                     {(annotations.length > 0 || (commentMarker && !!commentMarker.width && !!commentMarker.height)) && (
                       <div className="flex items-center gap-1 px-2.5 pt-2 flex-wrap sm:px-3 sm:pt-2.5">
@@ -5572,7 +5572,7 @@ export function ReviewViewer({
 
                     {/* Voice preview on its own row — keeps Attach/Discard + tool row inside the card */}
                     {!viewOnly && mainVoice.kind === "preview" && (
-                      <div className="flex min-w-0 flex-wrap items-center gap-1.5 border-t border-[#E4E7EB]/60 px-2.5 py-2 sm:px-3">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5 border-t border-zinc-200/60 px-2.5 py-2 sm:px-3">
                         <audio
                           src={mainVoice.previewUrl}
                           controls
@@ -5598,14 +5598,14 @@ export function ReviewViewer({
                     {/* Mic / recording / uploaded voice, scrollable tools, Clear/Send */}
                     <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-2 px-2 pb-2.5 pt-0 sm:px-2.5">
                       {!viewOnly && mainVoice.kind !== "preview" && (
-                        <div className="flex shrink-0 items-center gap-1.5 border-r border-[#E4E7EB]/80 pr-1.5 sm:pr-2">
+                        <div className="flex shrink-0 items-center gap-1.5 border-r border-zinc-200/80 pr-1.5 sm:pr-2">
                           {mainVoice.kind === "none" && (
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <button
                                   type="button"
                                   className={cn(
-                                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#E4E7EB] text-gray-500 hover:bg-gray-50",
+                                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-zinc-200 text-gray-500 hover:bg-gray-50",
                                     voiceUploadBusy && "pointer-events-none opacity-50",
                                   )}
                                   onClick={() => void startVoiceRecording("main")}
@@ -5849,7 +5849,7 @@ export function ReviewViewer({
               <SheetContent side="bottom" className="h-[60vh] p-0 rounded-t-2xl bg-white dark:bg-white">
                 <div className="flex h-full flex-col bg-white dark:bg-white">
                   {/* Sheet header */}
-                  <div className="border-b border-[#E4E7EB] px-5 py-3 flex items-center justify-between shrink-0">
+                  <div className="border-b border-zinc-200 px-5 py-3 flex items-center justify-between shrink-0">
                     <div className="flex items-center gap-2">
                       <h3 className="text-[13px] font-medium tracking-tight text-gray-900">Comments</h3>
                       <span className="text-[11px] text-gray-400 bg-gray-100/80 rounded-full px-2 py-0.5 font-medium">
@@ -5873,7 +5873,7 @@ export function ReviewViewer({
                           <div
                             key={comment.id}
                             className={cn(
-                              "group relative min-w-0 rounded-lg border border-[#E4E7EB] transition-all cursor-pointer p-3",
+                              "group relative min-w-0 rounded-lg border border-zinc-200 transition-all cursor-pointer p-3",
                               selectedComments.has(comment.id)
                                 ? "border-primary/40 ring-1 ring-primary/20 bg-primary/6"
                                 : "bg-white",
@@ -5912,7 +5912,7 @@ export function ReviewViewer({
 
                   {/* Mobile comment input */}
                   <div
-                    className="relative z-30 border-t border-[#E4E7EB] p-3 shrink-0 space-y-2 isolate pointer-events-auto"
+                    className="relative z-30 border-t border-zinc-200 p-3 shrink-0 space-y-2 isolate pointer-events-auto"
                     data-review-comment-composer
                     onPointerDown={(e) => {
                       if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -5927,7 +5927,7 @@ export function ReviewViewer({
                     }}
                   >
                     {!viewOnly && mainVoice.kind === "preview" && (
-                      <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-[#E4E7EB] bg-white p-2 sm:flex-row sm:items-center">
+                      <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-zinc-200 bg-white p-2 sm:flex-row sm:items-center">
                         <audio
                           src={mainVoice.previewUrl}
                           controls
@@ -5955,7 +5955,7 @@ export function ReviewViewer({
                           <button
                             type="button"
                             className={cn(
-                              "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E4E7EB] text-gray-500",
+                              "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-200 text-gray-500",
                               voiceUploadBusy && "pointer-events-none opacity-50",
                             )}
                             onClick={() => void startVoiceRecording("main")}
@@ -6006,7 +6006,7 @@ export function ReviewViewer({
                         }}
                         rows={3}
                         autoComplete="off"
-                        className="flex-1 min-h-[4.5rem] max-h-32 resize-y text-sm bg-white border-[#E4E7EB] focus-visible:ring-2 focus-visible:ring-primary/25"
+                        className="flex-1 min-h-[4.5rem] max-h-32 resize-y text-sm bg-white border-zinc-200 focus-visible:ring-2 focus-visible:ring-primary/25"
                       />
                       <Button
                         size="icon"

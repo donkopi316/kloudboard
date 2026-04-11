@@ -160,12 +160,12 @@ export function AddToBoardModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Add to Board</DialogTitle>
         <DialogDescription className="sr-only">Select a video card to attach the file</DialogDescription>
 
         {/* Header */}
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
             <BoardIcon size={16} strokeWidth={1.5} className="text-gray-500" />
           </div>
@@ -184,7 +184,7 @@ export function AddToBoardModal({
               placeholder="Search video cards..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 h-10 rounded-lg border-[#E4E7EB] bg-white text-sm shadow-sm placeholder:text-[#9CA3AF] focus:ring-2 focus:ring-primary/20 focus:border-primary"
+              className="pl-9 h-10 rounded-lg border-zinc-200 bg-white text-sm shadow-sm placeholder:text-[#9CA3AF] focus:ring-2 focus:ring-primary/20 focus:border-primary"
             />
           </div>
 
@@ -193,7 +193,7 @@ export function AddToBoardModal({
               <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
             </div>
           ) : (
-            <ScrollArea className="h-56 rounded-lg border border-[#E4E7EB]">
+            <ScrollArea className="h-56 rounded-lg border border-zinc-200">
               <div className="p-1.5 space-y-0.5">
                 {filteredVideos.length === 0 ? (
                   <p className="text-sm text-gray-400 text-center py-6">
@@ -253,7 +253,7 @@ export function AddToBoardModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end">
+        <div className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end">
           <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

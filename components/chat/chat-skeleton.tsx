@@ -62,7 +62,7 @@ export function ChatSkeleton() {
         {/* Main content — matches RoomView: flex-1, flex col */}
         <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
           {/* Header — h-14, px-6, border-b */}
-          <div className="h-14 bg-white px-6 flex items-center justify-between border-b border-[#E4E7EB] shrink-0">
+          <div className="h-14 bg-white px-6 flex items-center justify-between border-b border-zinc-200 shrink-0">
             <div className="flex items-center gap-3">
               <Skeleton className="h-4 w-4 rounded" />
               <Skeleton className="h-5 w-32" />

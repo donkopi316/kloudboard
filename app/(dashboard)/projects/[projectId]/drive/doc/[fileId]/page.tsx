@@ -640,7 +640,7 @@ export default function DocumentPage() {
   return (
     <div className="h-full w-full flex flex-col overflow-hidden bg-white">
       {/* Header */}
-      <header className="flex-shrink-0 bg-white border-b border-[#E4E7EB]">
+      <header className="flex-shrink-0 bg-white border-b border-zinc-200">
         <div className="h-12 px-3 flex items-center">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             {/* Menu toggle */}
@@ -702,7 +702,7 @@ export default function DocumentPage() {
           {/* Right side actions */}
           <div className="flex items-center gap-2 shrink-0">
             {/* Share link bar */}
-            <div className="hidden md:flex items-center h-8 rounded-lg border border-[#E4E7EB] overflow-hidden shrink-0">
+            <div className="hidden md:flex items-center h-8 rounded-lg border border-zinc-200 overflow-hidden shrink-0">
               <div className="flex items-center gap-1.5 px-2.5 h-full min-w-0 max-w-[260px]">
                 <Link2 className="h-3.5 w-3.5 text-gray-400 shrink-0" />
                 {shareToken ? (
@@ -917,9 +917,9 @@ export default function DocumentPage() {
       )}
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+        <AlertDialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl">
           <AlertDialogHeader className="p-0">
-            <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+            <div className="flex items-center gap-4 px-5 py-4 border-b border-zinc-200">
               <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
                 <Trash2 className="h-4 w-4 text-red-600" />
               </div>
@@ -944,7 +944,7 @@ export default function DocumentPage() {
               className="font-mono"
             />
           </div>
-          <AlertDialogFooter className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 sm:space-x-0">
+          <AlertDialogFooter className="px-5 py-3 border-t border-zinc-200 bg-gray-50 flex items-center justify-end gap-2 sm:space-x-0">
             <AlertDialogCancel onClick={() => setDeleteConfirmText("")} className="mt-0">
               Cancel
             </AlertDialogCancel>

@@ -759,7 +759,7 @@ export function FreelancerOnboardingModal({
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose?.(); }}>
-      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl max-h-[85vh] flex flex-col" onPointerDownOutside={(e) => e.preventDefault()}>
+      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-zinc-200 shadow-2xl rounded-2xl max-h-[85vh] flex flex-col" onPointerDownOutside={(e) => e.preventDefault()}>
         <DialogTitle className="sr-only">{payoutOnly ? "Complete Payout Method" : "Complete your profile"}</DialogTitle>
         <DialogDescription className="sr-only">Finish onboarding steps</DialogDescription>
 
@@ -865,7 +865,7 @@ export function FreelancerOnboardingModal({
                         value={firstName}
                         onChange={(e) => setFirstName(e.target.value)}
                         placeholder="First name"
-                        className="h-10 text-sm border-[#E4E7EB] rounded-lg"
+                        className="h-10 text-sm border-zinc-200 rounded-lg"
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -877,7 +877,7 @@ export function FreelancerOnboardingModal({
                         value={lastName}
                         onChange={(e) => setLastName(e.target.value)}
                         placeholder="Last name"
-                        className="h-10 text-sm border-[#E4E7EB] rounded-lg"
+                        className="h-10 text-sm border-zinc-200 rounded-lg"
                       />
                     </div>
                   </div>
@@ -899,8 +899,8 @@ export function FreelancerOnboardingModal({
                     <label htmlFor="profile-phone" className="text-xs font-medium text-gray-500">
                       Phone number
                     </label>
-                    <div className="flex h-10 rounded-lg border border-[#E4E7EB] bg-white shadow-sm overflow-hidden focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary">
-                      <span className="flex items-center gap-1.5 pl-3 pr-2 bg-gray-50 border-r border-[#E4E7EB] text-sm text-gray-500 select-none shrink-0">
+                    <div className="flex h-10 rounded-lg border border-zinc-200 bg-white shadow-sm overflow-hidden focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary">
+                      <span className="flex items-center gap-1.5 pl-3 pr-2 bg-gray-50 border-r border-zinc-200 text-sm text-gray-500 select-none shrink-0">
                         <span className="text-base leading-none">
                           {(() => {
                             const upper = recipientCountryCode.toUpperCase();
@@ -957,7 +957,7 @@ export function FreelancerOnboardingModal({
                           value={verificationCode}
                           onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
                           placeholder="123456"
-                          className="h-10 text-sm border-[#E4E7EB] rounded-lg"
+                          className="h-10 text-sm border-zinc-200 rounded-lg"
                           maxLength={8}
                         />
                       </div>
@@ -1034,7 +1034,7 @@ export function FreelancerOnboardingModal({
                               "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors",
                               isSelected
                                 ? "bg-gray-900 border-gray-900"
-                                : "border-[#E4E7EB] bg-white hover:bg-gray-50",
+                                : "border-zinc-200 bg-white hover:bg-gray-50",
                             )}
                           >
                             <div className={cn(
@@ -1056,7 +1056,7 @@ export function FreelancerOnboardingModal({
               ) : (payoutMethodView === "bank" || payoutMethodView === "paypal" || payoutMethodView === "venmo" || payoutMethodView === "cashapp") ? (
                 <>
                   <div className="flex items-center gap-2 text-sm font-medium text-gray-900">
-                    <div className="h-12 w-12 rounded-2xl bg-gray-50 border border-[#E4E7EB] flex items-center justify-center shrink-0">
+                    <div className="h-12 w-12 rounded-2xl bg-gray-50 border border-zinc-200 flex items-center justify-center shrink-0">
                       {payoutMethodView === "paypal" && <PayPalIcon className="h-5 w-5 text-gray-500" />}
                       {payoutMethodView === "venmo" && <VenmoIcon className="h-5 w-5 text-gray-500" />}
                       {payoutMethodView === "bank" && <Landmark className="h-5 w-5 text-gray-500" />}
@@ -1352,7 +1352,7 @@ export function FreelancerOnboardingModal({
                                   id="bank-type"
                                   value={bankDetails.accountType}
                                   onChange={(e) => setBankDetails((p) => ({ ...p, accountType: e.target.value as "checking" | "savings" }))}
-                                  className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                                  className="mt-1 flex h-9 w-full rounded-md border border-zinc-200 bg-white px-3 py-1 text-sm shadow-sm"
                                 >
                                   <option value="checking">Checking</option>
                                   <option value="savings">Savings</option>

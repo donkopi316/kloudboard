@@ -275,7 +275,7 @@ export function FeedbackWidget({
                 <img
                   src={screenshotPreview}
                   alt="Screenshot preview"
-                  className="w-full h-20 object-cover rounded-lg border border-[#E4E7EB]"
+                  className="w-full h-20 object-cover rounded-lg border border-zinc-200"
                 />
                 <button
                   type="button"

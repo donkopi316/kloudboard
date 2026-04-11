@@ -45,10 +45,10 @@ export function OnboardingChecklistWidget({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.95 }}
             transition={{ duration: 0.2 }}
-            className="w-72 rounded-xl border border-[#E4E7EB] bg-white shadow-lg overflow-hidden"
+            className="w-72 rounded-xl border border-zinc-200 bg-white shadow-lg overflow-hidden"
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[#E4E7EB]">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-200">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-gray-500" />
                 <span className="text-sm font-medium text-gray-900">
@@ -116,7 +116,7 @@ export function OnboardingChecklistWidget({
                       "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors",
                       item.completed
                         ? "bg-gray-900 border-gray-900"
-                        : "border-[#E4E7EB] bg-white",
+                        : "border-zinc-200 bg-white",
                     )}
                   >
                     {item.completed && (
@@ -139,7 +139,7 @@ export function OnboardingChecklistWidget({
 
             {/* Footer */}
             {allComplete && (
-              <div className="px-4 py-3 border-t border-[#E4E7EB] bg-gray-50">
+              <div className="px-4 py-3 border-t border-zinc-200 bg-gray-50">
                 <p className="text-xs text-gray-500 text-center">
                   All done! You're all set.
                 </p>
@@ -154,7 +154,7 @@ export function OnboardingChecklistWidget({
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.15 }}
             onClick={() => setExpanded(true)}
-            className="flex items-center gap-2.5 rounded-full border border-[#E4E7EB] bg-white px-4 py-2.5 shadow-md hover:shadow-lg transition-shadow"
+            className="flex items-center gap-2.5 rounded-full border border-zinc-200 bg-white px-4 py-2.5 shadow-md hover:shadow-lg transition-shadow"
           >
             <div className="relative h-5 w-5">
               <svg className="h-5 w-5 -rotate-90" viewBox="0 0 20 20">

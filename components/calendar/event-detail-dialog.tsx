@@ -233,7 +233,7 @@ export function EventDetailDialog({
             {/* Popover card */}
             <div
                 ref={cardRef}
-                className="fixed z-50 bg-white rounded-2xl shadow-2xl border border-[#E4E7EB] overflow-hidden animate-in fade-in-0 zoom-in-95 duration-150"
+                className="fixed z-50 bg-white rounded-2xl shadow-2xl border border-zinc-200 overflow-hidden animate-in fade-in-0 zoom-in-95 duration-150"
                 style={{
                     width: POPOVER_WIDTH,
                     ...cardStyle,

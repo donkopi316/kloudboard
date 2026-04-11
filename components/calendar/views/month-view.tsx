@@ -60,14 +60,14 @@ export function MonthView({ onDayClick, onEventClick, onNewEvent, showNewEventBu
     return (
         <div className="flex-1 flex flex-col h-full bg-white overflow-hidden">
             {/* Header with navigation */}
-            <div className="shrink-0 px-5 py-4 flex items-center justify-between border-b border-[#E4E7EB]">
+            <div className="shrink-0 px-5 py-4 flex items-center justify-between border-b border-zinc-200">
                 {/* Left side: Today, nav, title */}
                 <div className="flex items-center gap-3">
                     <Button
                         variant="outline"
                         size="sm"
                         onClick={navigateToday}
-                        className="h-9 px-4 text-sm font-medium border-[#E4E7EB]"
+                        className="h-9 px-4 text-sm font-medium border-zinc-200"
                     >
                         Today
                     </Button>
@@ -99,7 +99,7 @@ export function MonthView({ onDayClick, onEventClick, onNewEvent, showNewEventBu
                     {/* Filter dropdown */}
                     <Popover>
                         <PopoverTrigger asChild>
-                            <Button variant="outline" size="sm" className="h-9 gap-2 border-[#E4E7EB]">
+                            <Button variant="outline" size="sm" className="h-9 gap-2 border-zinc-200">
                                 <SlidersHorizontal className="h-4 w-4" />
                                 Filter
                             </Button>
@@ -146,13 +146,13 @@ export function MonthView({ onDayClick, onEventClick, onNewEvent, showNewEventBu
 
                     <ClientOnly
                         fallback={
-                            <div className="w-[100px] h-9 rounded-lg border border-[#E4E7EB] bg-white flex items-center justify-between px-3.5 py-2 text-sm" aria-hidden>
+                            <div className="w-[100px] h-9 rounded-lg border border-zinc-200 bg-white flex items-center justify-between px-3.5 py-2 text-sm" aria-hidden>
                                 View
                             </div>
                         }
                     >
                         <Select value={view} onValueChange={(v: any) => setView(v)}>
-                            <SelectTrigger className="w-[100px] h-9 border-[#E4E7EB]">
+                            <SelectTrigger className="w-[100px] h-9 border-zinc-200">
                                 <SelectValue placeholder="View" />
                             </SelectTrigger>
                             <SelectContent>
@@ -180,7 +180,7 @@ export function MonthView({ onDayClick, onEventClick, onNewEvent, showNewEventBu
                 {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
                     <div
                         key={day}
-                        className="px-3 py-3 text-sm font-medium text-muted-foreground text-center border-b border-[#E4E7EB]"
+                        className="px-3 py-3 text-sm font-medium text-muted-foreground text-center border-b border-zinc-200"
                     >
                         {day}
                     </div>
@@ -212,8 +212,8 @@ export function MonthView({ onDayClick, onEventClick, onNewEvent, showNewEventBu
                             className={`
                                 flex flex-col p-2 text-left overflow-hidden cursor-pointer
                                 hover:bg-gray-50/80 transition-colors
-                                ${!isLastRow ? "border-b border-[#E4E7EB]" : ""}
-                                ${!isLastColumn ? "border-r border-[#E4E7EB]" : ""}
+                                ${!isLastRow ? "border-b border-zinc-200" : ""}
+                                ${!isLastColumn ? "border-r border-zinc-200" : ""}
                                 ${!isCurrentMonth ? "bg-gray-50/50" : "bg-white"}
                             `}
                         >

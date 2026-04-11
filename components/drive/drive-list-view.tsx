@@ -73,9 +73,9 @@ export function DriveListView({
   const { toast } = useToast();
 
   return (
-    <div className="rounded-lg border border-[#E4E7EB]">
+    <div className="rounded-lg border border-zinc-200">
       <table className="w-full">
-        <thead className="border-b border-[#E4E7EB] bg-gray-50/50">
+        <thead className="border-b border-zinc-200 bg-gray-50/50">
           <tr>
             <th className="w-10 px-3 py-2.5">
               <Checkbox
@@ -103,7 +103,7 @@ export function DriveListView({
             <tr
               key={file.id}
               className={cn(
-                "group hover:bg-gray-50 border-b border-[#E4E7EB]",
+                "group hover:bg-gray-50 border-b border-zinc-200",
                 allowFileDrag && "cursor-grab active:cursor-grabbing",
                 dragOverRowId === file.id && file.type === "folder" && "bg-primary/[0.06] ring-1 ring-inset ring-primary/30",
                 draggingRowId === file.id && "opacity-30"

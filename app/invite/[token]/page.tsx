@@ -354,7 +354,7 @@ export default function InvitationPage({ params }: PageProps) {
     return (
       <div className="flex items-center justify-center min-h-screen p-4">
         {pageBg}
-        <div className="bg-white rounded-2xl shadow-sm border border-[#E4E7EB] px-10 py-12 max-w-md w-full text-center">
+        <div className="bg-white rounded-2xl shadow-sm border border-zinc-200 px-10 py-12 max-w-md w-full text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100">
             <CheckCircle className="h-6 w-6 text-green-600" />
           </div>
@@ -371,7 +371,7 @@ export default function InvitationPage({ params }: PageProps) {
     return (
       <div className="flex items-center justify-center min-h-screen p-4">
         {pageBg}
-        <div className="bg-white rounded-2xl shadow-sm border border-[#E4E7EB] px-10 py-12 max-w-md w-full text-center">
+        <div className="bg-white rounded-2xl shadow-sm border border-zinc-200 px-10 py-12 max-w-md w-full text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100">
             <XCircle className="h-6 w-6 text-gray-500" />
           </div>
@@ -386,7 +386,7 @@ export default function InvitationPage({ params }: PageProps) {
     return (
       <div className="flex items-center justify-center min-h-screen p-4">
         {pageBg}
-        <div className="bg-white rounded-2xl shadow-sm border border-[#E4E7EB] px-10 py-12 max-w-md w-full text-center">
+        <div className="bg-white rounded-2xl shadow-sm border border-zinc-200 px-10 py-12 max-w-md w-full text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
             <XCircle className="h-6 w-6 text-red-600" />
           </div>
@@ -421,7 +421,7 @@ export default function InvitationPage({ params }: PageProps) {
         />
       )}
       {showInviteCard && (
-        <div className="bg-white rounded-2xl shadow-sm border border-[#E4E7EB] px-10 py-12 max-w-md w-full">
+        <div className="bg-white rounded-2xl shadow-sm border border-zinc-200 px-10 py-12 max-w-md w-full">
           <div className="text-center mb-8">
             <h1 className="text-2xl font-semibold text-gray-900 tracking-tight">
               Join {invitation?.projectName ? `"${invitation.projectName}"` : "a project"}

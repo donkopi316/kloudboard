@@ -355,7 +355,7 @@ export function CreateTemplateModal({
             </div>
 
             {loadingStages ? (
-              <div className="rounded-lg border border-[#E4E7EB] overflow-hidden divide-y divide-[#E4E7EB]">
+              <div className="rounded-lg border border-zinc-200 overflow-hidden divide-y divide-[#E4E7EB]">
                 {[1, 2, 3, 4, 5].map((i) => (
                   <div key={i} className="flex items-center gap-2.5 px-3.5 py-2.5">
                     <div className="h-4 w-24 rounded bg-gray-200/60 animate-pulse" />
@@ -365,7 +365,7 @@ export function CreateTemplateModal({
                 ))}
               </div>
             ) : stages.length > 0 ? (
-              <div className="rounded-lg border border-[#E4E7EB] overflow-hidden divide-y divide-[#E4E7EB]">
+              <div className="rounded-lg border border-zinc-200 overflow-hidden divide-y divide-[#E4E7EB]">
                 {stages.map((stage) => {
                   const stageItems = checklistItems
                     .map((item, index) => ({ item, originalIndex: index }))
@@ -413,7 +413,7 @@ export function CreateTemplateModal({
                                     updateChecklistItem(originalIndex, "title", e.target.value)
                                   }
                                   disabled={loading}
-                                  className="h-8 text-sm border-transparent bg-transparent hover:bg-white hover:border-[#E4E7EB] focus:bg-white focus:border-[#E4E7EB] shadow-none px-2"
+                                  className="h-8 text-sm border-transparent bg-transparent hover:bg-white hover:border-zinc-200 focus:bg-white focus:border-zinc-200 shadow-none px-2"
                                 />
                                 <button
                                   type="button"

@@ -63,7 +63,7 @@ export function ProfileStep({ formData, updateField }: ProfileStepProps) {
             value={formData.firstName}
             onChange={(e) => updateField("firstName", e.target.value)}
             autoFocus
-            className="h-10 text-sm border-[#E4E7EB] rounded-lg"
+            className="h-10 text-sm border-zinc-200 rounded-lg"
           />
         </div>
         <div className="space-y-1.5">
@@ -75,7 +75,7 @@ export function ProfileStep({ formData, updateField }: ProfileStepProps) {
             placeholder="Last name"
             value={formData.lastName}
             onChange={(e) => updateField("lastName", e.target.value)}
-            className="h-10 text-sm border-[#E4E7EB] rounded-lg"
+            className="h-10 text-sm border-zinc-200 rounded-lg"
           />
         </div>
       </div>

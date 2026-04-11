@@ -132,7 +132,7 @@ export function CreatableCombobox({
           aria-expanded={open}
           disabled={disabled}
           className={cn(
-            "flex h-10 w-full min-w-0 items-center gap-2 rounded-lg border border-[#E4E7EB] bg-white px-3.5 py-2 text-sm text-gray-900 shadow-sm transition-all duration-200 ring-offset-background focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:cursor-not-allowed disabled:opacity-50",
+            "flex h-9 w-full min-w-0 items-center gap-2 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm text-foreground shadow-sm transition-colors focus:outline-none focus:border-zinc-400 focus:ring-1 focus:ring-zinc-400/20 disabled:cursor-not-allowed disabled:opacity-50",
             className
           )}
         >
@@ -165,7 +165,7 @@ export function CreatableCombobox({
       </PopoverTrigger>
       <PopoverContent
         container={portalContainer}
-        className="flex max-h-[min(320px,55vh)] min-w-(--radix-popover-trigger-width) w-[max(var(--radix-popover-trigger-width),16rem)] max-w-[min(100vw-1.5rem,22rem)] flex-col overflow-hidden border-[#E4E7EB] bg-white p-0 shadow-lg"
+        className="flex max-h-[min(320px,55vh)] min-w-(--radix-popover-trigger-width) w-[max(var(--radix-popover-trigger-width),16rem)] max-w-[min(100vw-1.5rem,22rem)] flex-col overflow-hidden border-zinc-200 bg-white p-0 shadow-lg"
         align="start"
         onWheel={(e) => e.stopPropagation()}
         onOpenAutoFocus={(e) => {
@@ -177,7 +177,7 @@ export function CreatableCombobox({
           shouldFilter={false}
           className="flex h-auto min-h-0 flex-1 flex-col overflow-hidden bg-white"
         >
-          <div className="min-w-0 shrink-0 border-b border-[#E4E7EB] p-2">
+          <div className="min-w-0 shrink-0 border-b border-zinc-200 p-2">
             <div className="relative z-10 min-w-0">
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-gray-400"
@@ -256,7 +256,7 @@ export function CreatableCombobox({
             {canCreate && (
               <CommandItem
                 onSelect={handleCreate}
-                className="min-w-full w-max rounded-md cursor-pointer text-primary hover:bg-[#ebebf0] px-2 py-1.5 mt-1 border-t border-[#E4E7EB] pt-2 justify-start"
+                className="min-w-full w-max rounded-md cursor-pointer text-primary hover:bg-[#ebebf0] px-2 py-1.5 mt-1 border-t border-zinc-200 pt-2 justify-start"
               >
                 {creating ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin shrink-0" />
