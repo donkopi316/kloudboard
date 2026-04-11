@@ -1399,11 +1399,11 @@ function FlatChannelList({
     const ids: string[] = [];
     for (const ch of uncategorizedChannels) ids.push(ch.id + ":" + (ch.category_id ?? ""));
     for (const cat of sortedCategories) {
-      ids.push("CAT:" + cat.id);
+      ids.push("CAT:" + cat.id + (categoryCollapsed[cat.id] ? ":c" : ""));
       for (const ch of (channelsByCategoryId.get(cat.id) || [])) ids.push(ch.id + ":" + cat.id);
     }
     return ids.join("|");
-  }, [uncategorizedChannels, sortedCategories, channelsByCategoryId]);
+  }, [uncategorizedChannels, sortedCategories, channelsByCategoryId, categoryCollapsed]);
 
   const lastFingerprintRef = useRef(sourceFingerprint);
   // Ignore source changes for a short period after a drag to prevent bounce-back
