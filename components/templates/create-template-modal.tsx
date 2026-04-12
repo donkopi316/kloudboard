@@ -287,7 +287,7 @@ export function CreateTemplateModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg ml-[256px] max-h-[70vh] flex flex-col p-0 gap-0">
+      <DialogContent className="max-w-lg max-h-[85vh] overflow-hidden flex flex-col p-0 gap-0">
         <div className="p-6 pb-0">
           <DialogHeader>
             <DialogTitle>
