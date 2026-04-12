@@ -709,8 +709,8 @@ export function RoomSidebar({
   });
 
   return (
-    <aside className="w-[340px] h-full flex-shrink-0 p-3 pr-0 bg-white">
-      <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+    <aside className="w-full lg:w-[340px] h-full flex-shrink-0 p-0 lg:p-3 lg:pr-0 bg-white">
+      <div className="h-full min-h-0 flex flex-col bg-white rounded-none lg:rounded-xl shadow-none lg:shadow-sm border-0 lg:border lg:border-gray-200 overflow-hidden">
         {/* Search */}
         <div className="px-3 pt-3 pb-3">
           <div className="relative">

@@ -708,11 +708,21 @@ export function RoomView({
     const skipScrollToBottom = !!jumpToMessageRef.current?.messageId;
     if (cachedMessages && cachedMessages.length > 0) {
       // Replace messages directly with cache — no blank flash between clear and restore.
+      // Re-enrich with team member data to avoid "Unknown User" flash when cache
+      // was seeded by prefetch (which stores raw API responses without user info).
       setMessages(
-        cachedMessages.map((m) => ({
-          ...(m as any),
-          __fromCache: true,
-        })) as ChannelMessageWithUser[],
+        cachedMessages.map((m) => {
+          const msg = m as any;
+          const member = teamMembersRef.current.find((tm) => tm.user_id === msg.user_id);
+          return {
+            ...msg,
+            user_name: member?.full_name || member?.email?.split("@")[0] || msg.user_name || "Unknown User",
+            user_email: member?.email || msg.user_email,
+            user_role: member?.role ?? msg.user_role,
+            user_avatar_url: member?.avatar_url || msg.user_avatar_url,
+            __fromCache: true,
+          };
+        }) as ChannelMessageWithUser[],
       );
       hasLoadedOnceRef.current.set(channel.id, true);
       loadMessages({ silent: true, skipScrollToBottom });

@@ -6,7 +6,11 @@ import {
   getChannelsCacheKey,
   getCachedChannels,
   setCachedChannels,
+  getMessagesCacheKey,
+  getCachedMessages,
+  setCachedMessages,
 } from "@/lib/chat/cache";
+import { apiFetch } from "@/lib/api-client";
 import { sortChatChannelsForSidebar } from "@/lib/chat/sort-channels-sidebar";
 
 /**
@@ -113,7 +117,50 @@ export async function prefetchChatChannels(
       categories,
       unreadInboxCount: totalUnread,
     });
+    // Also prefetch messages for the last-active channel
+    void prefetchChatMessages(projectId, sortedChannels);
   } catch {
     // Silently fail — chat will load normally
+  }
+}
+
+/**
+ * Prefetch messages for the last-active channel (from localStorage).
+ * RoomView checks getCachedMessages on channel switch and skips its loading skeleton.
+ */
+async function prefetchChatMessages(
+  projectId: string,
+  channels: ChatChannelWithMembers[],
+): Promise<void> {
+  if (typeof window === "undefined") return;
+
+  const lastChannelId = localStorage.getItem(`chatChannel_${projectId}`);
+  if (!lastChannelId) return;
+
+  // Only prefetch if the channel exists in the user's channel list
+  if (!channels.some((c) => c.id === lastChannelId)) return;
+
+  const cacheKey = getMessagesCacheKey({ projectId, channelId: lastChannelId });
+  if (getCachedMessages(cacheKey)) return;
+
+  try {
+    const res = await apiFetch(
+      `/api/projects/${projectId}/chat/channels/${lastChannelId}/messages?limit=100`,
+    );
+    if (!res.ok) return;
+
+    const body = await res.json().catch(() => null);
+    const rawMessages =
+      (body && (body.messages || body.data || body.results || body.items)) || [];
+
+    const scopedMessages = (rawMessages as any[]).filter(
+      (msg) => msg && msg.channel_id === lastChannelId,
+    );
+
+    if (scopedMessages.length > 0) {
+      setCachedMessages(cacheKey, scopedMessages);
+    }
+  } catch {
+    // Silently fail
   }
 }

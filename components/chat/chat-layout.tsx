@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   ChannelCategory,
@@ -61,15 +61,25 @@ export function ChatLayout({
   dmAccessMode = "all",
   dmAllowedMemberIds = [],
 }: ChatLayoutProps) {
-  const [channels, setChannels] = useState<ChatChannelWithMembers[]>([]);
-  const [channelCategories, setChannelCategories] = useState<ChannelCategory[]>([]);
+  const initialCache = useMemo(
+    () => getCachedChannels(getChannelsCacheKey({ projectId, userId })),
+    // Only on mount — don't re-read cache when deps change mid-session
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [channels, setChannels] = useState<ChatChannelWithMembers[]>(
+    () => initialCache?.channels ?? [],
+  );
+  const [channelCategories, setChannelCategories] = useState<ChannelCategory[]>(
+    () => initialCache?.categories ?? [],
+  );
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem(`chatChannel_${projectId}`) || null;
     }
     return null;
   });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialCache);
   const [createChannelOpen, setCreateChannelOpen] = useState(false);
   const [startDMOpen, setStartDMOpen] = useState(false);
   const [isInboxOpen, setIsInboxOpen] = useState(false);
@@ -82,7 +92,9 @@ export function ChatLayout({
 
   const { isOnline, getUserPresence } = usePresenceContext();
   const { setActiveChatChannelId } = useActiveChatChannel();
-  const [unreadInboxCount, setUnreadInboxCount] = useState(0);
+  const [unreadInboxCount, setUnreadInboxCount] = useState(
+    () => initialCache?.unreadInboxCount ?? 0,
+  );
   const { toast } = useToast();
   const supabase = createClient();
   const selectedChannelIdRef = useRef(selectedChannelId);
@@ -499,7 +511,7 @@ export function ChatLayout({
               <span className="text-sm">Channels</span>
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="p-0 w-72">
+          <SheetContent side="left" className="p-0 w-72 border-r-0 [&>button:first-child]:hidden">
             <VisuallyHidden>
               <SheetTitle>Chat Navigation</SheetTitle>
             </VisuallyHidden>

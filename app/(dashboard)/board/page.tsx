@@ -40,14 +40,27 @@ import { useQueryClient } from "@tanstack/react-query";
 import { kanbanCardToInitialVideo } from "@/lib/kanban-card-to-initial-video";
 import type { VideoWithDetails } from "@/lib/types/video.types";
 
-if (typeof window !== "undefined") {
-  import("@/components/videos/kanban-board");
-}
+// Eagerly start loading the kanban chunk (also preloaded in the dashboard layout).
+// We avoid next/dynamic here because its ssr:false wrapper always shows the loading
+// skeleton for at least one render frame — even when the chunk is already cached —
+// causing a flash on every first navigation.
+const kanbanPromise =
+  typeof window !== "undefined"
+    ? import("@/components/videos/kanban-board")
+    : null;
 
-const KanbanBoard = dynamic(
-  () => import("@/components/videos/kanban-board").then((m) => ({ default: m.KanbanBoard })),
-  { ssr: false, loading: () => <KanbanBoardShellSkeleton /> }
-);
+function useEagerKanbanBoard() {
+  const [Component, setComponent] = useState<typeof import("@/components/videos/kanban-board")["KanbanBoard"] | null>(null);
+  useEffect(() => {
+    if (!kanbanPromise) return;
+    let cancelled = false;
+    kanbanPromise.then((m) => {
+      if (!cancelled) setComponent(() => m.KanbanBoard);
+    });
+    return () => { cancelled = true; };
+  }, []);
+  return Component;
+}
 
 const CreateVideoModal = dynamic(
   () => import("@/components/videos/create-video-modal").then((m) => ({ default: m.CreateVideoModal })),
@@ -100,6 +113,7 @@ const TasksEmbed = dynamic(
 );
 
 function BoardPageContent() {
+  const EagerKanbanBoard = useEagerKanbanBoard();
   const { user } = useAuth();
   const { projectId } = useProjectContext();
   const { can, loading: permissionsLoading, tier, boardAccessMode, guestLabelIds } = useProjectPermissionsContext();
@@ -547,19 +561,23 @@ function BoardPageContent() {
 
       <PageContentNoScroll className="px-0">
         <div className="h-full min-w-0">
-            <KanbanBoard
-              ref={kanbanRef}
-              key={refreshKey}
-              projectId={projectId}
-              boardId={boardId}
-              refreshTrigger={refreshKey}
-              onCreateVideo={handleCreateVideo}
-              onEditVideo={handleEditVideo}
-              onManageChecklists={handleManageTemplates}
-              previewMode={previewMode}
-              can={(permission) => can(permission as PermissionKey)}
-              guestFilter={guestFilter}
-            />
+            {EagerKanbanBoard ? (
+              <EagerKanbanBoard
+                ref={kanbanRef}
+                key={refreshKey}
+                projectId={projectId}
+                boardId={boardId}
+                refreshTrigger={refreshKey}
+                onCreateVideo={handleCreateVideo}
+                onEditVideo={handleEditVideo}
+                onManageChecklists={handleManageTemplates}
+                previewMode={previewMode}
+                can={(permission) => can(permission as PermissionKey)}
+                guestFilter={guestFilter}
+              />
+            ) : (
+              <KanbanBoardShellSkeleton />
+            )}
         </div>
       </PageContentNoScroll>
 
