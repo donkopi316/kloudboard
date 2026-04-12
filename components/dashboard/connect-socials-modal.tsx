@@ -203,10 +203,10 @@ export function ConnectSocialsModal({
                       </p>
                     )}
                     {connection?.connection_error && (
-                      <div className="mt-1 space-y-0.5">
-                        <div className="flex items-center gap-1 text-xs text-red-600 font-medium min-w-0">
-                          <AlertCircle className="h-3 w-3 shrink-0" />
-                          <span className="truncate">{connection.connection_error}</span>
+                      <div className="mt-1 space-y-0.5 max-w-[200px]">
+                        <div className="flex items-start gap-1 text-xs text-red-600 font-medium min-w-0">
+                          <AlertCircle className="h-3 w-3 shrink-0 mt-0.5" />
+                          <span className="line-clamp-2">{connection.connection_error}</span>
                         </div>
                         <p className="text-[11px] text-amber-800/90">
                           Use Reconnect to sign in again and fix this.
