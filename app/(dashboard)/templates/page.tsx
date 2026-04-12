@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { useTemplates, useInvalidateTemplates } from "@/hooks/use-templates";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -99,9 +100,6 @@ function formatRelativeDate(dateString: string): string {
 }
 
 export default function TemplatesPage() {
-  const [projectId, setProjectId] = useState<string>("");
-  const [templates, setTemplates] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<any>(null);
   const [activeTab, setActiveTab] = useState("templates");
@@ -113,7 +111,11 @@ export default function TemplatesPage() {
   const supabase = createClient();
   const { toast } = useToast();
   const { user: authUser, loading: authLoading } = useAuth();
-  const { currentBoard, boards, boardId } = useBoard(projectId || undefined);
+
+  const projectId = typeof window !== "undefined" ? localStorage.getItem("selectedProjectId") || "" : "";
+  const [currentProjectId, setCurrentProjectId] = useState(projectId);
+
+  const { currentBoard, boards, boardId } = useBoard(currentProjectId || undefined);
   const { can, loading: permissionsLoading } = useProjectPermissionsContext();
   const {
     templates: boardTemplates,
@@ -126,38 +128,26 @@ export default function TemplatesPage() {
     updateTemplateVisibility,
   } = useBoardTemplates();
 
+  const { data: templates = [], isLoading: loading } = useTemplates(currentProjectId);
+  const invalidateTemplates = useInvalidateTemplates();
+
   useEffect(() => {
-    async function loadData() {
-      if (!authUser?.id) {
-        if (!authLoading) {
-          router.push("/login");
-        }
-        return;
-      }
-
-      const savedProjectId = localStorage.getItem("selectedProjectId");
-      if (savedProjectId) {
-        setProjectId(savedProjectId);
-        fetchTemplates(savedProjectId);
-        fetchBoardTemplates();
-        fetchMarketplaceTemplates();
-      }
-
-      setLoading(false);
+    if (!authUser?.id && !authLoading) {
+      router.push("/login");
+      return;
     }
-
-    if (!authLoading) {
-      loadData();
+    if (authUser?.id) {
+      fetchBoardTemplates();
+      fetchMarketplaceTemplates();
     }
-  }, [authUser, authLoading, router, supabase]);
+  }, [authUser, authLoading]);
 
   useEffect(() => {
     const handleProjectChange = (event: Event) => {
       const customEvent = event as CustomEvent<string>;
       const newProjectId = customEvent.detail;
-      setProjectId(newProjectId);
+      setCurrentProjectId(newProjectId);
       if (newProjectId) {
-        fetchTemplates(newProjectId);
         fetchBoardTemplates();
         fetchMarketplaceTemplates();
       }
@@ -168,68 +158,6 @@ export default function TemplatesPage() {
       window.removeEventListener("projectChange", handleProjectChange);
     };
   }, []);
-
-  const fetchTemplates = async (projId: string) => {
-    try {
-      const { getAccessToken } = await import("@/lib/utils/token");
-      let token: string | null = getAccessToken();
-
-      if (!token) {
-        try {
-          const { data: { session }, error } = await supabase.auth.getSession();
-          if (session?.access_token && !error) {
-            token = session.access_token;
-          }
-        } catch (error) {
-          console.warn('[Templates Page] Failed to get session:', error);
-        }
-      }
-
-      const headers: HeadersInit = {
-        'Content-Type': 'application/json',
-      };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-
-      const response = await apiFetch(`/api/projects/${projId}/templates`, {
-        credentials: "include",
-        headers,
-      });
-
-      if (!response.ok) {
-        console.error('[Templates Page] Failed to fetch templates:', response.status, response.statusText);
-        if (response.status === 401) {
-          try {
-            const { data: { session }, error } = await supabase.auth.getSession();
-            if (session?.access_token && !error) {
-              const retryHeaders: HeadersInit = {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${session.access_token}`,
-              };
-              const retryResponse = await apiFetch(`/api/projects/${projId}/templates`, {
-                credentials: "include",
-                headers: retryHeaders,
-              });
-              if (retryResponse.ok) {
-                const retryData = await retryResponse.json();
-                setTemplates(retryData.templates || []);
-                return;
-              }
-            }
-          } catch (retryError) {
-            console.error('[Templates Page] Retry failed:', retryError);
-          }
-        }
-        return;
-      }
-
-      const data = await response.json();
-      setTemplates(data.templates || []);
-    } catch (error) {
-      console.error("Error fetching templates:", error);
-    }
-  };
 
   const handleDeleteTemplate = (template: any, type: "checklist" | "board") => {
     setPendingDelete({ type, template });
@@ -250,11 +178,11 @@ export default function TemplatesPage() {
           toast({ title: "Error", description: "Failed to delete template", variant: "destructive" });
         }
       } else {
-        const url = `/api/projects/${projectId}/templates/${template.id}`;
+        const url = `/api/projects/${currentProjectId}/templates/${template.id}`;
         const res = await apiFetch(url, { method: "DELETE" });
         if (res.ok) {
           toast({ title: "Template deleted" });
-          fetchTemplates(projectId);
+          invalidateTemplates(currentProjectId);
         } else {
           toast({ title: "Error", description: "Failed to delete template", variant: "destructive" });
         }
@@ -274,7 +202,7 @@ export default function TemplatesPage() {
   }
 
   const noTemplatesAccess = Boolean(
-    projectId && !permissionsLoading && !can("page_templates"),
+    currentProjectId && !permissionsLoading && !can("page_templates"),
   );
 
   useEffect(() => {
@@ -286,13 +214,13 @@ export default function TemplatesPage() {
     if (target) {
       router.replace(target);
     }
-  }, [noTemplatesAccess, can, projectId, router]);
+  }, [noTemplatesAccess, can, currentProjectId, router]);
 
   if (noTemplatesAccess) {
     return null;
   }
 
-  if (!projectId && !loading) {
+  if (!currentProjectId && !loading) {
     return (
       <PageLayout>
         <PageNavbar
@@ -756,21 +684,21 @@ export default function TemplatesPage() {
       <CreateTemplateModal
         open={createModalOpen}
         onOpenChange={setCreateModalOpen}
-        projectId={projectId}
+        projectId={currentProjectId}
         boards={boards}
         defaultBoardId={boardId}
-        onSuccess={() => fetchTemplates(projectId)}
+        onSuccess={() => invalidateTemplates(currentProjectId)}
       />
 
       <CreateTemplateModal
         open={!!editingTemplate}
         onOpenChange={(open) => !open && setEditingTemplate(null)}
-        projectId={projectId}
+        projectId={currentProjectId}
         boards={boards}
         defaultBoardId={boardId}
         template={editingTemplate}
         onSuccess={() => {
-          fetchTemplates(projectId);
+          invalidateTemplates(currentProjectId);
           setEditingTemplate(null);
         }}
       />

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ListTodo, FolderPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,7 +13,7 @@ import { useTasks } from "@/hooks/use-tasks";
 import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
 import { getCurrentUserId } from "@/lib/utils";
-import { apiFetch } from "@/lib/api-client";
+import { useTeamMembers } from "@/hooks/use-team-members";
 
 export default function TasksView() {
   const { user } = useAuth();
@@ -22,29 +21,7 @@ export default function TasksView() {
   const { activeTasks, completedTasks, addTask, toggleTask, deleteTask, editTask, currentUserId } = useTasks(
     getCurrentUserId(user)
   );
-  const [members, setMembers] = useState<TaskListMember[]>([]);
-
-  useEffect(() => {
-    if (!projectId) return;
-    let cancelled = false;
-    apiFetch(`/api/projects/${projectId}/team`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : { members: [] }))
-      .then((data) => {
-        if (cancelled) return;
-        const raw = (data?.data?.members ?? data?.members ?? []) as any[];
-        setMembers(
-          raw.map((m: any) => ({
-            id: m.id,
-            user_id: m.user_id,
-            full_name: m.full_name || null,
-            email: m.email || null,
-            avatar_url: m.avatar_url || null,
-          })),
-        );
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [projectId]);
+  const { data: members = [] } = useTeamMembers(projectId);
 
   const breadcrumb = (
     <div className="flex items-center gap-1">
@@ -92,7 +69,7 @@ export default function TasksView() {
             onToggle={toggleTask}
             onDelete={deleteTask}
             onEdit={editTask}
-            members={members}
+            members={members as TaskListMember[]}
             currentUserId={currentUserId}
           />
         </div>

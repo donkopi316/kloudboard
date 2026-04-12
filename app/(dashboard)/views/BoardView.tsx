@@ -23,6 +23,7 @@ import type { PermissionKey } from "@/lib/permissions/types";
 import type { KanbanStage, VideoWithDetails } from "@/lib/types/video.types";
 import { kanbanCardToInitialVideo } from "@/lib/kanban-card-to-initial-video";
 import { KANBAN_QUERY_KEY, useInvalidateKanban, type KanbanData, type KanbanVideo } from "@/hooks/use-kanban-data";
+import { useTeamMembers } from "@/hooks/use-team-members";
 
 export default function BoardPage() {
   const { user, loading: authLoading } = useAuth();
@@ -39,7 +40,7 @@ export default function BoardPage() {
   const [manageColumnsOpen, setManageColumnsOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<any>(null);
   const [boardStages, setBoardStages] = useState<KanbanStage[]>([]);
-  const [boardTeamMembers, setBoardTeamMembers] = useState<any[]>([]);
+  const { data: boardTeamMembers = [] } = useTeamMembers(projectId);
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
@@ -59,15 +60,12 @@ export default function BoardPage() {
       boardId && boardId.trim().length > 0
         ? `/api/projects/${projectId}/stages?board_id=${encodeURIComponent(boardId)}`
         : `/api/projects/${projectId}/stages`;
-    Promise.all([
-      apiFetch(stagesPath, { credentials: "include" }).then((r) => (r.ok ? r.json() : { stages: [] })),
-      apiFetch(`/api/projects/${projectId}/team`, { credentials: "include" }).then((r) => (r.ok ? r.json() : { members: [] })),
-    ]).then(([stagesData, teamData]) => {
-      if (cancelled) return;
-      console.log("[BoardView] Loaded stages:", stagesData.stages);
-      setBoardStages(stagesData.stages ?? []);
-      setBoardTeamMembers(teamData.members ?? []);
-    });
+    apiFetch(stagesPath, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : { stages: [] }))
+      .then((stagesData) => {
+        if (cancelled) return;
+        setBoardStages(stagesData.stages ?? []);
+      });
     return () => { cancelled = true; };
   }, [projectId, refreshKey, boardId]);
 

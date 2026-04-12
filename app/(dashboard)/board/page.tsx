@@ -34,6 +34,7 @@ import { PageAccessDenied } from "@/components/page-access-denied";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
+import { useTeamMembers } from "@/hooks/use-team-members";
 import { useInvalidateKanban, useKanbanData, type KanbanData, KANBAN_QUERY_KEY, type KanbanVideo } from "@/hooks/use-kanban-data";
 import { useQueryClient } from "@tanstack/react-query";
 import { kanbanCardToInitialVideo } from "@/lib/kanban-card-to-initial-video";
@@ -120,7 +121,13 @@ function BoardPageContent() {
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const [initialVideoForModal, setInitialVideoForModal] = useState<Partial<VideoWithDetails> | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [projectMembers, setProjectMembers] = useState<{ user_id: string; email: string; full_name?: string; avatar_url?: string }[]>([]);
+  const { data: rawTeamMembers = [] } = useTeamMembers(projectId);
+  const projectMembers = rawTeamMembers.map((m) => ({
+    user_id: m.user_id || m.id,
+    email: m.email ?? "",
+    full_name: m.full_name || undefined,
+    avatar_url: m.avatar_url || undefined,
+  }));
   const kanbanRef = useRef<KanbanBoardHandle>(null);
   const { toast } = useToast();
   const router = useRouter();
@@ -150,27 +157,6 @@ function BoardPageContent() {
     setRefreshKey(prev => prev + 1);
   }, [projectId, boardId]);
 
-  useEffect(() => {
-    if (!projectId) return;
-    async function fetchMembers() {
-      try {
-        const res = await apiFetch(`/api/projects/${projectId}/team`);
-        if (res.ok) {
-          const data = await res.json();
-          const members = (data.members || []).map((m: any) => ({
-            user_id: m.user_id || m.id,
-            email: m.email ?? "",
-            full_name: m.full_name || m.name,
-            avatar_url: m.avatar_url,
-          }));
-          setProjectMembers(members);
-        }
-      } catch {
-        // silent
-      }
-    }
-    fetchMembers();
-  }, [projectId]);
 
   useEffect(() => {
     const videoId = searchParams.get("video");

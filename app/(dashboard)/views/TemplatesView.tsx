@@ -2,11 +2,10 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { apiFetch } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -22,77 +21,27 @@ import { TemplatesSkeleton } from "@/components/skeletons/templates-skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { CreateTemplateModal } from "@/components/templates/create-template-modal";
 import { useAuth } from "@/contexts/auth-context";
+import { useTemplates, useInvalidateTemplates } from "@/hooks/use-templates";
+import { useProject } from "@/hooks/use-project";
 
 export default function TemplatesPage() {
-  const [projectId, setProjectId] = useState<string>("");
-  const [templates, setTemplates] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<any>(null);
   const router = useRouter();
-  const supabase = createClient();
   const { toast } = useToast();
   const { user: authUser, loading: authLoading } = useAuth();
-
-  useEffect(() => {
-    async function loadData() {
-      if (!authUser?.id) {
-        if (!authLoading) {
-          router.push("/login");
-        }
-        return;
-      }
-
-      const savedProjectId = localStorage.getItem("selectedProjectId");
-      if (savedProjectId) {
-        setProjectId(savedProjectId);
-        fetchTemplates(savedProjectId);
-      }
-
-      setLoading(false);
-    }
-
-    if (!authLoading) {
-      loadData();
-    }
-  }, [authUser, authLoading, router, supabase]);
-
-  useEffect(() => {
-    const handleProjectChange = (event: Event) => {
-      const customEvent = event as CustomEvent<string>;
-      const newProjectId = customEvent.detail;
-      setProjectId(newProjectId);
-      if (newProjectId) {
-        fetchTemplates(newProjectId);
-      }
-    };
-
-    window.addEventListener("projectChange", handleProjectChange);
-    return () => {
-      window.removeEventListener("projectChange", handleProjectChange);
-    };
-  }, []);
+  const { projectId } = useProject();
+  const { data: templates = [], isLoading: loading } = useTemplates(projectId);
+  const invalidateTemplates = useInvalidateTemplates();
 
   const handleDeleteTemplate = async (template: { id: string; name: string }) => {
     if (!projectId) return;
     if (!confirm(`Delete template "${template.name}"? This cannot be undone.`)) return;
 
     try {
-      const { getAccessToken } = await import("@/lib/utils/token");
-      let token: string | null = getAccessToken();
-      if (!token) {
-        try {
-          const { data: { session }, error } = await supabase.auth.getSession();
-          if (session?.access_token && !error) token = session.access_token;
-        } catch (_) {}
-      }
-      const headers: HeadersInit = { "Content-Type": "application/json" };
-      if (token) headers.Authorization = `Bearer ${token}`;
-
       const response = await apiFetch(`/api/projects/${projectId}/templates/${template.id}`, {
         method: "DELETE",
         credentials: "include",
-        headers,
       });
 
       if (!response.ok) {
@@ -100,7 +49,7 @@ export default function TemplatesPage() {
         throw new Error(err.error || "Failed to delete template");
       }
       toast({ title: "Template deleted" });
-      fetchTemplates(projectId);
+      invalidateTemplates(projectId);
     } catch (error) {
       console.error("Error deleting template:", error);
       toast({
@@ -108,68 +57,6 @@ export default function TemplatesPage() {
         description: error instanceof Error ? error.message : "Failed to delete template",
         variant: "destructive",
       });
-    }
-  };
-
-  const fetchTemplates = async (projId: string) => {
-    try {
-      const { getAccessToken } = await import("@/lib/utils/token");
-      let token: string | null = getAccessToken();
-
-      if (!token) {
-        try {
-          const { data: { session }, error } = await supabase.auth.getSession();
-          if (session?.access_token && !error) {
-            token = session.access_token;
-          }
-        } catch (error) {
-          console.warn('[Templates Page] Failed to get session:', error);
-        }
-      }
-
-      const headers: HeadersInit = {
-        'Content-Type': 'application/json',
-      };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-
-      const response = await apiFetch(`/api/projects/${projId}/templates`, {
-        credentials: "include",
-        headers,
-      });
-
-      if (!response.ok) {
-        console.error('[Templates Page] Failed to fetch templates:', response.status, response.statusText);
-        if (response.status === 401) {
-          try {
-            const { data: { session }, error } = await supabase.auth.getSession();
-            if (session?.access_token && !error) {
-              const retryHeaders: HeadersInit = {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${session.access_token}`,
-              };
-              const retryResponse = await apiFetch(`/api/projects/${projId}/templates`, {
-                credentials: "include",
-                headers: retryHeaders,
-              });
-              if (retryResponse.ok) {
-                const retryData = await retryResponse.json();
-                setTemplates(retryData.templates || []);
-                return;
-              }
-            }
-          } catch (retryError) {
-            console.error('[Templates Page] Retry failed:', retryError);
-          }
-        }
-        return;
-      }
-
-      const data = await response.json();
-      setTemplates(data.templates || []);
-    } catch (error) {
-      console.error("Error fetching templates:", error);
     }
   };
 
@@ -271,7 +158,7 @@ export default function TemplatesPage() {
         open={createModalOpen}
         onOpenChange={setCreateModalOpen}
         projectId={projectId}
-        onSuccess={() => fetchTemplates(projectId)}
+        onSuccess={() => invalidateTemplates(projectId)}
       />
 
       <CreateTemplateModal
@@ -280,7 +167,7 @@ export default function TemplatesPage() {
         projectId={projectId}
         template={editingTemplate}
         onSuccess={() => {
-          fetchTemplates(projectId);
+          invalidateTemplates(projectId);
           setEditingTemplate(null);
         }}
       />
