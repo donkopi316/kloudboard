@@ -68,6 +68,7 @@ interface RoomViewProps {
   onJumpHandled?: () => void;
   onCreateDM?: (userId: string) => void;
   onCreateChannel?: () => void;
+  mobileMenuTrigger?: React.ReactNode;
 }
 
 export function RoomView({
@@ -85,6 +86,7 @@ export function RoomView({
   onJumpHandled,
   onCreateDM,
   onCreateChannel,
+  mobileMenuTrigger,
 }: RoomViewProps) {
   const [messages, setMessages] = useState<ChannelMessageWithUser[]>([]);
   const [initialLoading, setInitialLoading] = useState(false);
@@ -1753,7 +1755,10 @@ export function RoomView({
 
   if (!channel) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-white">
+      <div className="flex-1 flex items-center justify-center bg-white relative">
+        {mobileMenuTrigger && (
+          <div className="lg:hidden absolute top-3 left-3">{mobileMenuTrigger}</div>
+        )}
         <div className="text-center text-muted-foreground max-w-md px-6">
           <div className="h-24 w-24 bg-muted/30 rounded-full flex items-center justify-center mx-auto mb-6 ring-1 ring-border/50">
             <MessageSquare className="h-10 w-10 opacity-50" />
@@ -1791,6 +1796,7 @@ export function RoomView({
             onChannelUpdated={onChannelUpdated}
             projectId={projectId}
             globalCan={can}
+            mobileMenuTrigger={mobileMenuTrigger}
           />
         </div>
 

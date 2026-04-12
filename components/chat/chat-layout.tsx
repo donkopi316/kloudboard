@@ -29,7 +29,8 @@ import { useActiveChatChannel } from "@/contexts/active-chat-channel-context";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
-import { Menu, MessageSquare } from "lucide-react";
+import { Menu, MessageSquare, PanelLeft } from "lucide-react";
+import { useSidebar } from "@/contexts/sidebar-context";
 
 interface TeamMember {
   id: string;
@@ -96,6 +97,7 @@ export function ChatLayout({
     () => initialCache?.unreadInboxCount ?? 0,
   );
   const { toast } = useToast();
+  const { setMobileOpen: setDashboardSidebarOpen } = useSidebar();
   const supabase = createClient();
   const selectedChannelIdRef = useRef(selectedChannelId);
   selectedChannelIdRef.current = selectedChannelId;
@@ -503,18 +505,11 @@ export function ChatLayout({
 
   return (
     <div className="flex h-full min-h-0 w-full bg-white overflow-hidden">
-      <div className="lg:hidden absolute top-3 left-3 z-40">
-        <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-          <SheetTrigger asChild>
-            <Button variant="outline" size="sm" className="h-9 bg-white shadow-sm gap-1.5 px-3">
-              <MessageSquare className="h-4 w-4" />
-              <span className="text-sm">Channels</span>
-            </Button>
-          </SheetTrigger>
-          <SheetContent side="left" className="p-0 w-72 border-r-0 [&>button:first-child]:hidden">
-            <VisuallyHidden>
-              <SheetTitle>Chat Navigation</SheetTitle>
-            </VisuallyHidden>
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="left" className="p-0 w-72 border-r-0 [&>button:first-child]:hidden">
+          <VisuallyHidden>
+            <SheetTitle>Chat Navigation</SheetTitle>
+          </VisuallyHidden>
         <RoomSidebar
           projectId={projectId}
           channels={channels}
@@ -539,9 +534,8 @@ export function ChatLayout({
           dmAccessMode={dmAccessMode}
           dmAllowedMemberIds={dmAllowedMemberIds}
         />
-          </SheetContent>
-        </Sheet>
-      </div>
+        </SheetContent>
+      </Sheet>
 
       <div className="hidden lg:block">
         <RoomSidebar
@@ -600,6 +594,27 @@ export function ChatLayout({
           onJumpHandled={handleJumpHandled}
           onCreateDM={handleCreateDM}
           onCreateChannel={() => setCreateChannelOpen(true)}
+          mobileMenuTrigger={
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                onClick={() => setDashboardSidebarOpen(true)}
+              >
+                <Menu className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 px-2.5"
+                onClick={() => setMobileMenuOpen(true)}
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                <span className="text-xs">Channels</span>
+              </Button>
+            </>
+          }
         />
       )}
 

@@ -40,6 +40,7 @@ interface RoomHeaderProps {
   onChannelUpdated?: () => void;
   projectId?: string;
   globalCan?: (key: string) => boolean;
+  mobileMenuTrigger?: React.ReactNode;
 }
 
 export function RoomHeader({
@@ -52,6 +53,7 @@ export function RoomHeader({
   onChannelUpdated,
   projectId = '',
   globalCan = () => true,
+  mobileMenuTrigger,
 }: RoomHeaderProps) {
   const [infoModalOpen, setInfoModalOpen] = useState(false);
   const [infoModalTab, setInfoModalTab] = useState<"about" | "members" | "permissions">("about");
@@ -211,8 +213,11 @@ export function RoomHeader({
   const otherUser = isDM ? getOtherUserInDM(channel, userId, teamMembers) : null;
 
   return (
-    <div className="h-14 bg-card px-6 flex items-center justify-between border-b border-[#E4E7EB] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-      <div className="flex items-center gap-3 flex-1 min-w-0">
+    <div className="h-14 bg-card px-4 lg:px-6 flex items-center justify-between border-b border-[#E4E7EB] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+      <div className="flex items-center gap-1.5 lg:gap-3 flex-1 min-w-0">
+        {mobileMenuTrigger && (
+          <div className="lg:hidden flex items-center gap-1 shrink-0">{mobileMenuTrigger}</div>
+        )}
         {isDM && otherUser ? (
           <button
             onClick={() => { setInfoModalTab("about"); setInfoModalOpen(true); }}
@@ -235,7 +240,7 @@ export function RoomHeader({
                 <h1 className="font-semibold text-[15px] truncate">
                   {channelName}
                 </h1>
-                <span className="text-[10px] text-gray-400 opacity-0 group-hover/profile:opacity-100 transition-opacity">
+                <span className="hidden lg:inline text-[10px] text-gray-400 opacity-0 group-hover/profile:opacity-100 transition-opacity">
                   View profile
                 </span>
               </div>
@@ -246,7 +251,7 @@ export function RoomHeader({
           </button>
         ) : (
           <>
-            <div className="h-8 w-8 rounded-md bg-gray-100 flex items-center justify-center">
+            <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center">
               <Hash className="h-4 w-4 text-gray-500" />
             </div>
             <div className="flex-1 min-w-0">

@@ -71,9 +71,9 @@ const DropdownMenuContent = React.forwardRef<
         sideOffset={sideOffset}
         collisionPadding={10}
         className={cn(
-          "z-[220] pointer-events-auto max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[8rem] overflow-y-auto overflow-x-hidden rounded-xl p-1.5",
+          "z-[250] pointer-events-auto max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[8rem] overflow-y-auto overflow-x-hidden rounded-xl p-1.5",
           variant === "dark"
-            ? "dropdown-dark bg-[#2f313f] border border-white/[0.10] text-gray-200 shadow-2xl shadow-black/50"
+            ? "dropdown-dark bg-[hsl(225,21%,11%)] border border-white/[0.10] text-gray-200 shadow-2xl shadow-black/50"
             : "bg-white text-popover-foreground border border-gray-200/80 shadow-[rgba(0,0,0,0.04)_0px_4px_8px,rgba(0,0,0,0.03)_0px_12px_40px]",
           className
         )}

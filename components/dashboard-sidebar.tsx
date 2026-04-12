@@ -342,10 +342,9 @@ export function DashboardSidebar({
   userEmail,
   userName,
 }: DashboardSidebarProps) {
-  const { mode, setMode } = useSidebar();
+  const { mode, setMode, mobileOpen, setMobileOpen } = useSidebar();
   const compact = mode === "mini";
   const [hasMounted, setHasMounted] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [projectDropdownOpen, setProjectDropdownOpen] = useState(false);
   const [chatCatchUpCount, setChatCatchUpCount] = useState(0);
   const [isMac, setIsMac] = useState(true);
@@ -1248,27 +1247,20 @@ export function DashboardSidebar({
 
   return (
     <>
-      {/* Global Sidebar Menu Button (for small screens) */}
-      <div className="fixed top-4 left-4 z-50 lg:hidden">
-        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-          <SheetTrigger asChild>
-            <Button variant="outline" size="icon">
-              <Menu className="h-5 w-5" />
-            </Button>
-          </SheetTrigger>
-          <SheetContent
-            side="left"
-            forceMount
-            className="p-0 w-[272px] mobile-sidebar-sheet overflow-hidden border-r-0"
-            style={{ background: "hsl(var(--sidebar))" }}
-          >
-            <VisuallyHidden>
-              <SheetTitle>Navigation Menu</SheetTitle>
-            </VisuallyHidden>
-            {renderSidebarPanel({ compact: false })}
-          </SheetContent>
-        </Sheet>
-      </div>
+      {/* Mobile sidebar sheet (trigger is in PageNavbar) */}
+      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+        <SheetContent
+          side="left"
+          forceMount
+          className="p-0 w-[272px] mobile-sidebar-sheet overflow-hidden border-r-0 [&>button:first-child]:hidden"
+          style={{ background: "hsl(var(--sidebar))" }}
+        >
+          <VisuallyHidden>
+            <SheetTitle>Navigation Menu</SheetTitle>
+          </VisuallyHidden>
+          {renderSidebarPanel({ compact: false })}
+        </SheetContent>
+      </Sheet>
 
       {/* Desktop sidebar — hidden below lg (mobile uses Sheet above) */}
       <aside

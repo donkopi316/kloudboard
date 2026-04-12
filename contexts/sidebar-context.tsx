@@ -18,11 +18,15 @@ const LEGACY_STORAGE_KEY = "dashboard-sidebar-collapsed";
 interface SidebarContextValue {
   mode: SidebarMode;
   setMode: (mode: SidebarMode) => void;
+  mobileOpen: boolean;
+  setMobileOpen: (open: boolean) => void;
 }
 
 const SidebarContext = createContext<SidebarContextValue>({
   mode: "expanded",
   setMode: () => {},
+  mobileOpen: false,
+  setMobileOpen: () => {},
 });
 
 export function isSidebarHidden(mode: SidebarMode): boolean {
@@ -31,6 +35,7 @@ export function isSidebarHidden(mode: SidebarMode): boolean {
 
 export function SidebarProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<SidebarMode>("expanded");
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -65,7 +70,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <SidebarContext.Provider value={{ mode, setMode }}>
+    <SidebarContext.Provider value={{ mode, setMode, mobileOpen, setMobileOpen }}>
       {children}
     </SidebarContext.Provider>
   );

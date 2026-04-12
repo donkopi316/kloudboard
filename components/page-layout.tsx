@@ -2,6 +2,8 @@
 
 import { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { Menu } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/contexts/sidebar-context";
 import { ClientOnly } from "@/components/ui/client-only";
 import { GlobalInbox } from "@/components/notifications/global-inbox";
@@ -54,17 +56,25 @@ export function PageNavbar({
   hideDefaultInbox = false,
   className = "",
 }: PageNavbarProps) {
-  const { mode } = useSidebar();
+  const { mode, setMobileOpen } = useSidebar();
   return (
     <header
       className={cn(
-        "flex-shrink-0 py-2.5 pr-4 md:pr-8 pl-14 md:pl-16 bg-[#fafbfc] flex items-center border-b border-gray-200/50",
+        "flex-shrink-0 py-2.5 pr-4 md:pr-8 pl-4 md:pl-16 bg-[#fafbfc] flex items-center border-b border-gray-200/50",
         mode === "hidden" ? "lg:pl-16" : "lg:pl-8",
         className,
       )}
     >
       <div className="flex items-center justify-between gap-6 w-full">
-        <div className="flex items-center gap-4 min-w-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="lg:hidden h-8 w-8 shrink-0"
+            onClick={() => setMobileOpen(true)}
+          >
+            <Menu className="h-4 w-4" />
+          </Button>
           {breadcrumbs && breadcrumbs.length > 0 ? (
             <div className="flex items-center gap-2">
               {breadcrumbs.map((crumb, index) => (
