@@ -328,22 +328,23 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     void import("@/components/board/board-dashboard");
   }, []);
 
-  // Prefetch chat channels into the in-memory cache so ChatLayout skips its own fetch
-  useEffect(() => {
-    if (currentProjectId && user?.id) {
-      void prefetchChatChannels(currentProjectId, user.id);
-    }
-  }, [currentProjectId, user?.id]);
-
-  // Prefetch ALL common data so React Query cache is warm when pages mount.
-  // Don't gate children — pages handle their own loading. On revisit, data is instant from cache.
-  useBoard(currentProjectId || undefined);
+  // --- Data prefetching strategy ---
+  // Phase 1 (immediate): critical data needed by most pages
+  // Phase 2 (deferred ~2s): secondary data for faster tab switches
   useTeamMembers(currentProjectId);
-  useTeamData(currentProjectId);
-  useTemplates(currentProjectId);
+  useBoard(currentProjectId || undefined);
   useProjectDetails(currentProjectId || null);
-  // Read boardId directly from localStorage so the kanban prefetch uses the correct
-  // query key immediately, rather than waiting for useBoard's async resolution.
+  const { can: layoutCan } = useProjectPermissions(currentProjectId || null);
+
+  // Phase 2: defer non-critical prefetches so first page load isn't bottlenecked
+  const [deferredReady, setDeferredReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setDeferredReady(true), 1500);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useTeamData(deferredReady ? currentProjectId : null);
+  useTemplates(deferredReady ? currentProjectId : null);
   const savedBoardId = useMemo(() => {
     if (!currentProjectId || typeof window === "undefined") return undefined;
     const isDashboard = localStorage.getItem(`boardView_${currentProjectId}`) === "dashboard";
@@ -351,18 +352,25 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     return localStorage.getItem(`selectedBoardId_${currentProjectId}`) || undefined;
   }, [currentProjectId]);
   useKanbanData(currentProjectId || "", {
-    enabled: !!currentProjectId,
+    enabled: deferredReady && !!currentProjectId,
     boardId: savedBoardId,
   });
   useSocialConnections({
-    projectId: currentProjectId || undefined,
-    enabled: !!currentProjectId,
+    projectId: deferredReady ? currentProjectId || undefined : undefined,
+    enabled: deferredReady && !!currentProjectId,
   });
   useAccountProfile();
-  useDriveFiles(currentProjectId || null);
-  useProjectTeamFull(currentProjectId || null);
-  const { can: layoutCan } = useProjectPermissions(currentProjectId || null);
-  // Calendar prefetch: match the exact query key the calendar page will use
+  useDriveFiles(deferredReady ? currentProjectId || null : null);
+  useProjectTeamFull(deferredReady ? currentProjectId || null : null);
+
+  // Prefetch chat channels into the in-memory cache so ChatLayout skips its own fetch
+  useEffect(() => {
+    if (deferredReady && currentProjectId && user?.id) {
+      void prefetchChatChannels(currentProjectId, user.id);
+    }
+  }, [deferredReady, currentProjectId, user?.id]);
+
+  // Calendar prefetch (deferred)
   const calendarCanViewEconomy = layoutCan("page_economy") && layoutCan("economy_view_overview");
   const calendarDateRange = useMemo(() => {
     const now = new Date();
@@ -395,7 +403,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     expenses: false,
     subscriptions: true,
   }), []);
-  useCalendarData(currentProjectId || null, calendarDefaultFilters, calendarCanViewEconomy, calendarDateRange);
+  useCalendarData(deferredReady ? currentProjectId || null : null, calendarDefaultFilters, calendarCanViewEconomy, calendarDateRange);
 
   const loading =
     authLoading ||
