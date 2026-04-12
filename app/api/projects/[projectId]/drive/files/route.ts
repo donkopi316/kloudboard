@@ -339,29 +339,29 @@ export async function GET(request: NextRequest, context: RouteContext) {
       `)
       .eq("project_id", projectId);
 
+    // Owners see all project files; non-owners see only their own uploads
+    // (except when browsing inside a folder, which is shared).
+    const ownerOnly = !access.isOwner;
+
     if (trashedOnly) {
-      query = query.eq("trashed", true).eq("uploaded_by", user.id);
-      console.log(`[Drive Files GET] Filtering for trashed files only (own)`);
+      query = query.eq("trashed", true);
+      if (ownerOnly) query = query.eq("uploaded_by", user.id);
     } else {
       query = query.eq("trashed", false);
       if (allFilesOnly) {
-        query = query.eq("type", "file").eq("uploaded_by", user.id);
-        console.log(`[Drive Files GET] All files (own only)`);
+        query = query.eq("type", "file");
+        if (ownerOnly) query = query.eq("uploaded_by", user.id);
       } else if (starredOnly) {
-        query = query.eq("starred", true).eq("type", "file").eq("uploaded_by", user.id);
-        console.log(`[Drive Files GET] Filtering for starred files only (own)`);
+        query = query.eq("starred", true).eq("type", "file");
+        if (ownerOnly) query = query.eq("uploaded_by", user.id);
       } else if (searchQuery && searchQuery.trim()) {
-        query = query
-          .ilike("name", `%${searchQuery.trim()}%`)
-          .eq("uploaded_by", user.id)
-          .limit(80);
-        console.log(`[Drive Files GET] Search (own files only)`);
+        query = query.ilike("name", `%${searchQuery.trim()}%`).limit(80);
+        if (ownerOnly) query = query.eq("uploaded_by", user.id);
       } else if (normalizedParentId) {
         query = query.eq("parent_id", normalizedParentId);
-        console.log(`[Drive Files GET] Filtering by parent_id: ${normalizedParentId}`);
       } else {
-        query = query.is("parent_id", null).eq("uploaded_by", user.id);
-        console.log(`[Drive Files GET] Root files (own only)`);
+        query = query.is("parent_id", null);
+        if (ownerOnly) query = query.eq("uploaded_by", user.id);
       }
     }
 
