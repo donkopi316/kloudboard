@@ -329,22 +329,12 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   }, []);
 
   // --- Data prefetching strategy ---
-  // Phase 1 (immediate): critical data needed by most pages
-  // Phase 2 (deferred ~2s): secondary data for faster tab switches
+  // Phase 1 (immediate): dashboard page data + shared essentials
+  // Phase 2 (after 2s): everything else for instant tab switches
+  const { can: layoutCan } = useProjectPermissions(currentProjectId || null);
   useTeamMembers(currentProjectId);
   useBoard(currentProjectId || undefined);
   useProjectDetails(currentProjectId || null);
-  const { can: layoutCan } = useProjectPermissions(currentProjectId || null);
-
-  // Phase 2: defer non-critical prefetches so first page load isn't bottlenecked
-  const [deferredReady, setDeferredReady] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setDeferredReady(true), 1500);
-    return () => clearTimeout(timer);
-  }, []);
-
-  useTeamData(deferredReady ? currentProjectId : null);
-  useTemplates(deferredReady ? currentProjectId : null);
   const savedBoardId = useMemo(() => {
     if (!currentProjectId || typeof window === "undefined") return undefined;
     const isDashboard = localStorage.getItem(`boardView_${currentProjectId}`) === "dashboard";
@@ -352,18 +342,28 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     return localStorage.getItem(`selectedBoardId_${currentProjectId}`) || undefined;
   }, [currentProjectId]);
   useKanbanData(currentProjectId || "", {
-    enabled: deferredReady && !!currentProjectId,
+    enabled: !!currentProjectId,
     boardId: savedBoardId,
   });
   useSocialConnections({
-    projectId: deferredReady ? currentProjectId || undefined : undefined,
-    enabled: deferredReady && !!currentProjectId,
+    projectId: currentProjectId || undefined,
+    enabled: !!currentProjectId,
   });
   useAccountProfile();
+
+  // Phase 2: defer remaining prefetches so dashboard loads fast
+  const [deferredReady, setDeferredReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setDeferredReady(true), 2000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useTeamData(deferredReady ? currentProjectId : null);
+  useTemplates(deferredReady ? currentProjectId : null);
   useDriveFiles(deferredReady ? currentProjectId || null : null);
   useProjectTeamFull(deferredReady ? currentProjectId || null : null);
 
-  // Prefetch chat channels into the in-memory cache so ChatLayout skips its own fetch
+  // Prefetch chat channels into the in-memory cache
   useEffect(() => {
     if (deferredReady && currentProjectId && user?.id) {
       void prefetchChatChannels(currentProjectId, user.id);
