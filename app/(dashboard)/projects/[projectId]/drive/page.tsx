@@ -54,6 +54,7 @@ import {
   getCachedDriveFiles,
   setCachedDriveFiles,
 } from "@/lib/drive/cache";
+import { useDriveFiles } from "@/hooks/use-drive-files";
 import {
   levelAllowsDelete,
   levelAllowsEdit,
@@ -98,9 +99,11 @@ export default function ProjectDrivePage() {
   const [renameFile, setRenameFile] = useState<DriveFile | null>(null);
   const [shareFolder, setShareFolder] = useState<DriveFile | null>(null);
   const [moveFile, setMoveFile] = useState<DriveFile | null>(null);
-  const [files, setFiles] = useState<DriveFile[]>([]);
+  // Seed from React Query cache (prefetched in layout) to avoid skeleton flash
+  const { data: prefetchedDrive } = useDriveFiles(projectId);
+  const [files, setFiles] = useState<DriveFile[]>(() => prefetchedDrive?.files ?? []);
   const [folderSharePermission, setFolderSharePermission] =
-    useState<DriveFolderPermissionLevel | null>(null);
+    useState<DriveFolderPermissionLevel | null>(() => prefetchedDrive?.folderSharePermission ?? null);
   const shareCap = isOwner ? null : folderSharePermission;
   const effectiveCanUpload = canUpload && levelAllowsUpload(shareCap);
   const effectiveCanCreateFolder = canCreateFolder && levelAllowsUpload(shareCap);
@@ -110,7 +113,7 @@ export default function ProjectDrivePage() {
   const effectiveCanShareFolder = canShareFiles && levelAllowsManage(shareCap);
   const effectiveCanShareReviewLink = canShareFiles && levelAllowsManage(shareCap);
   const effectiveCanStar = levelAllowsEdit(shareCap);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !prefetchedDrive);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [storageBlockedOpen, setStorageBlockedOpen] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
@@ -156,6 +159,7 @@ export default function ProjectDrivePage() {
   const prevCompletedCountRef = useRef(0);
   const prevIsUploadingRef = useRef(false);
   const prevProjectIdRef = useRef<string | null>(null);
+  const prefetchConsumedRef = useRef(false);
   const prevFolderRef = useRef<string | null>(null);
   const prevActiveSectionRef = useRef<DriveSection | null>(null);
   const prevDebouncedSearchRef = useRef<string | null>(null);
@@ -384,6 +388,21 @@ export default function ProjectDrivePage() {
       if (cached.length > 0) {
         setLoading(false);
       }
+    }
+    // Skip initial fetch if React Query prefetch already seeded the root file list
+    if (
+      prefetchedDrive?.files &&
+      prefetchedDrive.files.length > 0 &&
+      activeSection === "my-drive" &&
+      !currentFolder &&
+      !debouncedSearch.trim() &&
+      !prefetchConsumedRef.current
+    ) {
+      prefetchConsumedRef.current = true;
+      setFiles(prefetchedDrive.files);
+      setFolderSharePermission(prefetchedDrive.folderSharePermission);
+      setLoading(false);
+      return;
     }
     fetchFiles(showFullPageLoading);
   }, [permissionsLoading, canViewFiles, fetchFiles, projectId, currentFolder, activeSection, debouncedSearch]);

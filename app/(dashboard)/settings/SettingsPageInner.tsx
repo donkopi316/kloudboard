@@ -1,11 +1,10 @@
 "use client";
 
-import { Suspense, useEffect, useState, useCallback, useRef } from "react";
+import { Suspense, useEffect, useState, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { useProjectContext } from "@/contexts/project-context";
 import { SettingsLayout } from "@/components/settings/settings-layout";
@@ -17,69 +16,25 @@ import { BillingSection } from "@/components/settings/billing-section";
 
 import { PageLayout, PageNavbar, PageContentFullHeight } from "@/components/page-layout";
 import { PageAccessDenied } from "@/components/page-access-denied";
-import { useAuth } from "@/contexts/auth-context";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 import { fetchProjectTeam } from "@/hooks/use-project-team";
+import { useProjectDetails, useInvalidateProjectDetails } from "@/hooks/use-project-details";
 
 function SettingsPageContent() {
-  const [currentProject, setCurrentProject] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
   const [generalSaveSaving, setGeneralSaveSaving] = useState(false);
   const [generalHasUnsavedChanges, setGeneralHasUnsavedChanges] = useState(false);
-  const hasLoadedRef = useRef(false);
   const generalSaveRef = useRef<{ save: () => Promise<void> } | null>(null);
   const router = useRouter();
-  const supabase = createClient();
   const searchParams = useSearchParams();
   const section = searchParams.get("section") || "general";
-  const { user: authUser, loading: authLoading } = useAuth();
   const { projectId: ctxProjectId } = useProjectContext();
   const { permissions, loading: permissionsLoading, can, isOwner } = useProjectPermissionsContext();
   const queryClient = useQueryClient();
+  const { data: currentProject, isLoading: projectDetailsLoading } = useProjectDetails(ctxProjectId || null);
+  const invalidateProjectDetails = useInvalidateProjectDetails();
 
-  const loadProjectData = useCallback(async () => {
-    const projectIdToLoad = ctxProjectId;
-    if (!projectIdToLoad) {
-      // Layout resolves project id after projects load; do not navigate — avoids racing router.push("/dashboard") before context is ready.
-      return;
-    }
-
-    const { data } = await supabase
-      .from("projects")
-      .select("*")
-      .eq("id", projectIdToLoad)
-      .single();
-
-    if (data) {
-      setCurrentProject(data);
-    }
-    setLoading(false);
-  }, [supabase, ctxProjectId]);
-
-  useEffect(() => {
-    async function init() {
-      if (!authUser?.id) {
-        if (!authLoading) {
-          router.push("/login");
-        }
-        return;
-      }
-      if (hasLoadedRef.current) {
-        return;
-      }
-      hasLoadedRef.current = true;
-      await loadProjectData();
-    }
-    if (!authLoading) {
-      init();
-    }
-  }, [authUser, authLoading, router, loadProjectData]);
-
-  useEffect(() => {
-    hasLoadedRef.current = false;
-    loadProjectData();
-  }, [ctxProjectId]);
+  const handleUpdate = () => invalidateProjectDetails(ctxProjectId);
 
   // Start loading team data as soon as project is known so Billing/Members open without a second wait.
   useEffect(() => {
@@ -91,7 +46,7 @@ function SettingsPageContent() {
     });
   }, [ctxProjectId, queryClient]);
 
-  if (!currentProject && !loading) {
+  if (!currentProject && !projectDetailsLoading) {
     return null;
   }
 
@@ -133,7 +88,7 @@ function SettingsPageContent() {
         return (
           <GeneralSection
             project={currentProject}
-            onUpdate={loadProjectData}
+            onUpdate={handleUpdate}
             isOwner={isOwner}
             saveRef={generalSaveRef}
             onHasUnsavedChangesChange={setGeneralHasUnsavedChanges}
@@ -148,7 +103,7 @@ function SettingsPageContent() {
         return (
           <GeneralSection
             project={currentProject}
-            onUpdate={loadProjectData}
+            onUpdate={handleUpdate}
             isOwner={isOwner}
             saveRef={generalSaveRef}
             onHasUnsavedChangesChange={setGeneralHasUnsavedChanges}
@@ -186,7 +141,7 @@ function SettingsPageContent() {
       />
 
       <PageContentFullHeight>
-        {authLoading || loading || permissionsLoading ? (
+        {projectDetailsLoading ? (
           <SettingsSkeleton />
         ) : (
           <SettingsLayout currentSection={section} isOwner={isOwner} can={can}>

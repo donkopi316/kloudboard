@@ -5,7 +5,8 @@ import dynamic from "next/dynamic";
 import { useRouter, usePathname } from "next/navigation";
 import { BoardPageLoadingShell } from "@/components/skeletons/board-page-loading-shell";
 import { DashboardMainContentSkeleton } from "@/components/skeletons/dashboard-main-content-skeleton";
-import { getBoardRouteLoadingVariant } from "@/hooks/use-board";
+import { getBoardRouteLoadingVariant, useBoard } from "@/hooks/use-board";
+import { useProjectDetails } from "@/hooks/use-project-details";
 import { useQueryClient } from "@tanstack/react-query";
 import { DashboardLayout } from "@/components/dashboard-layout";
 import { usePresence } from "@/hooks/use-presence";
@@ -25,6 +26,23 @@ import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useTeamMembers, useTeamData } from "@/hooks/use-team-members";
 import { useTemplates } from "@/hooks/use-templates";
+import { useKanbanData } from "@/hooks/use-kanban-data";
+import { useSocialConnections } from "@/hooks/use-social-connections";
+import { useAccountProfile } from "@/hooks/use-account-profile";
+import { useDriveFiles } from "@/hooks/use-drive-files";
+import { useProjectTeamFull } from "@/hooks/use-project-team";
+import { prefetchChatChannels } from "@/lib/chat/prefetch-channels";
+import { useCalendarData } from "@/hooks/use-calendar-data";
+import {
+  subDays,
+  addDays,
+  startOfMonth,
+  endOfMonth,
+  startOfWeek,
+  endOfWeek,
+  startOfDay,
+  endOfDay,
+} from "date-fns";
 import {
   getIndependentProjectCreationEligibility,
   INDEPENDENT_PROJECT_FORBIDDEN_DESCRIPTION,
@@ -181,10 +199,6 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
       currentProjectId &&
         projects.some((p: { id: string }) => p.id === currentProjectId),
     );
-  const loading =
-    authLoading ||
-    (!!user && projectsLoading && projects.length === 0) ||
-    (!!user && !projectsLoading && hasProjects && !projectIdResolved);
 
   // Derive currentProjectId and onboarding state from projects data.
   // Must re-run when the project list updates (e.g. after accepting an invite); a one-shot ref
@@ -307,10 +321,86 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     };
   }, [user, toast]);
 
-  // Prefetch common data so page navigations are instant
+  // Preload heavy JS chunks so dynamic imports resolve instantly on navigation
+  useEffect(() => {
+    void import("@/components/videos/kanban-board");
+    void import("@/components/chat/chat-layout");
+    void import("@/components/board/board-dashboard");
+  }, []);
+
+  // Prefetch chat channels into the in-memory cache so ChatLayout skips its own fetch
+  useEffect(() => {
+    if (currentProjectId && user?.id) {
+      void prefetchChatChannels(currentProjectId, user.id);
+    }
+  }, [currentProjectId, user?.id]);
+
+  // Prefetch ALL common data so React Query cache is warm when pages mount.
+  // Don't gate children — pages handle their own loading. On revisit, data is instant from cache.
+  useBoard(currentProjectId || undefined);
   useTeamMembers(currentProjectId);
   useTeamData(currentProjectId);
   useTemplates(currentProjectId);
+  useProjectDetails(currentProjectId || null);
+  // Read boardId directly from localStorage so the kanban prefetch uses the correct
+  // query key immediately, rather than waiting for useBoard's async resolution.
+  const savedBoardId = useMemo(() => {
+    if (!currentProjectId || typeof window === "undefined") return undefined;
+    const isDashboard = localStorage.getItem(`boardView_${currentProjectId}`) === "dashboard";
+    if (isDashboard) return undefined;
+    return localStorage.getItem(`selectedBoardId_${currentProjectId}`) || undefined;
+  }, [currentProjectId]);
+  useKanbanData(currentProjectId || "", {
+    enabled: !!currentProjectId,
+    boardId: savedBoardId,
+  });
+  useSocialConnections({
+    projectId: currentProjectId || undefined,
+    enabled: !!currentProjectId,
+  });
+  useAccountProfile();
+  useDriveFiles(currentProjectId || null);
+  useProjectTeamFull(currentProjectId || null);
+  const { can: layoutCan } = useProjectPermissions(currentProjectId || null);
+  // Calendar prefetch: match the exact query key the calendar page will use
+  const calendarCanViewEconomy = layoutCan("page_economy") && layoutCan("economy_view_overview");
+  const calendarDateRange = useMemo(() => {
+    const now = new Date();
+    const savedView = typeof window !== "undefined"
+      ? localStorage.getItem("calendarView") ?? "month"
+      : "month";
+    let rangeStart: Date;
+    let rangeEnd: Date;
+    switch (savedView) {
+      case "week":
+        rangeStart = subDays(startOfWeek(now), 7);
+        rangeEnd = addDays(endOfWeek(now), 7);
+        break;
+      case "day":
+        rangeStart = subDays(startOfDay(now), 7);
+        rangeEnd = addDays(endOfDay(now), 7);
+        break;
+      case "month":
+      default:
+        rangeStart = subDays(startOfMonth(now), 7);
+        rangeEnd = addDays(endOfMonth(now), 7);
+        break;
+    }
+    return { from: rangeStart.toISOString(), to: rangeEnd.toISOString() };
+  }, []);
+  const calendarDefaultFilters = useMemo(() => ({
+    videos: true,
+    meetings: true,
+    reminders: true,
+    expenses: false,
+    subscriptions: true,
+  }), []);
+  useCalendarData(currentProjectId || null, calendarDefaultFilters, calendarCanViewEconomy, calendarDateRange);
+
+  const loading =
+    authLoading ||
+    (!!user && projectsLoading && projects.length === 0) ||
+    (!!user && !projectsLoading && hasProjects && !projectIdResolved);
 
   const { isOnline, getUserPresence } = usePresence(currentProjectId, user?.id || "");
 

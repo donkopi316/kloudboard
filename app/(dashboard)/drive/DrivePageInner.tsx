@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils";
 import { StorageLimitBanner, StorageBlockedModal } from "@/components/storage";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
+import { useDriveFiles } from "@/hooks/use-drive-files";
 
 
 function DrivePageContent() {
@@ -52,11 +53,14 @@ function DrivePageContent() {
   const [createFolderModalOpen, setCreateFolderModalOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
   const [reviewFile, setReviewFile] = useState<DriveFile | null>(null);
-  const [files, setFiles] = useState<DriveFile[]>([]);
+  // Seed from React Query cache (prefetched in layout) to avoid skeleton flash
+  const resolvedInitProjectId = typeof window !== "undefined" ? localStorage.getItem("selectedProjectId") : null;
+  const { data: prefetchedDrive } = useDriveFiles(resolvedInitProjectId);
+  const [files, setFiles] = useState<DriveFile[]>(() => prefetchedDrive?.files ?? []);
   const [folderSharePermission, setFolderSharePermission] =
-    useState<DriveFolderPermissionLevel | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [projectId, setProjectId] = useState<string | null>(null);
+    useState<DriveFolderPermissionLevel | null>(() => prefetchedDrive?.folderSharePermission ?? null);
+  const [loading, setLoading] = useState(() => !prefetchedDrive);
+  const [projectId, setProjectId] = useState<string | null>(resolvedInitProjectId);
   const [storageBlockedOpen, setStorageBlockedOpen] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [activeSection, setActiveSection] = useState<DriveSection>('my-drive');
@@ -293,6 +297,8 @@ function DrivePageContent() {
     }
   }, [currentFolder, debouncedSearch, previewMode, activeSection]);
 
+  const initialFetchSkippedRef = useRef(false);
+
   useEffect(() => {
     if (previewMode) {
       setFiles([]);
@@ -302,13 +308,26 @@ function DrivePageContent() {
     const currentProjectId = getProjectId();
     setProjectId(currentProjectId);
     if (currentProjectId) {
+      // Skip initial fetch if we have prefetched data for default root view
+      if (!initialFetchSkippedRef.current && prefetchedDrive?.files && activeSection === "my-drive" && !currentFolder && !debouncedSearch.trim()) {
+        initialFetchSkippedRef.current = true;
+        setFiles(prefetchedDrive.files);
+        setFolderSharePermission(prefetchedDrive.folderSharePermission);
+        setLoading(false);
+        return;
+      }
       fetchFiles();
     }
   }, [previewMode]);
 
   useEffect(() => {
-    if (currentProjectId) {
-      fetchFiles();
+    // Skip the very first call if prefetched data was used
+    if (!initialFetchSkippedRef.current || activeSection !== "my-drive" || currentFolder || debouncedSearch.trim()) {
+      if (currentProjectId) {
+        fetchFiles();
+      }
+    } else {
+      initialFetchSkippedRef.current = false;
     }
   }, [fetchFiles, currentProjectId]);
 
