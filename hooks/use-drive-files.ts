@@ -40,7 +40,9 @@ async function fetchDriveFiles(
   const response = await apiFetch(url);
 
   if (!response.ok) {
-    return { files: [], folderSharePermission: null };
+    // Don't cache empty results for auth failures — throw so React Query retries
+    const text = await response.text().catch(() => "");
+    throw new Error(`Drive files fetch failed: ${response.status} ${text}`);
   }
 
   const data = await response.json();

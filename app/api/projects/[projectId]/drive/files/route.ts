@@ -35,19 +35,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const sharedOnly = searchParams.get("shared") === "true";
     const allFilesOnly = searchParams.get("all_files") === "true";
 
-    console.log(`[Drive Files GET] Request params:`, {
-      projectId,
-      parentId,
-      searchQuery,
-      starredOnly,
-      trashedOnly,
-      sharedOnly,
-      allFilesOnly,
-      url: request.url
-    });
+    console.warn(`[Drive Files GET] params: projectId=${projectId}, parentId=${parentId}, allFiles=${allFilesOnly}, starred=${starredOnly}, trashed=${trashedOnly}, shared=${sharedOnly}`);
 
     let user = null;
     const authHeader = request.headers.get("authorization");
+    console.warn(`[Drive Files GET] authHeader present: ${!!authHeader}, starts with Bearer: ${authHeader?.startsWith("Bearer ")}`);
 
     if (authHeader?.startsWith("Bearer ")) {
       const token = authHeader.replace("Bearer ", "").trim();
@@ -60,7 +52,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
         const { data: { user: tokenUser }, error: tokenError } = await supabaseClient.auth.getUser(token);
         if (!tokenError && tokenUser) {
           user = tokenUser;
-          console.log('[Drive Files GET] Authenticated via Bearer token');
+          console.warn(`[Drive Files GET] Auth OK via Bearer, user=${tokenUser.email}`);
+        } else {
+          console.warn(`[Drive Files GET] Bearer token rejected: ${tokenError?.message}`);
         }
       } catch (tokenAuthError) {
         console.warn('[Drive Files GET] Bearer token auth failed, trying cookies:', tokenAuthError);
@@ -108,7 +102,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     // Use shared project access helper so membership checks are consistent.
     const accessResult = await ensureProjectAccess(projectId, user.id);
-    if ("error" in accessResult) return accessResult.error;
+    if ("error" in accessResult) {
+      console.warn(`[Drive Files GET] Project access denied for user=${user.email}, project=${projectId}`);
+      return accessResult.error;
+    }
 
     const access = accessResult.ok;
     const serviceClient = createServiceClient();
@@ -384,8 +381,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Failed to fetch files" }, { status: 500 });
     }
 
+    console.warn(`[Drive Files GET] Query returned ${files?.length ?? 0} files for user=${user.email}, project=${projectId}`);
     if (!files || files.length === 0) {
-      console.log(`[Drive Files GET] No files found - running debug query...`);
+      console.warn(`[Drive Files GET] No files found - running debug query...`);
       const { data: debugFiles, error: debugError } = await serviceClient
         .from("drive_files")
         .select("id, name, project_id, parent_id, trashed, type")
