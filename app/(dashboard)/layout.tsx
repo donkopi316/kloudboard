@@ -23,6 +23,8 @@ import {
 } from "@/hooks/use-project-permissions";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { useTeamMembers } from "@/hooks/use-team-members";
+import { useTemplates } from "@/hooks/use-templates";
 import {
   getIndependentProjectCreationEligibility,
   INDEPENDENT_PROJECT_FORBIDDEN_DESCRIPTION,
@@ -304,6 +306,10 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
       window.removeEventListener("createProject", handleCreateProject);
     };
   }, [user, toast]);
+
+  // Prefetch common data so page navigations are instant
+  useTeamMembers(currentProjectId);
+  useTemplates(currentProjectId);
 
   const { isOnline, getUserPresence } = usePresence(currentProjectId, user?.id || "");
 
