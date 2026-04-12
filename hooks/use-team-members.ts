@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { apiFetch } from "@/lib/api-client";
+import type { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
 
 export interface TeamMember {
   id: string;
@@ -14,15 +15,20 @@ export interface TeamMember {
 }
 
 const TEAM_MEMBERS_KEY = "teamMembers";
+const TEAM_DATA_KEY = "teamData";
 
-async function fetchTeamMembers(projectId: string): Promise<TeamMember[]> {
+async function fetchTeamRaw(projectId: string) {
   const res = await apiFetch(`/api/projects/${projectId}/team`, {
     credentials: "include",
   });
   if (!res.ok) {
-    throw new Error(`Failed to fetch team members (status ${res.status})`);
+    throw new Error(`Failed to fetch team data (status ${res.status})`);
   }
-  const data = await res.json();
+  return res.json();
+}
+
+async function fetchTeamMembers(projectId: string): Promise<TeamMember[]> {
+  const data = await fetchTeamRaw(projectId);
   const raw = (data?.data?.members ?? data?.members ?? []) as any[];
   return raw.map((m: any) => ({
     id: m.id,
@@ -34,6 +40,19 @@ async function fetchTeamMembers(projectId: string): Promise<TeamMember[]> {
   }));
 }
 
+interface TeamData {
+  members: ProjectMember[];
+  invitations: ProjectInvitation[];
+}
+
+async function fetchTeamData(projectId: string): Promise<TeamData> {
+  const data = await fetchTeamRaw(projectId);
+  return {
+    members: data?.members ?? data?.data?.members ?? [],
+    invitations: data?.invitations ?? data?.data?.invitations ?? [],
+  };
+}
+
 export function useTeamMembers(projectId: string | undefined | null) {
   return useQuery({
     queryKey: [TEAM_MEMBERS_KEY, projectId],
@@ -42,14 +61,28 @@ export function useTeamMembers(projectId: string | undefined | null) {
   });
 }
 
+/** Returns both members and invitations — used by team management pages. */
+export function useTeamData(projectId: string | undefined | null) {
+  return useQuery({
+    queryKey: [TEAM_DATA_KEY, projectId],
+    queryFn: () => fetchTeamData(projectId!),
+    enabled: Boolean(projectId),
+  });
+}
+
 export function useInvalidateTeamMembers() {
   const queryClient = useQueryClient();
   return useCallback(
     (projectId?: string) => {
-      const queryKey = projectId
+      // Invalidate both the members-only and full team data queries
+      const membersKey = projectId
         ? [TEAM_MEMBERS_KEY, projectId]
         : [TEAM_MEMBERS_KEY];
-      return queryClient.invalidateQueries({ queryKey });
+      const dataKey = projectId
+        ? [TEAM_DATA_KEY, projectId]
+        : [TEAM_DATA_KEY];
+      void queryClient.invalidateQueries({ queryKey: membersKey });
+      return queryClient.invalidateQueries({ queryKey: dataKey });
     },
     [queryClient],
   );

@@ -23,7 +23,7 @@ import {
 } from "@/hooks/use-project-permissions";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { useTeamMembers } from "@/hooks/use-team-members";
+import { useTeamMembers, useTeamData } from "@/hooks/use-team-members";
 import { useTemplates } from "@/hooks/use-templates";
 import {
   getIndependentProjectCreationEligibility,
@@ -309,6 +309,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
   // Prefetch common data so page navigations are instant
   useTeamMembers(currentProjectId);
+  useTeamData(currentProjectId);
   useTemplates(currentProjectId);
 
   const { isOnline, getUserPresence } = usePresence(currentProjectId, user?.id || "");

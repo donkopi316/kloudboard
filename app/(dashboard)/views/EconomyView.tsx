@@ -40,9 +40,14 @@ const SECTION_TITLES: Record<EconomySection, string> = {
   wallet: "Economy - My Wallet",
 };
 
+function readProjectId(): string {
+  if (typeof window === "undefined") return "";
+  try { return localStorage.getItem("selectedProjectId") ?? ""; } catch { return ""; }
+}
+
 export default function EconomyPage() {
-  const [currentProjectId, setCurrentProjectId] = useState<string>("");
-  const [initialLoading, setInitialLoading] = useState(true);
+  const [currentProjectId, setCurrentProjectId] = useState<string>(readProjectId);
+  const [initialLoading, setInitialLoading] = useState(false);
   const [activeSection, setActiveSection] = useState<EconomySection>("dashboard");
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("this_month");
   const [payoutTab, setPayoutTab] = useState<PayoutTabType>("approvals");
@@ -102,35 +107,18 @@ export default function EconomyPage() {
   const isAdmin = isOwner || can("economy_view_overview");
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session) {
-          router.push("/auth");
-          return;
-        }
-
-        const savedProjectId = localStorage.getItem("selectedProjectId");
-        if (savedProjectId) {
-          setCurrentProjectId(savedProjectId);
-        }
-      } catch (error) {
-        console.error("Error fetching user/project data:", error);
-      } finally {
-        setInitialLoading(false);
-      }
-    };
-
-    fetchData();
-
     const handleProjectChange = (event: Event) => {
       const customEvent = event as CustomEvent<string>;
       setCurrentProjectId(customEvent.detail);
     };
 
     window.addEventListener("projectChanged", handleProjectChange);
-    return () => window.removeEventListener("projectChanged", handleProjectChange);
-  }, [router, supabase]);
+    window.addEventListener("projectChange", handleProjectChange);
+    return () => {
+      window.removeEventListener("projectChanged", handleProjectChange);
+      window.removeEventListener("projectChange", handleProjectChange);
+    };
+  }, []);
 
   // Load overview payout lines for the dashboard section
   useEffect(() => {

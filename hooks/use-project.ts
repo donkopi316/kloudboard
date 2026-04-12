@@ -1,18 +1,16 @@
 import { useState, useEffect } from "react";
-import { createClient } from "@/lib/supabase/client";
+
+function readProjectId(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return localStorage.getItem("selectedProjectId") ?? "";
+  } catch {
+    return "";
+  }
+}
 
 export function useProject() {
-  const [projectId, setProjectId] = useState<string>("");
-  const [loading, setLoading] = useState(true);
-  const supabase = createClient();
-
-  useEffect(() => {
-    const savedProjectId = localStorage.getItem("selectedProjectId");
-    if (savedProjectId) {
-      setProjectId(savedProjectId);
-    }
-    setLoading(false);
-  }, []);
+  const [projectId, setProjectId] = useState<string>(readProjectId);
 
   useEffect(() => {
     const handleProjectChange = (event: Event) => {
@@ -24,5 +22,5 @@ export function useProject() {
     return () => window.removeEventListener("projectChange", handleProjectChange);
   }, []);
 
-  return { projectId, loading };
+  return { projectId, loading: false };
 }

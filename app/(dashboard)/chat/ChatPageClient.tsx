@@ -1,9 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useMemo } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import { ChatSkeleton } from "@/components/chat/chat-skeleton";
 import {
   PageLayout,
@@ -12,27 +10,12 @@ import {
 } from "@/components/page-layout";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions/types";
-import { PageAccessDenied } from "@/components/page-access-denied";
-import { MessageSquare, FolderPlus, Lock } from "lucide-react";
+import { MessageSquare, FolderPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth-context";
 import { getCurrentUserId } from "@/lib/utils";
-import { apiFetch } from "@/lib/api-client";
-import {
-  getChatProjectCacheKey,
-  getCachedChatProjectData,
-  setCachedChatProjectData,
-} from "@/lib/chat/cache";
-
-interface TeamMember {
-  id: string;
-  user_id: string;
-  email?: string;
-  role?: string | null;
-  is_owner?: boolean;
-  full_name?: string | null;
-  avatar_url?: string | null;
-}
+import { useProject } from "@/hooks/use-project";
+import { useTeamMembers } from "@/hooks/use-team-members";
 
 interface ChatPageClientProps {
   initialProjectId?: string | null;
@@ -50,184 +33,20 @@ const ChatLayout = dynamic(
 );
 
 export default function ChatPageClient({ initialProjectId }: ChatPageClientProps) {
-  const [projectId, setProjectId] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      return (
-        localStorage.getItem("selectedProjectId") ||
-        initialProjectId ||
-        ""
-      );
-    }
-    return initialProjectId || "";
-  });
-  const [isOwner, setIsOwner] = useState(false);
-  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
-  const [loading, setLoading] = useState(true);
-  const router = useRouter();
-  const supabase = createClient();
+  const { projectId, loading: projectLoading } = useProject();
   const { user: authUser, loading: authLoading } = useAuth();
+  const { data: rawMembers = [] } = useTeamMembers(projectId || null);
   const { can, channelPermissions, loading: permLoading } = useProjectPermissionsContext();
-  const loadedProjectIdRef = useRef<string | null>(null);
 
+  const loading = authLoading || projectLoading || permLoading;
   const noChatAccess = !permLoading && !can("page_chat");
 
-  const loadProjectData = useCallback(
-    async (projectIdToLoad: string) => {
-      if (!authUser?.id || !projectIdToLoad) return;
+  const isOwner = useMemo(() => {
+    if (!authUser?.id || !rawMembers.length) return false;
+    return rawMembers.some((m: any) => m.user_id === authUser.id && m.is_owner);
+  }, [authUser, rawMembers]);
 
-      const { data: project } = await supabase
-        .from("projects")
-        .select("*")
-        .eq("id", projectIdToLoad)
-        .maybeSingle();
-
-      if (project) {
-        setIsOwner(project.user_id === authUser.id);
-
-        try {
-          const membersResponse = await apiFetch(
-            `/api/projects/${projectIdToLoad}/team`,
-          );
-
-          let mapped: TeamMember[] = [];
-          if (membersResponse.ok) {
-            const data = await membersResponse.json();
-            mapped = (data.members || []).map((m: any) => ({
-              id: m.id,
-              user_id: m.user_id || m.id,
-              email: m.email ?? "",
-              full_name: m.full_name || m.name || null,
-              avatar_url: m.avatar_url || null,
-              role: m.role || null,
-              is_owner: m.is_owner || false,
-            }));
-          }
-
-          // If backend returned few/no members, supplement from project_members table
-          if (mapped.length === 0) {
-            try {
-              const { data: dbMembers } = await supabase
-                .from("project_members")
-                .select("id, user_id, role, email, full_name, avatar_url")
-                .eq("project_id", projectIdToLoad);
-              if (dbMembers && dbMembers.length > 0) {
-                mapped = dbMembers.map((m: any) => ({
-                  id: m.id,
-                  user_id: m.user_id,
-                  email: m.email ?? "",
-                  full_name: m.full_name || null,
-                  avatar_url: m.avatar_url || null,
-                  role: m.role || null,
-                  is_owner: false,
-                }));
-              }
-            } catch {
-              // project_members query failed — non-critical
-            }
-          }
-
-          // Ensure project owner is in the team members list
-          const ownerInList = mapped.some(
-            (m: TeamMember) => m.user_id === project.user_id,
-          );
-          if (!ownerInList) {
-            // Try multiple tables to find owner profile
-            let ownerData:
-              | {
-                id: string;
-                full_name?: string;
-                avatar_url?: string;
-                email?: string;
-              }
-              | null = null;
-            for (const table of ["users", "profiles"]) {
-              try {
-                const { data } = await supabase
-                  .from(table)
-                  .select("id, full_name, avatar_url, email")
-                  .eq("id", project.user_id)
-                  .maybeSingle();
-                if (data?.full_name || data?.email) {
-                  ownerData = data;
-                  break;
-                }
-              } catch {
-                // Table might not exist or be inaccessible
-              }
-            }
-            if (ownerData) {
-              mapped.unshift({
-                id: ownerData.id,
-                user_id: ownerData.id,
-                email: ownerData.email ?? "",
-                full_name: ownerData.full_name || null,
-                avatar_url: ownerData.avatar_url || null,
-                role: "Owner",
-                is_owner: true,
-              });
-            }
-          }
-
-          setTeamMembers(mapped);
-
-          const cacheKey = getChatProjectCacheKey(projectIdToLoad);
-          setCachedChatProjectData(cacheKey, {
-            isOwner: project.user_id === authUser.id,
-            teamMembers: mapped,
-          });
-        } catch {
-          // Team members fetch failed — non-critical
-        }
-      }
-    },
-    [authUser, supabase],
-  );
-
-  useEffect(() => {
-    if (authLoading) return;
-
-    if (!authUser?.id) {
-      router.push("/login");
-      return;
-    }
-
-    const savedProjectId =
-      localStorage.getItem("selectedProjectId") || initialProjectId || "";
-    if (!savedProjectId) {
-      setLoading(false);
-      return;
-    }
-
-    if (loadedProjectIdRef.current === savedProjectId) return;
-    loadedProjectIdRef.current = savedProjectId;
-    setProjectId(savedProjectId);
-
-    const cacheKey = getChatProjectCacheKey(savedProjectId);
-    const cached = getCachedChatProjectData(cacheKey);
-    if (cached) {
-      setIsOwner(cached.isOwner);
-      setTeamMembers(cached.teamMembers);
-      setLoading(false);
-    }
-    loadProjectData(savedProjectId).finally(() => setLoading(false));
-  }, [authUser, authLoading, loadProjectData, router, initialProjectId]);
-
-  useEffect(() => {
-    const handleProjectChange = (event: Event) => {
-      const customEvent = event as CustomEvent<string>;
-      const newProjectId = customEvent.detail;
-      loadedProjectIdRef.current = newProjectId;
-      setProjectId(newProjectId);
-      loadProjectData(newProjectId);
-    };
-
-    window.addEventListener("projectChange", handleProjectChange);
-    return () => {
-      window.removeEventListener("projectChange", handleProjectChange);
-    };
-  }, [loadProjectData]);
-
-  if (authLoading || loading || permLoading) {
+  if (loading) {
     return <ChatSkeleton />;
   }
   if (noChatAccess) {
@@ -270,9 +89,8 @@ export default function ChatPageClient({ initialProjectId }: ChatPageClientProps
   }
 
   if (!authUser) return <ChatSkeleton />;
-  const userId = getCurrentUserId(authUser);
 
-  const normalizedTeamMembers = teamMembers.map((m) => ({
+  const normalizedTeamMembers = rawMembers.map((m: any) => ({
     id: m.id,
     user_id: m.user_id,
     email: m.email,

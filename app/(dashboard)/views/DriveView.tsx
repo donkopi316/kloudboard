@@ -47,7 +47,12 @@ export default function DrivePage() {
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
   const [files, setFiles] = useState<DriveFile[]>([]);
   const [loading, setLoading] = useState(true);
-  const [projectId, setProjectId] = useState<string | null>(null);
+  const [projectId, setProjectId] = useState<string | null>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("selectedProjectId");
+    }
+    return null;
+  });
   const [storageBlockedOpen, setStorageBlockedOpen] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [activeSection, setActiveSection] = useState<DriveSection>("my-drive");

@@ -4,12 +4,10 @@ export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Loader2, UserPlus, Crown, Trash2, Clock, X, MoreHorizontal, SlidersHorizontal, Users, User } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
 import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
@@ -30,12 +28,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useTeamData, useInvalidateTeamMembers } from "@/hooks/use-team-members";
+import { apiFetch } from "@/lib/api-client";
 
 export default function TeamPage() {
   const { projectId: currentProjectId } = useProjectContext();
-  const [members, setMembers] = useState<ProjectMember[]>([]);
-  const [invitations, setInvitations] = useState<ProjectInvitation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: teamData, isLoading: teamLoading } = useTeamData(currentProjectId || null);
+  const invalidateTeam = useInvalidateTeamMembers();
+  const members = teamData?.members ?? [];
+  const invitations = teamData?.invitations ?? [];
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [showRolesDialog, setShowRolesDialog] = useState(false);
@@ -43,55 +44,10 @@ export default function TeamPage() {
   const [rolesLoading, setRolesLoading] = useState(false);
   const [deletingRoleId, setDeletingRoleId] = useState<string | null>(null);
   const router = useRouter();
-  const supabase = createClient();
   const { toast } = useToast();
   const { user: authUser, loading: authLoading } = useAuth();
   const { permissions, loading: permissionsLoading, isOwner } = useProjectPermissionsContext();
-
-  const loadTeamData = useCallback(async (projectId: string) => {
-    try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabaseClient = createClient();
-      const { data: { session } } = await supabaseClient.auth.getSession();
-      const token = session?.access_token;
-
-      const response = await fetch(`${baseUrl}/projects/${projectId}/team`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
-        },
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setMembers(data.members || []);
-        setInvitations(data.invitations || []);
-      }
-    } catch (error) {
-      console.error("Error loading team data:", error);
-    }
-  }, []);
-
-  useEffect(() => {
-    async function loadData() {
-      if (!authUser?.id) {
-        if (!authLoading) {
-          router.push("/login");
-        }
-        return;
-      }
-
-      if (currentProjectId) {
-        await loadTeamData(currentProjectId);
-      }
-
-      setLoading(false);
-    }
-
-    if (!authLoading) {
-      loadData();
-    }
-  }, [authUser, authLoading, router, loadTeamData, currentProjectId]);
+  const loading = authLoading || teamLoading || permissionsLoading;
 
   useEffect(() => {
     if (typeof window !== 'undefined' && !loading) {
@@ -108,23 +64,14 @@ export default function TeamPage() {
 
     setActionLoading(memberId);
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const response = await fetch(`${baseUrl}/projects/${currentProjectId}/team/${memberId}`, {
+      const response = await apiFetch(`/api/projects/${currentProjectId}/team/${memberId}`, {
         method: "DELETE",
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
-        },
+        credentials: "include",
       });
 
       if (response.ok) {
         toast({ title: "Member removed" });
-        await loadTeamData(currentProjectId);
+        invalidateTeam(currentProjectId);
       } else {
         const error = await response.json();
         toast({ title: error.error || "Failed to remove member", variant: "destructive" });
@@ -139,26 +86,17 @@ export default function TeamPage() {
   async function handleCancelInvitation(invitationId: string) {
     setActionLoading(invitationId);
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const response = await fetch(
-        `${baseUrl}/projects/${currentProjectId}/invitations/${invitationId}`,
+      const response = await apiFetch(
+        `/api/projects/${currentProjectId}/invitations/${invitationId}`,
         {
           method: "DELETE",
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            'Content-Type': 'application/json',
-          },
+          credentials: "include",
         },
       );
 
       if (response.ok) {
         toast({ title: "Invitation cancelled" });
-        await loadTeamData(currentProjectId);
+        invalidateTeam(currentProjectId);
       } else {
         const error = await response.json().catch(() => null);
         toast({ title: error?.error || "Failed to cancel invitation", variant: "destructive" });
@@ -170,21 +108,12 @@ export default function TeamPage() {
     }
   }
 
-  const getBackendBase = () => {
-    const rawBase = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000";
-    return rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-  };
-
   const loadRoleTemplates = useCallback(async () => {
     if (!currentProjectId) return;
     setRolesLoading(true);
     try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabaseClient = createClient();
-      const { data: { session } } = await supabaseClient.auth.getSession();
-      const token = session?.access_token;
-      const res = await fetch(`${getBackendBase()}/api/projects/${currentProjectId}/permissions`, {
-        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      const res = await apiFetch(`/api/projects/${currentProjectId}/permissions`, {
+        credentials: "include",
       });
       if (res.ok) {
         const data = await res.json();
@@ -204,13 +133,9 @@ export default function TeamPage() {
     if (!confirm(`Delete template "${templateName}"?`)) return;
     setDeletingRoleId(templateName);
     try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabaseClient = createClient();
-      const { data: { session } } = await supabaseClient.auth.getSession();
-      const token = session?.access_token;
-      const res = await fetch(`${getBackendBase()}/api/projects/${currentProjectId}/permissions/${encodeURIComponent(templateName)}`, {
+      const res = await apiFetch(`/api/projects/${currentProjectId}/permissions/${encodeURIComponent(templateName)}`, {
         method: "DELETE",
-        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        credentials: "include",
       });
       if (res.ok) {
         toast({ title: "Template deleted" });
@@ -250,7 +175,7 @@ export default function TeamPage() {
     return `${diffDays}d`;
   }
 
-  if (authLoading || loading || permissionsLoading) {
+  if (loading) {
     return (
       <PageLayout>
         <PageNavbar title="Team" />
@@ -556,7 +481,7 @@ export default function TeamPage() {
       {canManageTeam && (
         <InviteMemberDialog
           projectId={currentProjectId}
-          onInviteSent={() => loadTeamData(currentProjectId)}
+          onInviteSent={() => invalidateTeam(currentProjectId)}
           open={inviteDialogOpen}
           onOpenChange={setInviteDialogOpen}
           maxSeatsReached={isSeatLimitReached}

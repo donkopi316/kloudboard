@@ -96,7 +96,12 @@ export default function AnalyticsPage() {
     Record<string, SocialTikTokVideo[]>
   >({});
   const [showConnectModal, setShowConnectModal] = useState(false);
-  const [currentProjectId, setCurrentProjectId] = useState<string>("");
+  const [currentProjectId, setCurrentProjectId] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("selectedProjectId") ?? "";
+    }
+    return "";
+  });
   /** Server Nango status — null until first fetch (falls back to env). */
   const [youtubeNangoEnabled, setYoutubeNangoEnabled] = useState<boolean | null>(null);
   const [twitterNangoEnabled, setTwitterNangoEnabled] = useState<boolean | null>(null);
