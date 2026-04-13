@@ -238,30 +238,30 @@ export default function TeamPage() {
     <PageLayout>
       <PageNavbar title="Team" />
       <PageContent>
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
           {/* Main column */}
-          <div className="lg:col-span-3 space-y-5">
+          <div className="lg:col-span-3 space-y-4">
             {/* Stats row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="rounded-xl border border-gray-200 bg-white p-4">
+              <div className="rounded-lg border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Members</p>
-                    <p className="text-2xl font-semibold text-gray-900 mt-1">{members.length}</p>
+                    <p className="text-xl font-semibold text-gray-900 mt-1">{members.length}</p>
                   </div>
-                  <div className="h-10 w-10 rounded-xl bg-gray-50 flex items-center justify-center">
-                    <Users className="h-5 w-5 text-gray-400" />
+                  <div className="h-7 w-7 rounded bg-gray-50 flex items-center justify-center">
+                    <Users className="h-3.5 w-3.5 text-gray-400" />
                   </div>
                 </div>
               </div>
-              <div className="rounded-xl border border-gray-200 bg-white p-4">
+              <div className="rounded-lg border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Pending</p>
-                    <p className="text-2xl font-semibold text-gray-900 mt-1">{pendingInvitations.length}</p>
+                    <p className="text-xl font-semibold text-gray-900 mt-1">{pendingInvitations.length}</p>
                   </div>
-                  <div className="h-10 w-10 rounded-xl bg-gray-50 flex items-center justify-center">
-                    <Mail className="h-5 w-5 text-gray-400" />
+                  <div className="h-7 w-7 rounded bg-gray-50 flex items-center justify-center">
+                    <Mail className="h-3.5 w-3.5 text-gray-400" />
                   </div>
                 </div>
               </div>
@@ -269,7 +269,7 @@ export default function TeamPage() {
 
             {/* Upgrade banner — shown when seat limit reached */}
             {isSeatLimitReached && (
-              <div className="rounded-xl border border-gray-200 bg-gray-50 px-5 py-4 flex items-center justify-between gap-4">
+              <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[13px] font-medium text-gray-900">You&apos;ve reached the free seat limit</p>
                   <p className="text-[12px] text-gray-500 mt-0.5">Upgrade your plan to invite more team members.</p>
@@ -330,7 +330,7 @@ export default function TeamPage() {
               <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider px-1 mb-2 block">
                 Members
               </span>
-              <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
+              <div className="rounded-xl border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
                 {/* Table header */}
                 <div className="grid grid-cols-[1fr_40px] sm:grid-cols-[1fr_120px_40px] md:grid-cols-[1fr_120px_140px_40px] gap-3 px-4 py-2 bg-gray-50/80 border-b border-gray-100">
                   <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Member</span>
@@ -417,15 +417,15 @@ export default function TeamPage() {
           </div>
 
           {/* Sidebar column */}
-          <div className="space-y-4">
+          <div className="space-y-3">
             {/* Invite CTA card */}
             {canManageTeam && !isSeatLimitReached && members.length <= seatLimit && (
-              <div className="rounded-xl border border-gray-200 bg-white p-5">
-                <div className="h-9 w-9 rounded-xl bg-gray-900 flex items-center justify-center mb-3">
-                  <UserPlus className="h-4 w-4 text-white" />
+              <div className="rounded-lg border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-4">
+                <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center mb-2">
+                  <UserPlus className="h-3.5 w-3.5 text-white" />
                 </div>
-                <h3 className="text-[13px] font-semibold text-gray-900 mb-1">Grow your team</h3>
-                <p className="text-[12px] text-gray-500 leading-relaxed mb-4">
+                <h3 className="text-[13px] font-semibold text-gray-900 mb-0.5">Grow your team</h3>
+                <p className="text-[11px] text-gray-500 leading-relaxed mb-3">
                   Invite collaborators to work together on projects, review content, and manage your workspace.
                 </p>
                 <Button
@@ -440,9 +440,9 @@ export default function TeamPage() {
             )}
 
             {/* Seat usage card */}
-            <div className="rounded-xl border border-gray-200 bg-white p-5">
-              <h3 className="text-[11px] font-medium text-gray-400 uppercase tracking-wider mb-3">Seat usage</h3>
-              <div className="space-y-3">
+            <div className="rounded-lg border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-4">
+              <h3 className="text-[11px] font-medium text-gray-400 uppercase tracking-wider mb-2">Seat usage</h3>
+              <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[13px] font-semibold text-gray-900">
                     {billableSeatCount} / {seatLimit}
@@ -476,7 +476,7 @@ export default function TeamPage() {
 
             {/* Roles card */}
             {isOwner && (
-              <div className="rounded-xl border border-gray-200 bg-white p-5">
+              <div className="rounded-xl border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-4">
                 <h3 className="text-[11px] font-medium text-gray-400 uppercase tracking-wider mb-3">Permissions</h3>
                 <p className="text-[12px] text-gray-500 leading-relaxed mb-3">
                   Create role templates to quickly assign permissions when inviting new members.

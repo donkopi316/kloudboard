@@ -6,7 +6,7 @@ export function ChatSkeleton() {
       <div className="flex h-full min-h-0 w-full bg-white overflow-hidden">
         {/* Sidebar — matches RoomSidebar: w-[340px], p-3 pr-0, inner rounded card */}
         <aside className="w-[340px] h-full flex-shrink-0 p-3 pr-0 bg-white hidden lg:block">
-          <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+          <div className="h-full min-h-0 flex flex-col bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
             {/* Search input — px-3 pt-3 pb-3, h-9 */}
             <div className="px-3 pt-3 pb-3">
               <Skeleton className="h-9 w-full rounded-lg" />

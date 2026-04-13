@@ -167,7 +167,7 @@ export function RolesSection({ projectId }: RolesSectionProps) {
 
   if (loading) {
     return (
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
         <div className="px-6 py-5 border-b border-gray-100 flex items-center gap-3">
           <div className="h-8 w-8 rounded-xl bg-gray-100 flex items-center justify-center">
             <Shield className="h-4 w-4 text-foreground" />
@@ -185,7 +185,7 @@ export function RolesSection({ projectId }: RolesSectionProps) {
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
         <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100">
           <h3 className="text-base font-semibold flex items-center gap-3">
             <div className="h-8 w-8 rounded-xl bg-gray-100 flex items-center justify-center">

@@ -185,8 +185,8 @@ export function EconomyChart({
 
   if (!ready) {
     return (
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100">
+      <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
+        <div className="px-5 py-3.5 flex items-center justify-between border-b border-gray-100">
           <div className="h-6 w-32 rounded-full bg-gray-100 animate-pulse" />
           <div className="h-8 w-24 rounded-full bg-gray-100 animate-pulse" />
         </div>
@@ -198,8 +198,8 @@ export function EconomyChart({
   }
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-      <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100">
+    <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
+      <div className="px-5 py-3.5 flex items-center justify-between border-b border-gray-100">
         <div className="flex items-center gap-3">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
             <LineChart size={16} className="text-muted-foreground" />

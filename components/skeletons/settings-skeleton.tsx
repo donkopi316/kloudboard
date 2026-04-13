@@ -5,7 +5,7 @@ export function SettingsSkeleton() {
     <div className="flex h-full overflow-hidden bg-[#fbfbfb]">
       {/* Sidebar — matches SettingsLayout w-[280px] */}
       <aside className="w-[280px] h-full flex-shrink-0 p-3 pr-0 bg-[#fbfbfb]">
-        <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        <div className="h-full min-h-0 flex flex-col bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
           <div className="px-3 pt-3 pb-4">
             {/* PROJECT section */}
             <div className="mb-3">

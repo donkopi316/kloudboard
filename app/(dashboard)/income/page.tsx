@@ -787,17 +787,17 @@ export default function IncomePage() {
               </div>
 
               {/* Analytics Card */}
-              <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-shrink-0">
+              <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex-shrink-0">
                 {/* Stats row */}
-                <div className="px-6 py-5 flex items-end gap-8 border-b border-gray-100">
+                <div className="px-5 py-4 flex items-end gap-6 border-b border-gray-100">
                   <div>
-                    <p className="text-xs text-gray-400 mb-1">Total Income</p>
-                    <p className="text-2xl font-bold text-gray-900 tabular-nums">{formatCurrency(totalIncome)}</p>
+                    <p className="text-[11px] text-gray-400 mb-0.5">Total Income</p>
+                    <p className="text-lg font-semibold text-gray-900 tabular-nums">{formatCurrency(totalIncome)}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-gray-400 mb-1">This Month</p>
-                    <div className="flex items-center gap-2">
-                      <p className="text-lg font-semibold text-gray-900 tabular-nums">{formatCurrency(thisMonthTotal)}</p>
+                    <p className="text-[11px] text-gray-400 mb-0.5">This Month</p>
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-base font-semibold text-gray-900 tabular-nums">{formatCurrency(thisMonthTotal)}</p>
                       {monthChange !== 0 && (
                         <span className={`text-[11px] font-medium flex items-center gap-0.5 ${monthChange > 0 ? "text-emerald-600" : "text-red-500"}`}>
                           {monthChange > 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
@@ -807,13 +807,13 @@ export default function IncomePage() {
                     </div>
                   </div>
                   <div>
-                    <p className="text-xs text-gray-400 mb-1">Entries</p>
-                    <p className="text-lg font-semibold text-gray-900 tabular-nums">{filteredIncome.length}</p>
+                    <p className="text-[11px] text-gray-400 mb-0.5">Entries</p>
+                    <p className="text-base font-semibold text-gray-900 tabular-nums">{filteredIncome.length}</p>
                   </div>
                 </div>
 
                 {/* Chart */}
-                <div className="px-6 py-5">
+                <div className="px-5 py-4">
                   <IncomeChart data={monthlyData} />
                 </div>
               </div>
@@ -824,7 +824,7 @@ export default function IncomePage() {
                   <p className="text-sm text-gray-400">No entries match the current filters</p>
                 </div>
               ) : (
-                <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col flex-1 min-h-0">
+                <div className="bg-white rounded-xl border border-[#E4E7EB] shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col flex-1 min-h-0">
                   {/* Search bar */}
                   <div className="px-5 py-2.5 border-b border-[#E4E7EB] flex-shrink-0">
                     <div className="relative">

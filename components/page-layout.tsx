@@ -60,8 +60,8 @@ export function PageNavbar({
   return (
     <header
       className={cn(
-        "flex-shrink-0 py-2.5 pr-4 md:pr-8 pl-4 md:pl-16 bg-[#fafbfc] flex items-center border-b border-gray-200/50",
-        mode === "hidden" ? "lg:pl-16" : "lg:pl-8",
+        "flex-shrink-0 py-2 pr-4 md:pr-6 pl-4 md:pl-12 bg-white flex items-center border-b border-gray-200",
+        mode === "hidden" ? "lg:pl-12" : "lg:pl-6",
         className,
       )}
     >
@@ -130,7 +130,7 @@ export function PageNavbar({
 export function PageToolbar({ children, className = "" }: PageToolbarProps) {
   return (
     <div
-      className={`flex-shrink-0 h-12 pl-4 md:pl-6 pr-4 md:pr-8 bg-[#fafbfc] flex items-center ${className}`}
+      className={`flex-shrink-0 h-10 pl-4 md:pl-6 pr-4 md:pr-6 bg-[#fafbfc] flex items-center ${className}`}
     >
       {children}
     </div>
@@ -148,8 +148,10 @@ export function PageContent({
     : "overflow-y-auto lg:overflow-hidden";
 
   return (
-    <div className={cn("flex-1 px-4 md:px-8 pt-4 pb-6", overflowClass, className)}>
-      {children}
+    <div className={cn("flex-1 px-4 md:px-6 pt-3 pb-4", overflowClass, className)}>
+      <div className={cn("max-w-[1200px]", !scrollable && "h-full")}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -183,7 +185,7 @@ export function PageContentNoScroll({
   className = "",
 }: PageContentProps) {
   return (
-    <div className={cn("flex-1 px-4 md:px-8 pt-2 pb-6 overflow-hidden", className)}>
+    <div className={cn("flex-1 px-4 md:px-6 pt-2 pb-4 overflow-hidden", className)}>
       <div className="w-full h-full">{children}</div>
     </div>
   );

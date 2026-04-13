@@ -77,7 +77,7 @@ export function SettingsLayout({ children, currentSection, isOwner, can }: Setti
     <div className="flex flex-col md:flex-row h-full overflow-hidden bg-[#fbfbfb]">
       {/* Sidebar — mirrors DriveSidebar structure */}
       <aside className="w-full md:w-[280px] md:h-full flex-shrink-0 p-3 md:pr-0 bg-[#fbfbfb]">
-        <div className="max-h-[200px] md:max-h-none md:h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        <div className="max-h-[200px] md:max-h-none md:h-full min-h-0 flex flex-col bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
           <ScrollArea className="flex-1 min-h-0">
             <div className="px-3 pt-3 pb-4">
               {settingsSections.map((section) => {

@@ -198,12 +198,12 @@ export function DashboardHomeView({
 
 
   return (
-    <div className="flex flex-col gap-6 min-h-full">
+    <div className="flex flex-col gap-4 min-h-full">
       {/* ═══ Admin: Analytics Card ═══ */}
       {hasAdminView && (
-        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+        <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
           {socialLoading ? (
-            <div className="px-6 pt-4">
+            <div className="px-5 pt-3">
               <div className="flex items-center gap-2 mb-4">
                 {[1, 2, 3, 4].map((i) => (
                   <Skeleton key={i} className="h-7 w-20 rounded-md" />
@@ -269,7 +269,7 @@ export function DashboardHomeView({
           {/* Channel Breakdown */}
           {hasConnections && !socialLoading && connections.length > 0 && (
             <div className="border-t border-gray-100 bg-gray-50/40">
-              <div className="px-6 pt-4 pb-2 flex items-center gap-2">
+              <div className="px-5 pt-3 pb-2 flex items-center gap-2">
                 <h3 className="text-[11px] font-semibold text-gray-500 uppercase tracking-[0.08em]">
                   Channel Breakdown
                 </h3>
@@ -279,7 +279,7 @@ export function DashboardHomeView({
               </div>
 
               {/* Column headers */}
-              <div className="px-6 pb-1.5 flex items-center gap-4">
+              <div className="px-5 pb-1.5 flex items-center gap-4">
                 <div className="w-[200px] shrink-0">
                   <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">Channel</span>
                 </div>
@@ -377,57 +377,57 @@ export function DashboardHomeView({
 
       {/* ═══ Member: Stat Cards ═══ */}
       {!hasAdminView && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {kanbanLoading ? (
             [...Array(4)].map((_, i) => (
-              <div key={i} className="bg-white rounded-xl p-5 border border-gray-200">
+              <div key={i} className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
                 <Skeleton className="h-3 w-20 mb-3" />
                 <Skeleton className="h-7 w-14" />
               </div>
             ))
           ) : (
             <>
-              <div className="bg-white rounded-xl p-5 border border-gray-200">
+              <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">Active Cards</p>
-                    <p className="text-2xl font-bold text-gray-900">{myCards.length}</p>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Active Cards</p>
+                    <p className="text-xl font-semibold text-gray-900 mt-1">{myCards.length}</p>
                   </div>
-                  <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
-                    <LayoutGrid size={16} className="text-gray-400" />
+                  <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center">
+                    <LayoutGrid size={13} className="text-gray-400" />
                   </div>
                 </div>
               </div>
-              <div className="bg-white rounded-xl p-5 border border-gray-200">
+              <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">Completed This Month</p>
-                    <p className="text-2xl font-bold text-gray-900">{completedThisMonth.length}</p>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Completed This Month</p>
+                    <p className="text-xl font-semibold text-gray-900 mt-1">{completedThisMonth.length}</p>
                   </div>
-                  <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
-                    <CheckCircle2 size={16} className="text-gray-400" />
+                  <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center">
+                    <CheckCircle2 size={13} className="text-gray-400" />
                   </div>
                 </div>
               </div>
-              <div className="bg-white rounded-xl p-5 border border-gray-200">
+              <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">On Time</p>
-                    <p className="text-2xl font-bold text-gray-900">{onTimePercent !== null ? `${onTimePercent}%` : "—"}</p>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">On Time</p>
+                    <p className="text-xl font-semibold text-gray-900 mt-1">{onTimePercent !== null ? `${onTimePercent}%` : "—"}</p>
                   </div>
-                  <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
-                    <TrendingUp size={16} className="text-gray-400" />
+                  <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center">
+                    <TrendingUp size={13} className="text-gray-400" />
                   </div>
                 </div>
               </div>
-              <div className="bg-white rounded-xl p-5 border border-gray-200">
+              <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">Overdue</p>
-                    <p className="text-2xl font-bold text-gray-900">{overdueCount}</p>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Overdue</p>
+                    <p className="text-xl font-semibold text-gray-900 mt-1">{overdueCount}</p>
                   </div>
-                  <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
-                    <AlertCircle size={16} className="text-gray-400" />
+                  <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center">
+                    <AlertCircle size={13} className="text-gray-400" />
                   </div>
                 </div>
               </div>
@@ -440,8 +440,8 @@ export function DashboardHomeView({
       {!hasAdminView && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 min-h-[400px]">
           {/* My Cards */}
-          <div className="lg:col-span-2 min-h-0 flex flex-col bg-white rounded-xl border border-gray-200 overflow-hidden">
-            <div className="px-5 py-3 border-b border-gray-100 shrink-0 flex items-center justify-between">
+          <div className="lg:col-span-2 min-h-0 flex flex-col bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <LayoutGrid className="h-4 w-4 text-gray-500" />
                 <h3 className="text-sm font-semibold text-gray-900">My Cards</h3>
@@ -519,8 +519,8 @@ export function DashboardHomeView({
           {/* Right column: Inbox + Tasks stacked */}
           <div className="flex flex-col gap-4 min-h-0">
             {/* Inbox */}
-            <div className="flex flex-col bg-white rounded-xl border border-gray-200 overflow-hidden max-h-[240px]">
-              <div className="px-5 py-3 border-b border-gray-100 shrink-0 flex items-center justify-between">
+            <div className="flex flex-col bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden max-h-[240px]">
+              <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-gray-900">Inbox</h3>
                 {visibleInboxItems.length > 0 && (
                   <span className="text-xs font-bold text-white bg-[#2563EB] px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
@@ -589,8 +589,8 @@ export function DashboardHomeView({
       {hasAdminView && (
         <div className="grid grid-cols-2 gap-4 min-h-[360px]">
           {/* Inbox */}
-          <div className="min-h-0 flex flex-col bg-white rounded-xl border border-gray-200 overflow-hidden">
-            <div className="px-5 py-3 border-b border-gray-100 shrink-0 flex items-center justify-between">
+          <div className="min-h-0 flex flex-col bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center justify-between">
               <h3 className="text-sm font-semibold text-gray-900">Inbox</h3>
               {visibleInboxItems.length > 0 && (
                 <span className="text-xs font-bold text-white bg-[#2563EB] px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
@@ -613,7 +613,7 @@ export function DashboardHomeView({
                 </div>
               ) : visibleInboxItems.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full py-8">
-                  <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center mb-2">
+                  <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center mb-2">
                     <CheckSquare className="h-4 w-4 text-gray-400" />
                   </div>
                   <p className="text-xs font-medium text-gray-500">All caught up</p>

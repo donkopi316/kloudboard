@@ -13,7 +13,7 @@ export default function DriveLoading() {
         <div className="flex h-full overflow-hidden bg-[#fbfbfb]">
           {/* Sidebar skeleton — matches DriveSidebar w-[340px] */}
           <aside className="w-[340px] h-full flex-shrink-0 p-3 pr-0 bg-[#fbfbfb] hidden lg:block">
-            <div className="h-full flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+            <div className="h-full flex flex-col bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
               <div className="p-3 space-y-1">
                 {[...Array(5)].map((_, i) => (
                   <div key={i} className="flex items-center gap-2.5 px-2 py-2">

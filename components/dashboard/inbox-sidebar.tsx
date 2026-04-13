@@ -23,7 +23,7 @@ export function InboxSidebar({ inboxItems, loading, onItemClick }: InboxSidebarP
 
   if (loading) {
     return (
-      <div className="w-full max-w-[280px] shrink-0 bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col h-full min-h-0">
+      <div className="w-full max-w-[280px] shrink-0 bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col h-full min-h-0">
         <div className="px-5 py-4 border-b border-gray-100">
           <div className="h-4 bg-gray-200 rounded w-20 animate-pulse" />
         </div>
@@ -39,7 +39,7 @@ export function InboxSidebar({ inboxItems, loading, onItemClick }: InboxSidebarP
   }
 
   return (
-    <div className="w-full max-w-[280px] shrink-0 bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col h-full min-h-0">
+    <div className="w-full max-w-[280px] shrink-0 bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col h-full min-h-0">
       <div className="px-5 py-4 border-b border-gray-100 shrink-0">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">

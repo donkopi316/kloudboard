@@ -6,7 +6,7 @@ export function TopHalfSkeleton() {
     <div className="min-h-[380px] flex gap-3">
       {/* Left — Chart area */}
       <div className="w-[45%] shrink-0">
-        <div className="h-full bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col">
+        <div className="h-full bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col">
           {/* Tab bar */}
           <div className="flex items-center justify-between px-5 py-2 border-b border-gray-100">
             <div className="flex items-center gap-2">
@@ -51,7 +51,7 @@ export function TopHalfSkeleton() {
         </div>
 
         {/* Platform Performance list */}
-        <div className="flex-1 min-h-0 bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col">
+        <div className="flex-1 min-h-0 bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col">
           <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <Skeleton className="h-3.5 w-3.5 rounded" />
@@ -106,7 +106,7 @@ export function BottomHalfSkeleton() {
       {/* Right — Inbox + Tasks (grid-cols-2 to match real layout) */}
       <div className="flex-1 min-w-0 grid grid-cols-2 gap-3 min-h-0">
         {/* Inbox */}
-        <div className="min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        <div className="min-h-0 flex flex-col bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
           <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Skeleton className="h-3.5 w-3.5 rounded" />
@@ -128,7 +128,7 @@ export function BottomHalfSkeleton() {
         </div>
 
         {/* Tasks */}
-        <div className="min-h-0 bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col">
+        <div className="min-h-0 bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col">
           <div className="px-5 py-4 border-b border-gray-100 shrink-0 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Skeleton className="h-3.5 w-3.5 rounded" />

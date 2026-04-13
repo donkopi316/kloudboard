@@ -5,7 +5,7 @@ export function EconomyStatsSkeleton() {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
       {[...Array(4)].map((_, i) => (
-        <div key={i} className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+        <div key={i} className="bg-white rounded-xl p-6 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
           <div className="flex items-center justify-between">
             <div>
               <Skeleton className="h-3 w-24 mb-2" />
@@ -22,7 +22,7 @@ export function EconomyStatsSkeleton() {
 // Chart skeleton
 export function EconomyChartSkeleton() {
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+    <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
       <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
         <Skeleton className="h-5 w-32" />
         <div className="flex items-center gap-2">
@@ -40,7 +40,7 @@ export function EconomyChartSkeleton() {
 // Subscriptions sidebar skeleton
 export function EconomySubscriptionsSkeleton() {
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex-1 flex flex-col">
+    <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex-1 flex flex-col">
       <div className="px-5 py-4 border-b border-gray-100">
         <div className="flex items-center justify-between">
           <Skeleton className="h-4 w-24" />
@@ -64,7 +64,7 @@ export function EconomySubscriptionsSkeleton() {
 // Recent activity sidebar skeleton
 export function EconomyActivitySkeleton() {
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex-1 flex flex-col">
+    <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex-1 flex flex-col">
       <div className="px-5 py-4 border-b border-gray-100">
         <Skeleton className="h-4 w-28" />
       </div>
@@ -86,7 +86,7 @@ export function EconomyActivitySkeleton() {
 // Income list skeleton
 export function EconomyIncomeSkeleton() {
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
       <div className="shrink-0 px-6 py-5 flex items-center justify-between border-b border-gray-100">
         <div className="flex items-center gap-3">
           <Skeleton className="h-8 w-8 rounded-xl" />
@@ -117,7 +117,7 @@ export function EconomyIncomeSkeleton() {
 // Expenses list skeleton
 export function EconomyExpensesSkeleton() {
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
       <div className="shrink-0 px-6 py-5 flex items-center justify-between border-b border-gray-100">
         <div className="flex items-center gap-3">
           <Skeleton className="h-8 w-8 rounded-xl" />

@@ -1299,7 +1299,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
             loading ? (
               <EconomyStatsSkeleton />
             ) : (
-              <div ref={statsRef} className={`grid gap-4 ${
+              <div ref={statsRef} className={`grid gap-3 ${
                 statCards.length <= 2 ? "grid-cols-2" :
                 statCards.length === 3 ? "grid-cols-2 lg:grid-cols-3" :
                 "grid-cols-2 lg:grid-cols-4"
@@ -1307,17 +1307,17 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
                 {statCards.map(card => {
                   const CardIcon = card.icon;
                   return (
-                    <div key={card.key} className="bg-white rounded-xl p-3 sm:p-4 md:p-6 shadow-sm border border-gray-200 min-w-0 overflow-hidden">
+                    <div key={card.key} className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] min-w-0 overflow-hidden">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 mb-1 sm:mb-2">
-                          <CardIcon size={14} className="text-muted-foreground shrink-0 sm:hidden" />
-                          <p className="text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wide leading-tight">{card.label}</p>
-                          <div className="ml-auto h-8 w-8 sm:h-9 sm:w-9 shrink-0 rounded-full bg-gray-100 hidden sm:flex items-center justify-center">
-                            <CardIcon size={16} className="text-muted-foreground shrink-0" />
+                        <div className="flex items-center gap-1.5 mb-0.5">
+                          <CardIcon size={12} className="text-muted-foreground shrink-0 sm:hidden" />
+                          <p className="text-[10px] sm:text-[11px] font-medium text-muted-foreground uppercase tracking-wider leading-tight">{card.label}</p>
+                          <div className="ml-auto h-6 w-6 sm:h-7 sm:w-7 shrink-0 rounded bg-gray-50 hidden sm:flex items-center justify-center">
+                            <CardIcon size={13} className="text-muted-foreground shrink-0" />
                           </div>
                         </div>
                         <p
-                          className="text-sm sm:text-lg md:text-2xl font-bold text-foreground tabular-nums"
+                          className="text-sm sm:text-base md:text-lg font-semibold text-foreground tabular-nums"
                           title={card.value}
                         >
                           {card.value}
@@ -1376,7 +1376,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
                 loading ? (
                   <EconomySubscriptionsSkeleton />
                 ) : (
-                  <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex-1 flex flex-col min-h-0">
+                  <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex-1 flex flex-col min-h-0">
                     <div className="px-5 py-4 border-b border-gray-100 flex-shrink-0">
                       <div className="flex items-center justify-between">
                         <h3 className="text-sm font-semibold">Subscriptions</h3>
@@ -1409,7 +1409,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
                 loading ? (
                   <EconomyActivitySkeleton />
                 ) : (
-                  <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex-1 flex flex-col min-h-0">
+                  <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex-1 flex flex-col min-h-0">
                     <div className="px-5 py-4 border-b border-gray-100 flex-shrink-0">
                       <h3 className="text-sm font-semibold">Recent Activity</h3>
                     </div>
@@ -1451,7 +1451,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
           {/* Payouts */}
           {showPayouts && (
             loading ? (
-              <div className="flex h-full min-h-[200px] flex-col bg-white rounded-xl shadow-sm border border-gray-200 p-6 animate-pulse">
+              <div className="flex h-full min-h-[200px] flex-col bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-6 animate-pulse">
                 <div className="h-5 w-24 shrink-0 bg-gray-200 rounded mb-4" />
                 <div className="min-h-0 flex-1 space-y-3">
                   <div className="h-12 bg-gray-100 rounded-lg" />
@@ -1459,7 +1459,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
                 </div>
               </div>
             ) : (
-              <div className="flex max-h-[420px] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+              <div className="flex max-h-[420px] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
                 <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-3">
                   <h3 className="flex items-center gap-2.5 text-sm font-semibold">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100">
@@ -1661,7 +1661,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
             loading ? (
               <EconomyIncomeSkeleton />
             ) : (
-              <div className="flex max-h-[420px] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+              <div className="flex max-h-[420px] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
                 <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-3">
                   <h3 className="flex items-center gap-2.5 text-sm font-semibold">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100">
@@ -1743,7 +1743,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
             loading ? (
               <EconomyExpensesSkeleton />
             ) : (
-              <div className="flex max-h-[420px] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+              <div className="flex max-h-[420px] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
                 <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-3">
                   <h3 className="flex items-center gap-2.5 text-sm font-semibold">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100">

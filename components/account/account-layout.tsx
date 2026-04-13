@@ -111,7 +111,7 @@ export function AccountLayout({ children }: AccountLayoutProps) {
   return (
     <div className="flex flex-1 min-h-0 bg-[#f8f9fb]">
       <aside className="w-[260px] h-full flex-shrink-0 p-4 pr-0 bg-[#f8f9fb]">
-        <div className="h-full min-h-0 flex flex-col bg-white rounded-2xl shadow-sm border border-gray-200/50 overflow-hidden">
+        <div className="h-full min-h-0 flex flex-col bg-white rounded-2xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]/50 overflow-hidden">
           <div className="flex-1 overflow-y-auto">
             <AccountSidebarNav />
           </div>
