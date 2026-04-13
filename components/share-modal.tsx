@@ -192,7 +192,7 @@ function EnrollView({ isEnrolling, onEnroll, onClose }: { isEnrolling: boolean; 
           onClick={handleEnroll}
         >
           {isEnrolling && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Become an Ambassador
+          Join Affiliate Program
         </Button>
       </div>
     </>
