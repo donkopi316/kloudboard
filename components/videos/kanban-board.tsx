@@ -785,15 +785,62 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       return;
     }
 
-    // Different column: move card into the target column immediately so dnd-kit
-    // animates the transition smoothly (same behaviour as same-column reorder).
-    setVideos((prev) =>
-      prev.map((v) =>
-        v.id === activeId
-          ? { ...v, kanban_stage_id: overStageId!, status: stagesForRender.find((s) => s.id === overStageId)?.name ?? v.status }
-          : v
-      )
-    );
+    // Different column: remove from source, insert at correct position in target
+    // so dnd-kit animates surrounding cards smoothly (same as same-column reorder).
+    const targetStageName = stagesForRender.find((s) => s.id === overStageId)?.name;
+    setVideos((prev) => {
+      const movedCard = prev.find((v) => v.id === activeId);
+      if (!movedCard) return prev;
+      const updated = { ...movedCard, kanban_stage_id: overStageId!, status: targetStageName ?? movedCard.status };
+
+      // Remove the card from its current position
+      const without = prev.filter((v) => v.id !== activeId);
+
+      // Build per-stage groups preserving order
+      const stageMap = new Map<string, Video[]>();
+      for (const v of without) {
+        const key = resolveStageIdForVideo(v) ?? "__unassigned__";
+        if (!stageMap.has(key)) stageMap.set(key, []);
+        stageMap.get(key)!.push(v);
+      }
+
+      // Insert into target column at the hovered card's position
+      const targetVideos = stageMap.get(overStageId!) || [];
+      if (overId.startsWith("column::")) {
+        // Dropped on the column itself — append to end
+        targetVideos.push(updated);
+      } else {
+        const overIndex = targetVideos.findIndex((v) => v.id === overId);
+        if (overIndex >= 0) {
+          targetVideos.splice(overIndex, 0, updated);
+        } else {
+          targetVideos.push(updated);
+        }
+      }
+      stageMap.set(overStageId!, targetVideos);
+
+      // Rebuild flat array preserving stage-group order
+      const result: Video[] = [];
+      const seenStageKeys = new Set<string>();
+      // Use original array order to determine stage-group sequence,
+      // but also include overStageId in case it was empty before
+      for (const v of prev) {
+        const key = resolveStageIdForVideo(v) ?? "__unassigned__";
+        if (key === activeStageId && !seenStageKeys.has(key)) {
+          // Source stage: use what's left after removal
+          seenStageKeys.add(key);
+          result.push(...(stageMap.get(key) || []));
+        } else if (!seenStageKeys.has(key)) {
+          seenStageKeys.add(key);
+          result.push(...(stageMap.get(key) || []));
+        }
+      }
+      // If target stage wasn't encountered (was empty), add it
+      if (!seenStageKeys.has(overStageId!)) {
+        result.push(...(stageMap.get(overStageId!) || []));
+      }
+      return result;
+    });
   };
 
   const handleDragEnd = async (event: DragEndEvent) => {
