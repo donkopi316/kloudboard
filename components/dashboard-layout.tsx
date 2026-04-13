@@ -213,7 +213,7 @@ function DashboardLayoutInner({
 
   return (
     <div className="h-screen w-screen flex overflow-hidden p-0 md:p-1.5 transition-[padding] duration-300" style={{ backgroundColor: "hsl(var(--sidebar))" }}>
-      <div className="transition-all duration-300 ease-in-out min-w-0" style={{ width: mode === "hidden" ? 0 : undefined }}>
+      <div className="transition-[width] duration-300 ease-in-out min-w-0" style={{ width: mode === "hidden" ? 0 : undefined }}>
         <DashboardSidebar
           projects={projects}
           currentProjectId={currentProjectId}
@@ -243,7 +243,7 @@ function DashboardLayoutInner({
       {/* AI Panel — hidden on /kloudie and while ReviewViewer shows Kloudie (avoids duplicate GlobalAiChatPanel) */}
       <div
         className={cn(
-          "hidden lg:block shrink-0 transition-all duration-300 ease-in-out overflow-hidden",
+          "hidden lg:block shrink-0 transition-[width,margin] duration-300 ease-in-out overflow-hidden",
           showMainAiPanel ? "w-[340px] ml-1" : "w-0"
         )}
       >

@@ -363,7 +363,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   // Phase 2: defer remaining prefetches so dashboard loads fast
   const [deferredReady, setDeferredReady] = useState(false);
   useEffect(() => {
-    const timer = setTimeout(() => setDeferredReady(true), 2000);
+    const timer = setTimeout(() => setDeferredReady(true), 500);
     return () => clearTimeout(timer);
   }, []);
 

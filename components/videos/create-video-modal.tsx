@@ -16,6 +16,8 @@ import { Loader2, Calendar as CalendarIcon, FileText, Plus } from "lucide-react"
 import { VideoTemplate } from "@/lib/types/video.types";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
+import { useQueryClient } from "@tanstack/react-query";
+import { KANBAN_QUERY_KEY, type KanbanData, type KanbanVideo } from "@/hooks/use-kanban-data";
 
 interface CreateVideoModalProps {
   open: boolean;
@@ -43,6 +45,7 @@ export function CreateVideoModal({
   const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (open) {
@@ -108,16 +111,53 @@ export function CreateVideoModal({
         throw new Error(errorMessage);
       }
 
-      toast({
-        title: "Success",
-        description: "Card created successfully",
-      });
+      const responseData = await response.json().catch(() => ({}));
 
+      // Close modal immediately for snappy UX
       setTitle("");
       setDescription("");
       setTemplateId("");
       setDueDate(undefined);
       onOpenChange(false);
+
+      toast({
+        title: "Success",
+        description: "Card created successfully",
+      });
+
+      // Optimistically add the new card to the React Query cache
+      const newVideo = responseData.video;
+      if (newVideo?.id) {
+        const queryKey = boardId
+          ? [KANBAN_QUERY_KEY, projectId, boardId]
+          : [KANBAN_QUERY_KEY, projectId];
+        queryClient.setQueriesData<KanbanData>(
+          { queryKey },
+          (old) => {
+            if (!old) return old;
+            const optimisticCard: KanbanVideo = {
+              id: newVideo.id,
+              title: newVideo.title || title.trim(),
+              description: newVideo.description || description.trim() || undefined,
+              status: newVideo.status || initialStatus || old.stages[0]?.name || "",
+              kanban_stage_id: newVideo.kanban_stage_id || null,
+              checklist_stats: { total: 0, completed: 0 },
+              financial_summary: { income: 0, expenses: 0, net: 0 },
+              order_index: newVideo.order_index ?? 0,
+              due_date: newVideo.due_date || undefined,
+              assignees: [],
+              labels: [],
+              comment_count: 0,
+            };
+            return {
+              ...old,
+              videos: [...old.videos, optimisticCard],
+            };
+          },
+        );
+      }
+
+      // Background sync to get full server state
       onSuccess();
     } catch (error) {
       console.error("Error creating video:", error);

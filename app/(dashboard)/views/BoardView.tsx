@@ -301,10 +301,9 @@ export default function BoardPage() {
             <KanbanSkeleton />
           ) : (
             <KanbanBoard
-              key={refreshKey}
+              key={boardId || projectId}
               projectId={projectId}
               boardId={boardId || undefined}
-              refreshTrigger={refreshKey}
               initialStages={boardStages.length > 0 ? boardStages : undefined}
               onCreateVideo={handleCreateVideo}
               onEditVideo={handleEditVideo}

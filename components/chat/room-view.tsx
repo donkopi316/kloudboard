@@ -170,6 +170,7 @@ export function RoomView({
   const [newMessageCount, setNewMessageCount] = useState(0);
   const { addTask, editTask } = useTasks(userId);
   const hasLoadedOnceRef = useRef<Map<string, boolean>>(new Map());
+  const lastTypingBroadcastRef = useRef<number>(0);
 
   // Dev-only perf instrumentation: measure time until first visible message load finishes.
   const messagesPerfStartRef = useRef<number | null>(null);
@@ -1144,6 +1145,8 @@ export function RoomView({
 
   const handleTyping = useCallback(() => {
     if (!channel || !realtimeChannelRef.current) return;
+    if (Date.now() - lastTypingBroadcastRef.current < 2000) return;
+    lastTypingBroadcastRef.current = Date.now();
 
     realtimeChannelRef.current.send({
       type: 'broadcast',

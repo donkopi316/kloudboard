@@ -1,18 +1,17 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { PRICING, PLAN_LIMITS } from "@/lib/pricing";
-import { apiFetch } from "@/lib/api-client";
-import { createClient } from "@/lib/supabase/client";
 import { ExternalLink, ArrowRight } from "lucide-react";
 import { useAccountBilling } from "@/hooks/use-account-billing";
 import { openCustomerPortal } from "@/lib/stripe/checkout";
 import { useStorageQuota } from "@/hooks/use-storage-quota";
 import { formatBytes } from "@/lib/storage/quota";
 import { useProjectContext } from "@/contexts/project-context";
+import { useQuery } from "@tanstack/react-query";
+import { fetchProjectTeam } from "@/hooks/use-project-team";
 
 interface BillingSectionProps {
   projectId: string;
@@ -25,49 +24,17 @@ type TeamMember = {
 };
 
 export function BillingSection({ projectId }: BillingSectionProps) {
-  const [members, setMembers] = useState<TeamMember[]>([]);
-  const [loading, setLoading] = useState(true);
-  const supabase = createClient();
   const router = useRouter();
   const { projects } = useProjectContext();
   const { quota: storageQuota } = useStorageQuota(projectId);
 
-  const getAuthHeaders = useCallback(async () => {
-    try {
-      const { data: { session }, error } = await supabase.auth.getSession();
-      let currentSession = session;
-      if (
-        currentSession?.expires_at &&
-        currentSession.expires_at <= Math.floor(Date.now() / 1000) + 60
-      ) {
-        const { data, error: refreshError } = await supabase.auth.refreshSession();
-        if (!refreshError) currentSession = data.session ?? currentSession;
-      }
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (currentSession?.access_token) headers.Authorization = `Bearer ${currentSession.access_token}`;
-      return headers;
-    } catch {
-      return { "Content-Type": "application/json" };
-    }
-  }, [supabase]);
-
-  const loadMembers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const headers = await getAuthHeaders();
-      const response = await apiFetch(`/api/projects/${projectId}/team`, { headers, credentials: "include", cache: "no-store" });
-      if (response.ok) {
-        const data = await response.json();
-        setMembers(data.members || []);
-      }
-    } catch {
-      // silent
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, getAuthHeaders]);
-
-  useEffect(() => { loadMembers(); }, [loadMembers]);
+  const { data: teamData, isLoading: loading } = useQuery({
+    queryKey: ["project-team", projectId],
+    queryFn: () => fetchProjectTeam(projectId),
+    staleTime: 5 * 60 * 1000,
+    enabled: Boolean(projectId),
+  });
+  const members: TeamMember[] = teamData?.members || [];
 
   const { data: accountBilling } = useAccountBilling();
   const isPro = accountBilling?.subscriptionData?.subscription_status === "active";

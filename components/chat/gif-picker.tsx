@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -27,9 +27,18 @@ export function GifPicker({ projectId, onSelect }: GifPickerProps) {
   const [results, setResults] = useState<GifResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const gifCache = useRef(new Map<string, GifResult[]>());
 
   const fetchGifs = useCallback(
     async (search: string) => {
+      const cacheKey = search.trim();
+      const cached = gifCache.current.get(cacheKey);
+      if (cached) {
+        setResults(cached);
+        setLoading(false);
+        setError(null);
+        return;
+      }
       setLoading(true);
       setError(null);
       try {
@@ -44,7 +53,9 @@ export function GifPicker({ projectId, onSelect }: GifPickerProps) {
           throw new Error(body.error || "Failed to load GIFs");
         }
         const body = await res.json();
-        setResults(Array.isArray(body.gifs) ? body.gifs : []);
+        const gifs = Array.isArray(body.gifs) ? body.gifs : [];
+        gifCache.current.set(cacheKey, gifs);
+        setResults(gifs);
       } catch (e) {
         const message =
           e instanceof Error ? e.message : "Failed to load GIFs";

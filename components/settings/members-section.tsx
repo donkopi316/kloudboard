@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -456,6 +456,22 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     }
   }, [projectId, getAuthHeaders]);
 
+  // Preload channels and drive items on mount so edit dialog opens instantly
+  const channelsPreloadedRef = useRef(false);
+  const driveItemsPreloadedRef = useRef(false);
+
+  useEffect(() => {
+    if (!projectId || channelsPreloadedRef.current) return;
+    channelsPreloadedRef.current = true;
+    loadChannels();
+  }, [projectId, loadChannels]);
+
+  useEffect(() => {
+    if (!projectId || driveItemsPreloadedRef.current) return;
+    driveItemsPreloadedRef.current = true;
+    loadDriveItems();
+  }, [projectId, loadDriveItems]);
+
   const permissionsChanged = () => {
     const currentKeys = Object.keys(memberPermissions) as PermissionKey[];
     const originalKeys = Object.keys(originalPermissions) as PermissionKey[];
@@ -585,8 +601,8 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     setMemberPermissions(perms);
     setOriginalPermissions(perms);
 
-    // Load channels and channel permissions (normalize legacy short keys to full chat_* keys)
-    const channelList = await loadChannels();
+    // Use preloaded channels or fetch if not yet available
+    const channelList = channels.length > 0 ? channels : await loadChannels();
     const savedChannelPerms = (member as any).permissions?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
     if (savedChannelPerms && channelList.length > 0) {
       const normalized = normalizeChannelPermissions(savedChannelPerms);
@@ -607,9 +623,9 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
       setOriginalChannelPermissions(defaultPerms);
     }
 
-    // Load drive items for guest file access
+    // Use preloaded drive items or fetch if not yet available
     if (tier === 'guest') {
-      await loadDriveItems();
+      if (driveItems.length === 0) await loadDriveItems();
       const savedFileIds = (member as any).permissions?.guest_file_ids as string[] | undefined;
       const savedFolderIds = (member as any).permissions?.guest_folder_ids as string[] | undefined;
       const ids = new Set([...(savedFileIds || []), ...(savedFolderIds || [])]);

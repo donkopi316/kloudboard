@@ -238,8 +238,6 @@ export interface KanbanCurrentUser {
 interface KanbanBoardProps {
   projectId: string;
   boardId?: string;
-  /** When this value changes, the board refetches stages and videos (e.g. after creating an item). */
-  refreshTrigger?: number;
   /** When provided, board uses these stages and only fetches videos (avoids duplicate stages request). */
   initialStages?: KanbanStage[];
   /** When provided in preview mode, uses these videos instead of mock data or fetching. */
@@ -264,7 +262,6 @@ export interface KanbanBoardHandle {
 export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(function KanbanBoard({
   projectId,
   boardId,
-  refreshTrigger,
   initialStages,
   initialVideos,
   onCreateVideo,
@@ -926,6 +923,11 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     // Cross-column move - update status
     const targetStage = stagesForRender.find((s) => s.id === newStageId);
     const targetStatusName = targetStage?.name ?? video?.status ?? "";
+
+    // Snapshot previous state for rollback on failure
+    const previousStageId = video?.kanban_stage_id ?? null;
+    const previousStatus = video?.status ?? "";
+
     setVideos((prev) =>
       prev.map((v) =>
         v.id === videoId
@@ -978,21 +980,35 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         }
         const msg = errBody ? errBody.slice(0, 240) : `HTTP ${res.status}`;
         console.error("Error updating video status", { resStatus: res.status, msg });
+        // Revert optimistic update locally instead of full refetch
+        setVideos((prev) =>
+          prev.map((v) =>
+            v.id === videoId
+              ? { ...v, kanban_stage_id: previousStageId, status: previousStatus }
+              : v
+          )
+        );
         toast({
           title: "Error",
           description: `Failed to move item: ${msg}`,
           variant: "destructive",
         });
-        invalidateKanban(projectId);
       }
     } catch (error) {
       console.error("Error updating video status:", error);
+      // Revert optimistic update locally instead of full refetch
+      setVideos((prev) =>
+        prev.map((v) =>
+          v.id === videoId
+            ? { ...v, kanban_stage_id: previousStageId, status: previousStatus }
+            : v
+        )
+      );
       toast({
         title: "Error",
         description: "Failed to move item",
         variant: "destructive",
       });
-      invalidateKanban(projectId);
     }
   };
 

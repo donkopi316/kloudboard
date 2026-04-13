@@ -29,7 +29,7 @@ export function ManageCategoriesModal({ isOpen, onClose, type, projectId, onUpda
   const { toast } = useToast();
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && categories.length === 0) {
       loadCategories();
     }
   }, [isOpen, type]);

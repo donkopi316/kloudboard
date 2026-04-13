@@ -134,7 +134,6 @@ function BoardPageContent() {
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const [initialVideoForModal, setInitialVideoForModal] = useState<Partial<VideoWithDetails> | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
   const { data: rawTeamMembers = [] } = useTeamMembers(projectId);
   const projectMembers = rawTeamMembers.map((m) => ({
     user_id: m.user_id || m.id,
@@ -166,11 +165,6 @@ function BoardPageContent() {
     if (!projectId || !boardId) return;
     void import("@/components/videos/video-detail-modal");
   }, [projectId, boardId]);
-
-  useEffect(() => {
-    setRefreshKey(prev => prev + 1);
-  }, [projectId, boardId]);
-
 
   useEffect(() => {
     const videoId = searchParams.get("video");
@@ -474,8 +468,8 @@ function BoardPageContent() {
             board={dashboardEditBoardObj}
             onSuccess={async (updated) => {
               await refreshBoards();
-              setRefreshKey(prev => prev + 1);
               if (updated) mergeBoard(updated);
+              if (projectId) invalidateKanban(projectId, updated?.id ?? undefined);
             }}
             onDelete={(boardId) => {
               setDashboardEditBoard(null);
@@ -564,10 +558,9 @@ function BoardPageContent() {
             {EagerKanbanBoard ? (
               <EagerKanbanBoard
                 ref={kanbanRef}
-                key={refreshKey}
+                key={boardId || projectId}
                 projectId={projectId}
                 boardId={boardId}
-                refreshTrigger={refreshKey}
                 onCreateVideo={handleCreateVideo}
                 onEditVideo={handleEditVideo}
                 onManageChecklists={handleManageTemplates}
@@ -620,19 +613,13 @@ function BoardPageContent() {
       {currentBoard && (
         <EditBoardModal
           open={editBoardModalOpen}
-          onOpenChange={(open) => {
-            setEditBoardModalOpen(open);
-            if (!open) {
-              // refreshBoards();
-              // setRefreshKey(prev => prev + 1);
-            }
-          }}
+          onOpenChange={setEditBoardModalOpen}
           projectId={projectId}
           board={currentBoard}
           onSuccess={async (updated) => {
             await refreshBoards();
             if (updated) mergeBoard(updated);
-            setRefreshKey((prev) => prev + 1);
+            if (projectId) invalidateKanban(projectId, boardId ?? undefined);
           }}
           onDelete={handleDeleteBoard}
           members={projectMembers}

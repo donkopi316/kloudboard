@@ -9,6 +9,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 interface RolesSectionProps {
   projectId: string;
@@ -18,6 +28,7 @@ export function RolesSection({ projectId }: RolesSectionProps) {
   const [templates, setTemplates] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const { toast } = useToast();
   const supabase = createClient();
 
@@ -106,9 +117,7 @@ export function RolesSection({ projectId }: RolesSectionProps) {
     loadTemplates();
   }, [loadTemplates]);
 
-  async function handleDeleteTemplate(templateName: string) {
-    if (!confirm(`Delete template "${templateName}"?`)) return;
-
+  async function executeDeleteTemplate(templateName: string) {
     setDeletingId(templateName);
     try {
       const headers = await getAuthHeaders();
@@ -217,7 +226,7 @@ export function RolesSection({ projectId }: RolesSectionProps) {
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8"
-                      onClick={() => handleDeleteTemplate(template.role)}
+                      onClick={() => setDeleteTarget(template.role)}
                       disabled={deletingId === template.role}
                     >
                       {deletingId === template.role ? (
@@ -233,6 +242,31 @@ export function RolesSection({ projectId }: RolesSectionProps) {
           </div>
         )}
       </div>
+
+      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete template</AlertDialogTitle>
+            <AlertDialogDescription>
+              Delete template &ldquo;{deleteTarget}&rdquo;? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={() => {
+                if (deleteTarget) {
+                  executeDeleteTemplate(deleteTarget);
+                }
+                setDeleteTarget(null);
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
