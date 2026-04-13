@@ -1299,24 +1299,29 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
             loading ? (
               <EconomyStatsSkeleton />
             ) : (
-              <div ref={statsRef} className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-${statCards.length} gap-4`}>
+              <div ref={statsRef} className={`grid gap-4 ${
+                statCards.length <= 2 ? "grid-cols-2" :
+                statCards.length === 3 ? "grid-cols-2 lg:grid-cols-3" :
+                "grid-cols-2 lg:grid-cols-4"
+              }`}>
                 {statCards.map(card => {
                   const CardIcon = card.icon;
                   return (
-                    <div key={card.key} className="bg-white rounded-xl p-6 shadow-sm border border-gray-200 min-w-0 overflow-hidden">
-                      <div className="flex items-center justify-between gap-3 min-w-0">
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">{card.label}</p>
-                          <p
-                            className="text-2xl font-bold text-foreground tabular-nums truncate"
-                            title={card.value}
-                          >
-                            {card.value}
-                          </p>
+                    <div key={card.key} className="bg-white rounded-xl p-3 sm:p-4 md:p-6 shadow-sm border border-gray-200 min-w-0 overflow-hidden">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 mb-1 sm:mb-2">
+                          <CardIcon size={14} className="text-muted-foreground shrink-0 sm:hidden" />
+                          <p className="text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wide leading-tight">{card.label}</p>
+                          <div className="ml-auto h-8 w-8 sm:h-9 sm:w-9 shrink-0 rounded-full bg-gray-100 hidden sm:flex items-center justify-center">
+                            <CardIcon size={16} className="text-muted-foreground shrink-0" />
+                          </div>
                         </div>
-                        <div className="h-9 w-9 shrink-0 rounded-full bg-gray-100 flex items-center justify-center">
-                          <CardIcon size={16} className="text-muted-foreground shrink-0" />
-                        </div>
+                        <p
+                          className="text-sm sm:text-lg md:text-2xl font-bold text-foreground tabular-nums"
+                          title={card.value}
+                        >
+                          {card.value}
+                        </p>
                       </div>
                     </div>
                   );

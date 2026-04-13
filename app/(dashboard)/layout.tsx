@@ -422,14 +422,6 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const { isOnline, getUserPresence } = usePresence(currentProjectId, user?.id || "");
 
   if (authLoading || (!authLoading && !user)) {
-    // If no session cookie exists, the user is definitely unauthenticated.
-    // Show a blank screen while the redirect to /login fires (avoids branded loading flash).
-    const hasSessionCookie = typeof document !== "undefined" &&
-      document.cookie.split(";").some((c) => c.trim().startsWith("sb-"));
-    if (!hasSessionCookie) {
-      return <div className="fixed inset-0 bg-white" />;
-    }
-
     return (
       <div className="fixed inset-0 flex items-center justify-center bg-[#fafbfc]">
         <div className="flex flex-col items-center gap-5">

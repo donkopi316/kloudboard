@@ -58,9 +58,19 @@ export async function middleware(request: NextRequest) {
   // Must run BEFORE dashboard fast-path bypass so that app routes on the
   // marketing host get redirected to the app domain.
 
+  const isLocal = host === "localhost" || host === "127.0.0.1";
+
   if (isMarketingHost(host)) {
-    // On kloudboard.com (or localhost in dev) — redirect app routes to app domain
+    // On kloudboard.com (or localhost in dev) — redirect app routes to app domain.
+    // On localhost, skip the redirect (same host) and just let dashboard fast-path handle it.
     if (!isMarketingRoute(pathname)) {
+      if (isLocal) {
+        // Localhost: let it through — no separate app domain to redirect to
+        if (isDashboardFastPath(pathname)) {
+          return NextResponse.next();
+        }
+        return updateSession(request);
+      }
       return NextResponse.redirect(
         `${APP_DOMAIN}${pathname}${request.nextUrl.search}`,
         307,
@@ -78,42 +88,17 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // --- Domain-based routing (production only) ---
-
-  if (isMarketingHost(host)) {
-    // On kloudboard.com — redirect app routes to app.kloudboard.com
-    if (!isMarketingRoute(pathname) && !isSharedRoute(pathname)) {
-      return NextResponse.redirect(
-        `${APP_DOMAIN}${pathname}${request.nextUrl.search}`,
-        308,
-      );
-    }
-    // Marketing routes don't need session refresh
-    return NextResponse.next();
-  }
-
-  // Any non-marketing host is treated as the app host.
-  // This covers app.kloudboard.com, internal Amplify/CloudFront hostnames,
-  // and localhost.
-
-  // On localhost, show the landing page and marketing routes directly
-  // (no separate marketing domain). In production, redirect to /dashboard.
-  const isLocal = host === "localhost" || host === "127.0.0.1";
-
   if (pathname === "/") {
-    if (isLocal) {
-      return NextResponse.next();
-    }
     const sessionResponse = await updateSession(request);
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     const rewrite = NextResponse.rewrite(url);
-    // Preserve any session cookies set by updateSession
     sessionResponse.cookies.getAll().forEach((c) => rewrite.cookies.set(c));
     return rewrite;
   }
-  // Redirect marketing-only routes to kloudboard.com (production only)
-  if (!isLocal && isMarketingRoute(pathname) && !isSharedRoute(pathname)) {
+
+  // Redirect marketing-only routes to kloudboard.com
+  if (isMarketingRoute(pathname)) {
     return NextResponse.redirect(
       `${MARKETING_DOMAIN}${pathname}${request.nextUrl.search}`,
       307,
