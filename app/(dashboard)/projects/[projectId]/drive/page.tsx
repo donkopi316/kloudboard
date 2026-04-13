@@ -64,8 +64,28 @@ import {
   levelAllowsUpload,
   type DriveFolderPermissionLevel,
 } from "@/lib/drive-folder-access";
-
 export default function ProjectDrivePage() {
+  const params = useParams();
+  const router = useRouter();
+  const projectId = params.projectId as string;
+
+  // Navigate to the new project's drive when the user switches projects
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const newId = (e as CustomEvent<string>).detail;
+      if (newId && newId !== projectId) {
+        router.push(`/projects/${newId}/drive`);
+      }
+    };
+    window.addEventListener("projectChange", handler);
+    return () => window.removeEventListener("projectChange", handler);
+  }, [projectId, router]);
+
+  // Key on projectId so switching projects fully remounts with fresh state
+  return <ProjectDrivePageInner key={projectId} />;
+}
+
+function ProjectDrivePageInner() {
   const perfStartRef = useRef<number | null>(null);
 
   const params = useParams();
@@ -134,6 +154,7 @@ export default function ProjectDrivePage() {
   const [dragOverBreadcrumb, setDragOverBreadcrumb] = useState<number | null>(null);
   const breadcrumbDragLeaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
   const [emptyTrashDialogOpen, setEmptyTrashDialogOpen] = useState(false);
   const [isEmptyingTrash, setIsEmptyingTrash] = useState(false);
   const [permanentDeleteDialogOpen, setPermanentDeleteDialogOpen] = useState(false);

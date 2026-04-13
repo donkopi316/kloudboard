@@ -679,7 +679,7 @@ export function DashboardSidebar({
     } catch { /* ignore */ }
   }, [permissionsLoading, currentProjectId, isOwner, can]);
 
-  function renderSidebarPanel({ compact: panelCompact }: { compact: boolean }) {
+  function renderSidebarPanel({ compact: panelCompact, forMobile }: { compact: boolean; forMobile?: boolean }) {
     return (
       <div
         className={cn("flex flex-col h-full group/sidebar", panelCompact && "items-stretch")}
@@ -707,7 +707,7 @@ export function DashboardSidebar({
               {!panelCompact && <Skeleton className="h-3.5 flex-1 bg-[var(--sidebar-accent)]" />}
             </div>
           ) : (
-            <DropdownMenu open={projectDropdownOpen} onOpenChange={setProjectDropdownOpen}>
+            <DropdownMenu {...(forMobile ? { open: projectDropdownOpen, onOpenChange: setProjectDropdownOpen } : {})}>
               <DropdownMenuTrigger asChild>
                 <button
                   suppressHydrationWarning
@@ -1244,7 +1244,7 @@ export function DashboardSidebar({
           <VisuallyHidden>
             <SheetTitle>Navigation Menu</SheetTitle>
           </VisuallyHidden>
-          {renderSidebarPanel({ compact: false })}
+          {renderSidebarPanel({ compact: false, forMobile: true })}
         </SheetContent>
       </Sheet>
 
