@@ -414,21 +414,34 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
   if (authLoading) {
     return (
-      <PresenceContext.Provider value={{ isOnline: () => false, getUserPresence: () => undefined }}>
-        <UploadProvider>
-          <DashboardLayout
-            userEmail=""
-            userName=""
-            projects={[]}
-            currentProjectId=""
-          >
-            <DashboardMainLoading
-              isBoardRoute={isBoardRoute}
-              boardShellVariant={boardShellVariant}
+      <div className="fixed inset-0 flex items-center justify-center bg-[#fafbfc]">
+        <div className="flex flex-col items-center gap-5">
+          <div className="relative">
+            <img
+              src="/logo.png"
+              alt="kloudboard"
+              width={48}
+              height={48}
+              className="animate-[breathe_2s_ease-in-out_infinite]"
             />
-          </DashboardLayout>
-        </UploadProvider>
-      </PresenceContext.Provider>
+            <div className="absolute inset-0 rounded-full bg-blue-500/10 animate-[ping_2s_ease-in-out_infinite]" />
+          </div>
+          <div className="h-1 w-32 rounded-full bg-gray-200 overflow-hidden">
+            <div className="h-full w-full rounded-full bg-blue-500/60 animate-[loading-bar_1.5s_ease-in-out_infinite]" />
+          </div>
+        </div>
+        <style>{`
+          @keyframes breathe {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(0.95); }
+          }
+          @keyframes loading-bar {
+            0% { transform: translateX(-100%); }
+            50% { transform: translateX(0%); }
+            100% { transform: translateX(100%); }
+          }
+        `}</style>
+      </div>
     );
   }
 
