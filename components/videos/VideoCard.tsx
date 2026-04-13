@@ -407,10 +407,10 @@ export const VideoCard = React.memo(function VideoCard({
         ...style,
         transform: isOverlay ? "rotate(1deg) scale(1.02)" : style?.transform,
       }}
-      className={`group/card bg-white rounded-xl transition-all duration-150 border cursor-pointer flex flex-col
+      className={`group/card bg-white rounded-lg transition-all duration-150 border cursor-pointer flex flex-col
         ${isOverlay
           ? "shadow-xl z-50 border-gray-200"
-          : "shadow-sm hover:shadow-md hover:bg-gray-50/50 border-gray-100 hover:border-gray-200"
+          : "shadow-sm hover:shadow-md hover:bg-gray-50/50 border-gray-200 hover:border-gray-300"
         }
       `}
       onClick={(e) => {
@@ -425,7 +425,7 @@ export const VideoCard = React.memo(function VideoCard({
         <>
           {showEmojiCover && (
             <div
-              className="relative w-full overflow-hidden rounded-t-xl bg-gray-50 border-b border-gray-100 flex items-center justify-center aspect-video min-h-[80px]"
+              className="relative w-full overflow-hidden rounded-t-lg bg-gray-50 border-b border-gray-100 flex items-center justify-center aspect-video min-h-[80px]"
               aria-label="Card icon"
             >
               <span className="text-[2.25rem] leading-none select-none">{cardEmoji}</span>
@@ -433,7 +433,7 @@ export const VideoCard = React.memo(function VideoCard({
           )}
 
           {showAttachmentCover && hasImages && (
-            <div className="relative w-full group/cover overflow-hidden rounded-t-xl">
+            <div className="relative w-full group/cover overflow-hidden rounded-t-lg">
               {/* Horizontally scrollable images */}
               <div
                 className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide"
@@ -473,7 +473,7 @@ export const VideoCard = React.memo(function VideoCard({
           )}
 
           {showAttachmentCover && !hasImages && effectiveVideoAttachment && (
-            <div className="relative w-full group/cover overflow-hidden rounded-t-xl bg-black">
+            <div className="relative w-full group/cover overflow-hidden rounded-t-lg bg-black">
               <div className="relative w-full aspect-video bg-black">
                 {videoCoverSrc && !videoLoadFailed ? (
                   <>
@@ -832,7 +832,7 @@ export function SortableVideoCard({ video, onClick, stages, onStatusChange, onCo
       <div
         ref={setNodeRef}
         style={{ ...style, height: resolvedHeight ? `${resolvedHeight}px` : 'auto' }}
-        className="rounded-xl w-full border border-dashed border-gray-200 bg-gray-50/40"
+        className="rounded-lg w-full border border-dashed border-gray-200 bg-gray-50/40"
       />
     );
   }

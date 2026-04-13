@@ -69,7 +69,7 @@ export function ReferralModal({ redirectToSignup = false }: ReferralModalProps) 
 
           {/* Description */}
           <p className="text-sm text-gray-500 mb-6">
-            Your 20% discount on everything will be automatically applied for 3 months when you sign up.
+            Applied automatically for 3 months when you sign up.
           </p>
 
           {/* CTA */}
