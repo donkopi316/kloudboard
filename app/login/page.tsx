@@ -58,7 +58,7 @@ function ReferralModal() {
 
           {/* Description */}
           <p className="text-sm text-gray-500 mb-6">
-            Your discount will be automatically applied when signing up for any paid plan.
+            Your 20% discount on everything will be automatically applied for 3 months when you sign up.
           </p>
 
           {/* CTA */}
