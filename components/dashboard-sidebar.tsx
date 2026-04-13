@@ -33,9 +33,6 @@ import {
   Lock,
   FolderOpen,
   Gift,
-  DollarSign,
-  Receipt,
-  Wallet,
   Users,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -549,18 +546,6 @@ export function DashboardSidebar({
 
   const activePath = optimisticPath ?? pathname;
 
-  // Auto-expand Economy when navigating to a child route
-  useEffect(() => {
-    const economyChildPaths = ["/income", "/expenses", "/payouts"];
-    if (economyChildPaths.some((p) => activePath.startsWith(p))) {
-      setExpandedSections((prev) => {
-        if (prev["/economy"]) return prev;
-        const next = { ...prev, "/economy": true };
-        try { localStorage.setItem("kloud-nav-expanded", JSON.stringify(next)); } catch {}
-        return next;
-      });
-    }
-  }, [activePath]);
 
   const isActive = (path: string) => {
     if (path === "/dashboard") {
@@ -628,11 +613,7 @@ export function DashboardSidebar({
         permissionKey: "page_drive",
         tabKey: "drive",
       },
-      { icon: LineChart, label: "Economy", path: "/economy", permissionKey: "page_economy", tabKey: "economy", children: [
-        { icon: DollarSign, label: "Income", path: "/income", permissionKey: "page_economy" },
-        { icon: Receipt, label: "Expenses", path: "/expenses", permissionKey: "page_economy" },
-        { icon: Wallet, label: "Payouts", path: "/payouts", permissionKey: "page_economy" },
-      ] },
+      { icon: LineChart, label: "Economy", path: "/economy", permissionKey: "page_economy", tabKey: "economy" },
       { sectionLabel: "Agent" },
       { icon: Sparkles, label: "Kloudie", path: "/kloudie", tabKey: "kloudie", badge: "Soon" },
     ];

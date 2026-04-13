@@ -72,16 +72,22 @@ export async function middleware(request: NextRequest) {
 
   // Any non-marketing host is treated as the app host.
   // This covers app.kloudboard.com, internal Amplify/CloudFront hostnames,
-  // and localhost — all should show the dashboard, not marketing pages.
+  // and localhost.
 
-  // Redirect root to /dashboard
+  // On localhost, show the landing page and marketing routes directly
+  // (no separate marketing domain). In production, redirect to /dashboard.
+  const isLocal = host === "localhost" || host === "127.0.0.1";
+
   if (pathname === "/") {
+    if (isLocal) {
+      return NextResponse.next();
+    }
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     return NextResponse.redirect(url, 308);
   }
-  // Redirect marketing-only routes to kloudboard.com
-  if (isMarketingRoute(pathname) && !isSharedRoute(pathname)) {
+  // Redirect marketing-only routes to kloudboard.com (production only)
+  if (!isLocal && isMarketingRoute(pathname) && !isSharedRoute(pathname)) {
     return NextResponse.redirect(
       `${MARKETING_DOMAIN}${pathname}${request.nextUrl.search}`,
       308,
