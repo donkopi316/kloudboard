@@ -243,7 +243,7 @@ export default function TeamPage() {
           <div className="lg:col-span-3 space-y-4">
             {/* Stats row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="rounded-lg border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-3">
+              <div className="rounded-lg border border-gray-100 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Members</p>
@@ -254,7 +254,7 @@ export default function TeamPage() {
                   </div>
                 </div>
               </div>
-              <div className="rounded-lg border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-3">
+              <div className="rounded-lg border border-gray-100 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Pending</p>
@@ -330,7 +330,7 @@ export default function TeamPage() {
               <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider px-1 mb-2 block">
                 Members
               </span>
-              <div className="rounded-xl border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
+              <div className="rounded-xl border border-gray-100 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
                 {/* Table header */}
                 <div className="grid grid-cols-[1fr_40px] sm:grid-cols-[1fr_120px_40px] md:grid-cols-[1fr_120px_140px_40px] gap-3 px-4 py-2 bg-gray-50/80 border-b border-gray-100">
                   <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Member</span>
@@ -420,7 +420,7 @@ export default function TeamPage() {
           <div className="space-y-3">
             {/* Invite CTA card */}
             {canManageTeam && !isSeatLimitReached && members.length <= seatLimit && (
-              <div className="rounded-lg border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-4">
+              <div className="rounded-lg border border-gray-100 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-4">
                 <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center mb-2">
                   <UserPlus className="h-3.5 w-3.5 text-white" />
                 </div>
@@ -440,7 +440,7 @@ export default function TeamPage() {
             )}
 
             {/* Seat usage card */}
-            <div className="rounded-lg border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-4">
+            <div className="rounded-lg border border-gray-100 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-4">
               <h3 className="text-[11px] font-medium text-gray-400 uppercase tracking-wider mb-2">Seat usage</h3>
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -476,7 +476,7 @@ export default function TeamPage() {
 
             {/* Roles card */}
             {isOwner && (
-              <div className="rounded-xl border border-gray-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-4">
+              <div className="rounded-xl border border-gray-100 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-4">
                 <h3 className="text-[11px] font-medium text-gray-400 uppercase tracking-wider mb-3">Permissions</h3>
                 <p className="text-[12px] text-gray-500 leading-relaxed mb-3">
                   Create role templates to quickly assign permissions when inviting new members.

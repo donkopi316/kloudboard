@@ -28,7 +28,7 @@ export function DashboardSummaryStats({
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+      <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
         <div className="flex items-center justify-between mb-1">
           <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Total Income</p>
           <div className="h-6 w-6 rounded bg-emerald-50 flex items-center justify-center">
@@ -41,7 +41,7 @@ export function DashboardSummaryStats({
         <p className="text-[10px] text-gray-400 mt-0.5">{timePeriodLabel}</p>
       </div>
 
-      <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+      <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
         <div className="flex items-center justify-between mb-1">
           <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Total Expenses</p>
           <div className="h-6 w-6 rounded bg-red-50 flex items-center justify-center">
@@ -54,7 +54,7 @@ export function DashboardSummaryStats({
         <p className="text-[10px] text-gray-400 mt-0.5">{timePeriodLabel}</p>
       </div>
 
-      <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+      <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
         <div className="flex items-center justify-between mb-1">
           <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Net Profit</p>
           <div className={`h-6 w-6 rounded flex items-center justify-center ${
@@ -73,7 +73,7 @@ export function DashboardSummaryStats({
         <p className="text-[10px] text-gray-400 mt-0.5">{timePeriodLabel}</p>
       </div>
 
-      <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+      <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
         <div className="flex items-center justify-between mb-1">
           <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Profit Margin</p>
           <div className={`h-6 w-6 rounded flex items-center justify-center ${

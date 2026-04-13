@@ -201,7 +201,7 @@ export function DashboardHomeView({
     <div className="flex flex-col gap-4 min-h-full">
       {/* ═══ Admin: Analytics Card ═══ */}
       {hasAdminView && (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
+        <div className="bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
           {socialLoading ? (
             <div className="px-5 pt-3">
               <div className="flex items-center gap-2 mb-4">
@@ -380,14 +380,14 @@ export function DashboardHomeView({
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {kanbanLoading ? (
             [...Array(4)].map((_, i) => (
-              <div key={i} className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+              <div key={i} className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
                 <Skeleton className="h-3 w-20 mb-3" />
                 <Skeleton className="h-7 w-14" />
               </div>
             ))
           ) : (
             <>
-              <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+              <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Active Cards</p>
@@ -398,7 +398,7 @@ export function DashboardHomeView({
                   </div>
                 </div>
               </div>
-              <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+              <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Completed This Month</p>
@@ -409,7 +409,7 @@ export function DashboardHomeView({
                   </div>
                 </div>
               </div>
-              <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+              <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">On Time</p>
@@ -420,7 +420,7 @@ export function DashboardHomeView({
                   </div>
                 </div>
               </div>
-              <div className="bg-white rounded-lg p-3 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+              <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Overdue</p>
@@ -440,7 +440,7 @@ export function DashboardHomeView({
       {!hasAdminView && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 min-h-[400px]">
           {/* My Cards */}
-          <div className="lg:col-span-2 min-h-0 flex flex-col bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
+          <div className="lg:col-span-2 min-h-0 flex flex-col bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
             <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <LayoutGrid className="h-4 w-4 text-gray-500" />
@@ -519,7 +519,7 @@ export function DashboardHomeView({
           {/* Right column: Inbox + Tasks stacked */}
           <div className="flex flex-col gap-4 min-h-0">
             {/* Inbox */}
-            <div className="flex flex-col bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden max-h-[240px]">
+            <div className="flex flex-col bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden max-h-[240px]">
               <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-gray-900">Inbox</h3>
                 {visibleInboxItems.length > 0 && (
@@ -589,7 +589,7 @@ export function DashboardHomeView({
       {hasAdminView && (
         <div className="grid grid-cols-2 gap-4 min-h-[360px]">
           {/* Inbox */}
-          <div className="min-h-0 flex flex-col bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
+          <div className="min-h-0 flex flex-col bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
             <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center justify-between">
               <h3 className="text-sm font-semibold text-gray-900">Inbox</h3>
               {visibleInboxItems.length > 0 && (

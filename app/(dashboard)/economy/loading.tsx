@@ -15,7 +15,7 @@ export default function EconomyLoading() {
       <div className="flex-1 overflow-auto p-6">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           {[...Array(4)].map((_, i) => (
-            <div key={i} className="bg-white rounded-xl p-6 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+            <div key={i} className="bg-white rounded-xl p-6 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
               <div className="flex items-center justify-between">
                 <div>
                   <Skeleton className="h-3 w-24 mb-2 rounded" />
@@ -26,7 +26,7 @@ export default function EconomyLoading() {
             </div>
           ))}
         </div>
-        <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden mb-6">
+        <div className="bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden mb-6">
           <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
             <Skeleton className="h-5 w-32 rounded" />
             <div className="flex gap-2">

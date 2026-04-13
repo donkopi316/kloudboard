@@ -397,7 +397,7 @@ export function FreelancerEconomyDashboard({
       {/* Stat cards */}
       {can("wallet_view_stats") && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white rounded-xl p-6 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+          <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Earned This Month</p>
@@ -408,7 +408,7 @@ export function FreelancerEconomyDashboard({
               </div>
             </div>
           </div>
-          <div className="bg-white rounded-xl p-6 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+          <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Pending Approval</p>
@@ -419,7 +419,7 @@ export function FreelancerEconomyDashboard({
               </div>
             </div>
           </div>
-          <div className="bg-white rounded-xl p-6 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+          <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Awaiting Payout</p>
@@ -430,7 +430,7 @@ export function FreelancerEconomyDashboard({
               </div>
             </div>
           </div>
-          <div className="bg-white rounded-xl p-6 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+          <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Total Lifetime Paid</p>
@@ -452,7 +452,7 @@ export function FreelancerEconomyDashboard({
             fallbackTaskEarnings={fallbackTaskEarnings}
           />
 
-          <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col">
+          <div className="bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col">
             <div className="px-5 py-3.5 flex items-center justify-between border-b border-gray-100">
               <div className="flex items-center gap-3">
                 <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
@@ -514,7 +514,7 @@ export function FreelancerEconomyDashboard({
       {/* Tasks breakdown + Payment history — side by side */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 flex-1 min-h-0">
         {can("wallet_view_tasks") && (
-          <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col">
+          <div className="bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col">
             <div className="px-5 py-3.5 flex items-center justify-between border-b border-gray-100">
               <div className="flex items-center gap-3">
                 <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
@@ -594,7 +594,7 @@ export function FreelancerEconomyDashboard({
         )}
 
         {can("wallet_view_history") && (
-          <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col">
+          <div className="bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col">
             <div className="px-5 py-3.5 flex items-center justify-between border-b border-gray-100">
               <div className="flex items-center gap-3">
                 <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">

@@ -297,7 +297,7 @@ export function FinancialGraphWidget({
 
   if (chartData.length === 0) {
     return (
-      <Card className="border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] rounded-xl bg-white">
+      <Card className="border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] rounded-xl bg-white">
         <CardHeader>
           <CardTitle className="text-lg font-bold text-gray-900">Financial Overview</CardTitle>
         </CardHeader>
@@ -311,7 +311,7 @@ export function FinancialGraphWidget({
   }
 
   return (
-    <Card className="border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] rounded-xl bg-white overflow-hidden">
+    <Card className="border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] rounded-xl bg-white overflow-hidden">
       <CardHeader className="pb-4">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>

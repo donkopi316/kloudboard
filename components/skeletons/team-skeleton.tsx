@@ -8,7 +8,7 @@ export function TeamSkeleton() {
           {/* Stats cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="bg-white rounded-xl p-6 border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+              <div key={i} className="bg-white rounded-xl p-6 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
                 <div className="flex items-center justify-between">
                   <div className="space-y-2">
                     <Skeleton className="h-3 w-20" />
@@ -21,7 +21,7 @@ export function TeamSkeleton() {
           </div>
 
           {/* Members list card */}
-          <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
+          <div className="bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
             <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100">
               <div className="flex items-center gap-3">
                 <Skeleton className="h-8 w-8 rounded-xl" />
@@ -46,7 +46,7 @@ export function TeamSkeleton() {
 
         {/* Right column - invite card */}
         <div className="space-y-4">
-          <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-6">
+          <div className="bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-6">
             <Skeleton className="h-5 w-32 mb-3" />
             <Skeleton className="h-3 w-full mb-4" />
             <Skeleton className="h-10 w-full rounded-xl" />

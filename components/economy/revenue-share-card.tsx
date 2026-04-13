@@ -65,7 +65,7 @@ export function RevenueShareCard({
 
   if (loading) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-6 animate-pulse">
+      <div className="bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-6 animate-pulse">
         <div className="h-5 w-36 bg-gray-200 rounded mb-4" />
         <div className="flex gap-3">
           <div className="h-10 w-40 bg-gray-100 rounded-lg" />
@@ -77,7 +77,7 @@ export function RevenueShareCard({
 
   return (
     <>
-      <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
+      <div className="bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
         <div className="px-5 py-3 flex items-center justify-between border-b border-gray-100">
           <h3 className="text-sm font-semibold flex items-center gap-2.5">
             <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center">

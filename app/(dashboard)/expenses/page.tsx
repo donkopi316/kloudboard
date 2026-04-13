@@ -606,7 +606,7 @@ export default function ExpensesPage() {
                 </div>
 
                 {/* Analytics Card */}
-                <div className="bg-white rounded-xl border border-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex-shrink-0">
+                <div className="bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden flex-shrink-0">
                   {/* Stats row */}
                   <div className="px-5 py-4 flex items-end gap-6 border-b border-gray-100">
                     <div>
