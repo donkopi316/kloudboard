@@ -248,7 +248,7 @@ export function DriveContent({
 
   return (
     <div
-      className="flex-1 overflow-auto p-5"
+      className="flex-1 overflow-auto p-3 md:p-5"
       onContextMenu={handleContextMenu}
     >
       {bgMenu && (

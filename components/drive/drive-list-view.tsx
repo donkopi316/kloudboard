@@ -99,24 +99,24 @@ export function DriveListView({
       <table className="w-full table-fixed border-collapse">
         <thead>
           <tr className="border-b border-[#E4E7EB]">
-            <th className="w-12 px-4 py-2.5">
+            <th className="w-12 px-2 sm:px-4 py-2.5">
               <Checkbox
                 checked={selectedItems.size === files.length && files.length > 0}
                 onCheckedChange={onSelectAll}
                 className="h-4 w-4"
               />
             </th>
-            <th className="px-3 py-2.5 text-left text-xs font-medium text-gray-500">Name</th>
-            <th className="hidden w-[120px] px-3 py-2.5 text-left text-xs font-medium text-gray-500 md:table-cell">
+            <th className="px-2 sm:px-3 py-2.5 text-left text-xs font-medium text-gray-500">Name</th>
+            <th className="hidden w-[120px] px-2 sm:px-3 py-2.5 text-left text-xs font-medium text-gray-500 md:table-cell">
               Owner
             </th>
-            <th className="hidden w-[140px] px-3 py-2.5 text-left text-xs font-medium text-gray-500 lg:table-cell">
+            <th className="hidden w-[140px] px-2 sm:px-3 py-2.5 text-left text-xs font-medium text-gray-500 lg:table-cell">
               Date modified
             </th>
-            <th className="hidden w-[90px] px-3 py-2.5 text-left text-xs font-medium text-gray-500 sm:table-cell">
+            <th className="hidden w-[90px] px-2 sm:px-3 py-2.5 text-left text-xs font-medium text-gray-500 sm:table-cell">
               File size
             </th>
-            <th className="w-12 px-3 py-2.5"></th>
+            <th className="w-12 px-2 sm:px-3 py-2.5"></th>
           </tr>
         </thead>
         <tbody>
@@ -188,7 +188,7 @@ export function DriveListView({
                 onDropMove(draggedFileId, file.id);
               }}
             >
-              <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
+              <td className="px-2 sm:px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
                 <Checkbox
                   checked={selectedItems.has(file.id)}
                   onClick={(e: React.MouseEvent) => {
@@ -198,7 +198,7 @@ export function DriveListView({
                   className="h-[18px] w-[18px] rounded-[6px] border-gray-300 data-[state=checked]:bg-[#3B82F6] data-[state=checked]:border-[#3B82F6] data-[state=checked]:text-white data-[state=checked]:shadow-[0_0_0_3px_rgba(59,130,246,0.18)] transition-all"
                 />
               </td>
-              <td className="px-3 py-2.5">
+              <td className="px-2 sm:px-3 py-2.5">
                 <div className="flex items-center gap-3">
                   <div className="relative h-5 w-5 flex-shrink-0 flex items-center justify-center">
                     {file.type === "folder" ? (
@@ -234,16 +234,16 @@ export function DriveListView({
                   </div>
                 </div>
               </td>
-              <td className="hidden px-3 py-2.5 text-[13px] text-gray-500 md:table-cell">
+              <td className="hidden px-2 sm:px-3 py-2.5 text-[13px] text-gray-500 md:table-cell">
                 {file.owner || file.uploader?.full_name || file.uploader?.email?.split("@")[0] || "me"}
               </td>
-              <td className="hidden px-3 py-2.5 text-[13px] text-gray-500 lg:table-cell">
+              <td className="hidden px-2 sm:px-3 py-2.5 text-[13px] text-gray-500 lg:table-cell">
                 {(file.modifiedAt || file.updated_at) ? formatDistanceToNowStrict(new Date(file.modifiedAt || file.updated_at!), { addSuffix: true }) : "—"}
               </td>
-              <td className="hidden px-3 py-2.5 text-[13px] text-gray-500 sm:table-cell">
+              <td className="hidden px-2 sm:px-3 py-2.5 text-[13px] text-gray-500 sm:table-cell">
                 {formatFileSize(file.size)}
               </td>
-              <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+              <td className="px-2 sm:px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
                 <DropdownMenu open={menuOpenId === file.id} onOpenChange={(open) => setMenuOpenId(open ? file.id : null)}>
                   <DropdownMenuTrigger asChild>
                     <Button

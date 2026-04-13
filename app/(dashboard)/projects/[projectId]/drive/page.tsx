@@ -133,6 +133,7 @@ export default function ProjectDrivePage() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [dragOverBreadcrumb, setDragOverBreadcrumb] = useState<number | null>(null);
   const breadcrumbDragLeaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [emptyTrashDialogOpen, setEmptyTrashDialogOpen] = useState(false);
   const [isEmptyingTrash, setIsEmptyingTrash] = useState(false);
   const [permanentDeleteDialogOpen, setPermanentDeleteDialogOpen] = useState(false);
@@ -1342,6 +1343,7 @@ export default function ProjectDrivePage() {
     setFolderPath([]);
     setSearchQuery("");
     setSelectedItems(new Set());
+    setMobileSidebarOpen(false);
   };
 
   const handleEmptyTrash = async () => {
@@ -1602,18 +1604,41 @@ export default function ProjectDrivePage() {
 
         <PageContentFullHeight>
           <div className="flex h-full overflow-hidden bg-[#fbfbfb]">
-            <DriveSidebar
-              activeSection={activeSection}
-              onSectionChange={handleSectionChange}
-              onUpload={effectiveCanUpload ? handleDirectUpload : undefined}
-              onCreateFolder={effectiveCanCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
-              recentFiles={recentFiles}
-              onOpenRecentFile={handleOpenRecentFile}
-              onDropToRoot={effectiveCanManageFolders ? handleDropToRoot : undefined}
-              onDropToTrash={effectiveCanDeleteFiles ? handleTrashDrop : undefined}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-            />
+            {/* Desktop sidebar */}
+            <div className="hidden md:block">
+              <DriveSidebar
+                activeSection={activeSection}
+                onSectionChange={handleSectionChange}
+                onUpload={effectiveCanUpload ? handleDirectUpload : undefined}
+                onCreateFolder={effectiveCanCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
+                recentFiles={recentFiles}
+                onOpenRecentFile={handleOpenRecentFile}
+                onDropToRoot={effectiveCanManageFolders ? handleDropToRoot : undefined}
+                onDropToTrash={effectiveCanDeleteFiles ? handleTrashDrop : undefined}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+              />
+            </div>
+            {/* Mobile sidebar overlay */}
+            {mobileSidebarOpen && (
+              <div className="fixed inset-0 z-50 md:hidden">
+                <div className="absolute inset-0 bg-black/20" onClick={() => setMobileSidebarOpen(false)} />
+                <div className="relative h-full w-[300px] bg-[#fbfbfb]">
+                  <DriveSidebar
+                    activeSection={activeSection}
+                    onSectionChange={handleSectionChange}
+                    onUpload={effectiveCanUpload ? handleDirectUpload : undefined}
+                    onCreateFolder={effectiveCanCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
+                    recentFiles={recentFiles}
+                    onOpenRecentFile={handleOpenRecentFile}
+                    onDropToRoot={effectiveCanManageFolders ? handleDropToRoot : undefined}
+                    onDropToTrash={effectiveCanDeleteFiles ? handleTrashDrop : undefined}
+                    searchQuery={searchQuery}
+                    onSearchChange={setSearchQuery}
+                  />
+                </div>
+              </div>
+            )}
             <main
               className="relative flex-1 min-w-0 flex flex-col overflow-hidden"
               onDragEnter={handleCanvasDragEnter}
@@ -1670,6 +1695,7 @@ export default function ProjectDrivePage() {
                     : undefined
                 }
                 isEmptyingTrash={isEmptyingTrash}
+                onToggleMobileSidebar={() => setMobileSidebarOpen(prev => !prev)}
               />
 
 

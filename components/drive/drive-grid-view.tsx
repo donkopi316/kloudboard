@@ -259,7 +259,7 @@ export function DriveGridView({
       {regularFiles.length > 0 && (
         <div>
           <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-400">Files</h3>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {regularFiles.map((file) => (
               <FileCard
                 key={file.id}

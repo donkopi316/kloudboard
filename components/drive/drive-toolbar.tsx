@@ -11,6 +11,7 @@ import {
   FileUp,
   FolderUp,
   MessageCircle,
+  Menu,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,6 +48,7 @@ interface DriveToolbarProps {
   section?: DriveSection;
   onEmptyTrash?: () => void;
   isEmptyingTrash?: boolean;
+  onToggleMobileSidebar?: () => void;
 }
 
 export function DriveToolbar({
@@ -72,11 +74,22 @@ export function DriveToolbar({
   section,
   isEmptyingTrash,
   onEmptyTrash,
+  onToggleMobileSidebar,
 }: DriveToolbarProps) {
   return (
     <div className="flex flex-col border-b border-[#E4E7EB]">
-      <div className="flex h-14 items-center justify-between gap-4 px-5">
+      <div className="flex h-14 items-center justify-between gap-2 md:gap-4 px-3 md:px-5">
         <div className="flex items-center gap-2 min-w-0">
+          {onToggleMobileSidebar && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-9 w-9 p-0 md:hidden"
+              onClick={onToggleMobileSidebar}
+            >
+              <Menu className="h-4 w-4" />
+            </Button>
+          )}
           {selectedCount > 0 ? (
             <>
               <Button
