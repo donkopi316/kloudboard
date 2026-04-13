@@ -717,8 +717,8 @@ export function DashboardSidebar({
             <div className={cn("min-w-0", panelCompact ? "flex w-full justify-center" : "flex-1")}>
           {projects.length === 0 ? (
             <div className={cn(
-              "w-full flex items-center py-1.5",
-              panelCompact ? "justify-center px-0" : "gap-2 px-2.5",
+              "w-full flex items-center",
+              panelCompact ? "h-9 justify-center px-0" : "gap-2.5 px-3 py-2",
             )}>
               <Skeleton className="h-7 w-7 rounded-lg shrink-0 bg-[var(--sidebar-accent)]" />
               {!panelCompact && <Skeleton className="h-3.5 flex-1 bg-[var(--sidebar-accent)]" />}
