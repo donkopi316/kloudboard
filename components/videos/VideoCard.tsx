@@ -759,6 +759,9 @@ export const VideoCard = React.memo(function VideoCard({
   );
 });
 
+// Module-level cache so card heights survive unmount/remount across columns
+const cardHeightCache = new Map<string, number>();
+
 interface SortableVideoCardProps {
   video: Video;
   onClick: () => void;
@@ -770,7 +773,9 @@ interface SortableVideoCardProps {
 }
 
 export function SortableVideoCard({ video, onClick, stages, onStatusChange, onComplete, onDelete, projectId }: SortableVideoCardProps) {
-  const [cardHeight, setCardHeight] = useState<number | null>(null);
+  const [cardHeight, setCardHeight] = useState<number | null>(
+    () => cardHeightCache.get(video.id) ?? null,
+  );
   const cardRef = useRef<HTMLDivElement>(null);
 
   const {
@@ -802,13 +807,15 @@ export function SortableVideoCard({ video, onClick, stages, onStatusChange, onCo
 
   const style = {
     transform: CSS.Transform.toString(transform),
-    transition,
+    transition: transition ?? (transform ? 'transform 200ms ease' : undefined),
   };
 
   // Measure card height when mounted and when content changes
   useEffect(() => {
     if (cardRef.current && !isDragging) {
-      setCardHeight(cardRef.current.offsetHeight);
+      const h = cardRef.current.offsetHeight;
+      setCardHeight(h);
+      cardHeightCache.set(video.id, h);
     }
   }, [video, isDragging]);
 
@@ -818,11 +825,13 @@ export function SortableVideoCard({ video, onClick, stages, onStatusChange, onCo
     (cardRef as React.MutableRefObject<HTMLDivElement | null>).current = node as HTMLDivElement | null;
   };
 
+  const resolvedHeight = cardHeight ?? cardHeightCache.get(video.id) ?? null;
+
   if (isDragging) {
     return (
       <div
         ref={setNodeRef}
-        style={{ ...style, height: cardHeight ? `${cardHeight}px` : 'auto' }}
+        style={{ ...style, height: resolvedHeight ? `${resolvedHeight}px` : 'auto' }}
         className="rounded-xl w-full border border-dashed border-gray-200 bg-gray-50/40"
       />
     );

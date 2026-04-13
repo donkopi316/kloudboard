@@ -791,6 +791,40 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     setVideos((prev) => {
       const movedCard = prev.find((v) => v.id === activeId);
       if (!movedCard) return prev;
+
+      // Guard: if card is already in the target column at the right position, skip
+      const currentStageId = resolveStageIdForVideo(movedCard);
+      if (currentStageId === overStageId) {
+        // Already in target — check if position needs updating (reorder within target)
+        if (!overId.startsWith("column::")) {
+          const targetCards = prev.filter((v) => resolveStageIdForVideo(v) === overStageId);
+          const activeIdx = targetCards.findIndex((v) => v.id === activeId);
+          const overIdx = targetCards.findIndex((v) => v.id === overId);
+          if (activeIdx === -1 || overIdx === -1 || activeIdx === overIdx) return prev;
+          // Reorder within the target column (card is already there)
+          const reordered = arrayMove(targetCards, activeIdx, overIdx);
+          const result: Video[] = [];
+          const stageMap = new Map<string, Video[]>();
+          for (const v of prev) {
+            const key = resolveStageIdForVideo(v) ?? "__unassigned__";
+            if (key === overStageId) continue;
+            if (!stageMap.has(key)) stageMap.set(key, []);
+            stageMap.get(key)!.push(v);
+          }
+          stageMap.set(overStageId!, reordered);
+          const seenKeys = new Set<string>();
+          for (const v of prev) {
+            const key = resolveStageIdForVideo(v) ?? "__unassigned__";
+            if (!seenKeys.has(key)) {
+              seenKeys.add(key);
+              result.push(...(stageMap.get(key) || []));
+            }
+          }
+          return result;
+        }
+        return prev;
+      }
+
       const updated = { ...movedCard, kanban_stage_id: overStageId!, status: targetStageName ?? movedCard.status };
 
       // Remove the card from its current position
@@ -807,7 +841,6 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       // Insert into target column at the hovered card's position
       const targetVideos = stageMap.get(overStageId!) || [];
       if (overId.startsWith("column::")) {
-        // Dropped on the column itself — append to end
         targetVideos.push(updated);
       } else {
         const overIndex = targetVideos.findIndex((v) => v.id === overId);
@@ -822,20 +855,13 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       // Rebuild flat array preserving stage-group order
       const result: Video[] = [];
       const seenStageKeys = new Set<string>();
-      // Use original array order to determine stage-group sequence,
-      // but also include overStageId in case it was empty before
       for (const v of prev) {
         const key = resolveStageIdForVideo(v) ?? "__unassigned__";
-        if (key === activeStageId && !seenStageKeys.has(key)) {
-          // Source stage: use what's left after removal
-          seenStageKeys.add(key);
-          result.push(...(stageMap.get(key) || []));
-        } else if (!seenStageKeys.has(key)) {
+        if (!seenStageKeys.has(key)) {
           seenStageKeys.add(key);
           result.push(...(stageMap.get(key) || []));
         }
       }
-      // If target stage wasn't encountered (was empty), add it
       if (!seenStageKeys.has(overStageId!)) {
         result.push(...(stageMap.get(overStageId!) || []));
       }
