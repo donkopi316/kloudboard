@@ -220,6 +220,8 @@ export async function PATCH(
     const body = await request.json().catch(() => ({}));
     const updatePayload: Record<string, unknown> = {};
     if (body.status !== undefined) updatePayload.status = body.status;
+    if (body.kanban_stage_id !== undefined) updatePayload.kanban_stage_id = body.kanban_stage_id;
+    if (body.order_index !== undefined) updatePayload.order_index = body.order_index;
     if (body.description !== undefined) {
       const raw = body.description;
       updatePayload.description =
