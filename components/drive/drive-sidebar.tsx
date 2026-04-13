@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { FolderTree, Clock, Users, Star, Trash2, Upload, File, FileText, FileImage, FileVideo, FileAudio, FolderInput } from "lucide-react";
+import { FolderTree, Clock, Users, Star, Trash2, Upload, File, FileText, FileImage, FileVideo, FileAudio, FolderInput, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DriveFile } from "@/lib/types/drive.types";
@@ -24,6 +24,8 @@ interface DriveSidebarProps {
   onOpenRecentFile?: (fileId: string) => void;
   onDropToRoot?: (fileId: string) => void;
   onDropToTrash?: (fileId: string) => void;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
 }
 
 function getFileIcon(mimeType?: string) {
@@ -61,6 +63,8 @@ export function DriveSidebar({
   onOpenRecentFile,
   onDropToRoot,
   onDropToTrash,
+  searchQuery,
+  onSearchChange,
 }: DriveSidebarProps) {
   const [dragOverSection, setDragOverSection] = useState<string | null>(null);
   const dragLeaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -94,6 +98,18 @@ export function DriveSidebar({
       {/* Sidebar Card */}
       <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         <ScrollArea className="flex-1 min-h-0">
+            <div className="px-3 pt-3 pb-1">
+              <div className="group relative h-9 rounded-lg border border-gray-200 bg-gray-50/80 transition-all duration-150 focus-within:border-gray-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-gray-900/[0.04]">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 transition-colors group-focus-within:text-gray-500" />
+                <input
+                  type="search"
+                  value={searchQuery ?? ""}
+                  onChange={(e) => onSearchChange?.(e.target.value)}
+                  placeholder="Search files..."
+                  className="h-full w-full rounded-lg border-0 bg-transparent pl-9 pr-3 text-sm text-gray-900 placeholder:text-gray-400 outline-none"
+                />
+              </div>
+            </div>
           <div className="px-3 pb-4">
             {/* Main Storage Sections */}
             <div className="mb-3">

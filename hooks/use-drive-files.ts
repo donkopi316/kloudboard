@@ -1,9 +1,11 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { apiFetch } from "@/lib/api-client";
 import type { DriveFile, DriveFolderPermissionLevel } from "@/lib/types/drive.types";
+import { getDriveCacheKey, setCachedDriveFiles } from "@/lib/drive/cache";
+import type { DriveSection } from "@/components/drive/drive-sidebar";
 
 export const DRIVE_FILES_KEY = "driveFiles";
 
@@ -17,8 +19,6 @@ function mapRawFile(file: any): DriveFile {
     ...file,
     mimeType: file.mime_type,
     modifiedAt: new Date(file.updated_at),
-    modifiedBy: "You",
-    owner: "You",
     shared: file.shared === true,
   };
 }
@@ -76,4 +76,48 @@ export function useInvalidateDriveFiles() {
     },
     [queryClient],
   );
+}
+
+const SECTION_PARAMS: Record<string, Record<string, string>> = {
+  "kloudboard-uploads": { all_files: "true" },
+  starred: { starred: "true" },
+  shared: { shared: "true" },
+  trash: { trashed: "true" },
+};
+
+/**
+ * Prefetches all drive sections into the in-memory drive cache
+ * so tab switching never shows a skeleton.
+ */
+export function usePrefetchDriveSections(projectId: string | null | undefined) {
+  const seededRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!projectId || seededRef.current === projectId) return;
+    seededRef.current = projectId;
+
+    const sections: DriveSection[] = [
+      "kloudboard-uploads",
+      "starred",
+      "shared",
+      "trash",
+    ];
+
+    for (const section of sections) {
+      const params = SECTION_PARAMS[section];
+      fetchDriveFiles(projectId, params)
+        .then((result) => {
+          const cacheKey = getDriveCacheKey({
+            projectId,
+            section,
+            folderId: null,
+            search: "",
+          });
+          setCachedDriveFiles(cacheKey, result.files);
+        })
+        .catch(() => {
+          // silently ignore — skeleton will show as fallback
+        });
+    }
+  }, [projectId]);
 }

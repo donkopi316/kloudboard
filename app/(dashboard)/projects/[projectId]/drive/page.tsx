@@ -53,7 +53,9 @@ import {
   getDriveCacheKey,
   getCachedDriveFiles,
   setCachedDriveFiles,
+  clearProjectDriveCache,
 } from "@/lib/drive/cache";
+import { getCachedDoc, setCachedDoc } from "@/lib/drive/doc-cache";
 import { useDriveFiles } from "@/hooks/use-drive-files";
 import {
   levelAllowsDelete,
@@ -101,7 +103,14 @@ export default function ProjectDrivePage() {
   const [moveFile, setMoveFile] = useState<DriveFile | null>(null);
   // Seed from React Query cache (prefetched in layout) to avoid skeleton flash
   const { data: prefetchedDrive } = useDriveFiles(projectId);
-  const [files, setFiles] = useState<DriveFile[]>(() => prefetchedDrive?.files ?? []);
+  const [files, setFiles] = useState<DriveFile[]>(() => {
+    // Try React Query prefetch first, then in-memory drive cache
+    if (prefetchedDrive?.files && prefetchedDrive.files.length > 0) {
+      return prefetchedDrive.files;
+    }
+    const cacheKey = getDriveCacheKey({ projectId, section: "my-drive", folderId: null, search: "" });
+    return getCachedDriveFiles(cacheKey) ?? [];
+  });
   const [folderSharePermission, setFolderSharePermission] =
     useState<DriveFolderPermissionLevel | null>(() => prefetchedDrive?.folderSharePermission ?? null);
   const shareCap = isOwner ? null : folderSharePermission;
@@ -113,7 +122,11 @@ export default function ProjectDrivePage() {
   const effectiveCanShareFolder = canShareFiles && levelAllowsManage(shareCap);
   const effectiveCanShareReviewLink = canShareFiles && levelAllowsManage(shareCap);
   const effectiveCanStar = levelAllowsEdit(shareCap);
-  const [loading, setLoading] = useState(() => !prefetchedDrive);
+  const [loading, setLoading] = useState(() => {
+    if (prefetchedDrive?.files && prefetchedDrive.files.length > 0) return false;
+    const cacheKey = getDriveCacheKey({ projectId, section: "my-drive", folderId: null, search: "" });
+    return getCachedDriveFiles(cacheKey) === null;
+  });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [storageBlockedOpen, setStorageBlockedOpen] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
@@ -122,6 +135,8 @@ export default function ProjectDrivePage() {
   const breadcrumbDragLeaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [emptyTrashDialogOpen, setEmptyTrashDialogOpen] = useState(false);
   const [isEmptyingTrash, setIsEmptyingTrash] = useState(false);
+  const [permanentDeleteDialogOpen, setPermanentDeleteDialogOpen] = useState(false);
+  const [pendingPermanentDeleteIds, setPendingPermanentDeleteIds] = useState<string[]>([]);
   const router = useRouter();
 
   const { isUploading, completedCount } = useProjectUploads(projectId);
@@ -237,7 +252,6 @@ export default function ProjectDrivePage() {
   const prefetchConsumedRef = useRef(false);
   const prevFolderRef = useRef<string | null>(null);
   const prevActiveSectionRef = useRef<DriveSection | null>(null);
-  const prevDebouncedSearchRef = useRef<string | null>(null);
   const uploadEventRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const canViewFilesRef = useRef(canViewFiles);
   const list403Ref = useRef(false);
@@ -298,7 +312,7 @@ export default function ProjectDrivePage() {
       projectId,
       section: activeSection,
       folderId: currentFolder,
-      search: debouncedSearch.trim() || "",
+      search: "",
     });
 
     try {
@@ -320,9 +334,7 @@ export default function ProjectDrivePage() {
       } else if (activeSection === "kloudboard-uploads") {
         params.set("all_files", "true");
       } else {
-        if (debouncedSearch.trim()) {
-          params.set("q", debouncedSearch.trim());
-        } else if (currentFolder) {
+        if (currentFolder) {
           params.set("parent_id", currentFolder);
         }
       }
@@ -422,7 +434,7 @@ export default function ProjectDrivePage() {
     } finally {
       setLoading(false);
     }
-  }, [projectId, currentFolder, debouncedSearch, activeSection, toast, canViewFiles]);
+  }, [projectId, currentFolder, activeSection, toast, canViewFiles]);
 
   useEffect(() => {
     if (permissionsLoading) return;
@@ -436,33 +448,28 @@ export default function ProjectDrivePage() {
       prevProjectIdRef.current !== projectId ||
       prevFolderRef.current !== currentFolder;
     const sectionChanged = prevActiveSectionRef.current !== activeSection;
-    const searchChanged = prevDebouncedSearchRef.current !== debouncedSearch;
     const showFullPageLoading =
-      isProjectOrFolderChange || sectionChanged || searchChanged;
+      isProjectOrFolderChange || sectionChanged;
 
     prevProjectIdRef.current = projectId;
     prevFolderRef.current = currentFolder;
     prevActiveSectionRef.current = activeSection;
-    prevDebouncedSearchRef.current = debouncedSearch;
 
     setLoadError(null);
     const cacheKey = getDriveCacheKey({
       projectId,
       section: activeSection,
       folderId: currentFolder,
-      search: debouncedSearch.trim() || "",
+      search: "",
     });
     // Avoid hydrating stale empty lists for nested Shared folders (listing moved to Next API).
     const skipCacheHydrate =
       activeSection === "shared" && currentFolder != null;
     const cached = skipCacheHydrate ? null : getCachedDriveFiles(cacheKey);
-    if (cached) {
+    const hasCachedData = cached !== null;
+    if (hasCachedData) {
       setFiles(cached);
-      // Only clear loading when we have cached content; if cache is empty, keep loading
-      // until fetchFiles() completes (avoids empty-state flash).
-      if (cached.length > 0) {
-        setLoading(false);
-      }
+      setLoading(false);
     }
     // Skip initial fetch if React Query prefetch already seeded the root file list
     if (
@@ -479,8 +486,31 @@ export default function ProjectDrivePage() {
       setLoading(false);
       return;
     }
-    fetchFiles(showFullPageLoading);
-  }, [permissionsLoading, canViewFiles, fetchFiles, projectId, currentFolder, activeSection, debouncedSearch]);
+    // If we already have cached data, fetch in background without showing skeleton
+    fetchFiles(hasCachedData ? false : showFullPageLoading);
+  }, [permissionsLoading, canViewFiles, fetchFiles, projectId, currentFolder, activeSection]);
+
+  // Prefetch document contents so opening a doc is instant
+  const prefetchedDocIdsRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (!files.length || !projectId) return;
+    const docs = files.filter(
+      (f) => f.type === "doc" && !prefetchedDocIdsRef.current.has(f.id) && !getCachedDoc(f.id),
+    );
+    if (docs.length === 0) return;
+    for (const doc of docs) {
+      prefetchedDocIdsRef.current.add(doc.id);
+      apiFetch(`/api/projects/${projectId}/drive/files/${doc.id}`)
+        .then((res) => {
+          if (!res.ok) return;
+          return res.json();
+        })
+        .then((data) => {
+          if (data?.file) setCachedDoc(doc.id, data.file);
+        })
+        .catch(() => {});
+    }
+  }, [files, projectId]);
 
   useEffect(() => {
     const fileId = searchParams.get("file");
@@ -777,9 +807,13 @@ export default function ProjectDrivePage() {
     }
   }, [projectId, currentFolder, fetchFiles, refreshQuota, router]);
 
-  const handleFolderCreated = () => {
+  const handleFolderCreated = (folder?: any) => {
     setCreateFolderModalOpen(false);
-    fetchFiles();
+    if (folder) {
+      setFiles((prev) => [folder, ...prev]);
+    } else {
+      fetchFiles();
+    }
   };
 
   const fetchFileWithUrl = useCallback(
@@ -827,11 +861,17 @@ export default function ProjectDrivePage() {
     toast({ title: "Download started", description: file.name });
   };
 
-  const handleDelete = async (fileIds: string[]) => {
+  const handleDelete = async (fileIds: string[], permanent = false) => {
     const ids = new Set(fileIds);
     // Optimistic update: remove from UI immediately
-    setFiles((prev) => prev.filter((f) => !ids.has(f.id)));
+    const updatedFiles = files.filter((f) => !ids.has(f.id));
+    setFiles(updatedFiles);
     setSelectedItems(new Set());
+    // Update current section cache with optimistic state, clear others
+    const currentCacheKey = getDriveCacheKey({ projectId, section: activeSection, folderId: currentFolder, search: "" });
+    setCachedDriveFiles(currentCacheKey, updatedFiles);
+    clearProjectDriveCache(projectId);
+    setCachedDriveFiles(currentCacheKey, updatedFiles);
 
     try {
       const { createClient } = await import("@/lib/supabase/client");
@@ -857,9 +897,10 @@ export default function ProjectDrivePage() {
         headers.Authorization = `Bearer ${token}`;
       }
 
+      const suffix = permanent ? "?permanent=true" : "";
       await Promise.all(
         fileIds.map((id) =>
-          fetch(`/api/projects/${projectId}/drive/files/${id}`, {
+          fetch(`/api/projects/${projectId}/drive/files/${id}${suffix}`, {
             method: "DELETE",
             credentials: "include",
             headers,
@@ -867,8 +908,8 @@ export default function ProjectDrivePage() {
         )
       );
       toast({
-        title: "Deleted",
-        description: `${fileIds.length} item(s) deleted`,
+        title: permanent ? "Permanently deleted" : "Deleted",
+        description: `${fileIds.length} item(s) ${permanent ? "permanently " : ""}deleted`,
       });
     } catch (error) {
       console.error("Error deleting files:", error);
@@ -886,14 +927,17 @@ export default function ProjectDrivePage() {
     if (!file) return;
 
     // Optimistic: mark trashed so it disappears from non-trash views
-    setFiles((prev) =>
-      prev.map((f) => (f.id === fileId ? { ...f, trashed: true } : f))
-    );
+    const updatedFiles = files.map((f) => (f.id === fileId ? { ...f, trashed: true } : f));
+    setFiles(updatedFiles);
     setSelectedItems((prev) => {
       const next = new Set(prev);
       next.delete(fileId);
       return next;
     });
+    // Update current section cache with optimistic state, clear others
+    const currentCacheKey = getDriveCacheKey({ projectId, section: activeSection, folderId: currentFolder, search: "" });
+    clearProjectDriveCache(projectId);
+    setCachedDriveFiles(currentCacheKey, updatedFiles);
 
     toast({ title: "Moved to Trash", description: file.name });
 
@@ -1058,21 +1102,79 @@ export default function ProjectDrivePage() {
       setSelectedItems(new Set());
       return;
     }
+    if (activeSection === "trash") {
+      setPendingPermanentDeleteIds(Array.from(selectedItems));
+      setPermanentDeleteDialogOpen(true);
+      return;
+    }
     handleDelete(Array.from(selectedItems));
+  };
+
+  const handleConfirmPermanentDelete = () => {
+    setPermanentDeleteDialogOpen(false);
+    handleDelete(pendingPermanentDeleteIds, true);
+    setPendingPermanentDeleteIds([]);
+  };
+
+  const handleRestoreSelected = async () => {
+    const ids = Array.from(selectedItems);
+    if (ids.length === 0) return;
+    // Optimistic: remove from trash view
+    const previousFiles = files;
+    const updatedFiles = files.filter((f) => !selectedItems.has(f.id));
+    setFiles(updatedFiles);
+    setSelectedItems(new Set());
+    // Update current section cache, clear others
+    const currentCacheKey = getDriveCacheKey({ projectId, section: activeSection, folderId: currentFolder, search: "" });
+    clearProjectDriveCache(projectId);
+    setCachedDriveFiles(currentCacheKey, updatedFiles);
+    try {
+      await Promise.all(
+        ids.map((id) =>
+          apiFetch(`/api/projects/${projectId}/drive/files/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ trashed: false }),
+          }).then((res) => {
+            if (!res.ok) throw new Error("Failed to restore");
+          })
+        )
+      );
+      toast({
+        title: "Restored",
+        description: `${ids.length} item(s) restored from trash`,
+      });
+    } catch (error) {
+      console.error("Error restoring files:", error);
+      setFiles(previousFiles);
+      toast({
+        title: "Error",
+        description: "Failed to restore files",
+        variant: "destructive",
+      });
+    }
   };
 
   const handleDropMove = async (fileId: string, folderId: string) => {
     // Don't move a file into the folder it's already in
-    if (folderId === currentFolder) return;
+    if (folderId === currentFolder && activeSection !== "trash") return;
     // Optimistic: remove file from current view immediately
     const previousFiles = files;
-    setFiles((prev) => prev.filter((f) => f.id !== fileId));
+    const updatedFiles = files.filter((f) => f.id !== fileId);
+    setFiles(updatedFiles);
+    // If in trash, also untrash the file and clear caches
+    const body: Record<string, unknown> = { parent_id: folderId };
+    if (activeSection === "trash") {
+      body.trashed = false;
+      const cacheKey = getDriveCacheKey({ projectId, section: activeSection, folderId: currentFolder, search: "" });
+      clearProjectDriveCache(projectId);
+      setCachedDriveFiles(cacheKey, updatedFiles);
+    }
     try {
       const response = await apiFetch(
         `/api/projects/${projectId}/drive/files/${fileId}`,
         {
           method: "PATCH",
-          body: JSON.stringify({ parent_id: folderId }),
+          body: JSON.stringify(body),
         }
       );
       if (!response.ok) throw new Error("Failed to move file");
@@ -1090,6 +1192,31 @@ export default function ProjectDrivePage() {
   };
 
   const handleDropToRoot = async (fileId: string) => {
+    // In trash: restore the file instead of moving
+    if (activeSection === "trash") {
+      const file = files.find((f) => f.id === fileId);
+      const previousFiles = files;
+      const updatedFiles = files.filter((f) => f.id !== fileId);
+      setFiles(updatedFiles);
+      const cacheKey = getDriveCacheKey({ projectId, section: activeSection, folderId: currentFolder, search: "" });
+      clearProjectDriveCache(projectId);
+      setCachedDriveFiles(cacheKey, updatedFiles);
+      try {
+        const response = await apiFetch(
+          `/api/projects/${projectId}/drive/files/${fileId}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ trashed: false, parent_id: null }),
+          },
+        );
+        if (!response.ok) throw new Error("Failed to restore file");
+        toast({ title: "Restored", description: `${file?.name ?? "File"} restored from trash` });
+      } catch {
+        setFiles(previousFiles);
+        toast({ title: "Error", description: "Failed to restore file", variant: "destructive" });
+      }
+      return;
+    }
     // If already at root level, no-op
     if (!currentFolder) {
       const file = files.find((f) => f.id === fileId);
@@ -1196,7 +1323,19 @@ export default function ProjectDrivePage() {
 
   const handleSectionChange = (section: DriveSection) => {
     if (section !== activeSection) {
-      setLoading(true);
+      const cacheKey = getDriveCacheKey({
+        projectId,
+        section,
+        folderId: null,
+        search: "",
+      });
+      const cached = getCachedDriveFiles(cacheKey);
+      if (cached !== null) {
+        setFiles(cached);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
     }
     setActiveSection(section);
     setCurrentFolder(null);
@@ -1280,15 +1419,18 @@ export default function ProjectDrivePage() {
         return sortedFiles.filter(f => f.trashed);
 
       case 'kloudboard-uploads':
-        // Only show root-level files (no folders) in Kloudboard Uploads
-        return sortedFiles.filter(f => f.type === 'file' && !f.trashed);
+        // Show all non-folder items in Kloudboard Uploads (files + docs)
+        return sortedFiles.filter(f => f.type !== 'folder' && !f.trashed);
 
       case 'my-drive':
       default:
         // At root and inside folders: show all non-trashed items (folders, docs, files)
         return sortedFiles.filter(f => !f.trashed);
     }
-  })();
+  })().filter(f => {
+    if (!debouncedSearch.trim()) return true;
+    return f.name.toLowerCase().includes(debouncedSearch.trim().toLowerCase());
+  });
 
   const noDriveAccess = Boolean(!permissionsLoading && !canAccessDrive);
 
@@ -1469,6 +1611,8 @@ export default function ProjectDrivePage() {
               onOpenRecentFile={handleOpenRecentFile}
               onDropToRoot={effectiveCanManageFolders ? handleDropToRoot : undefined}
               onDropToTrash={effectiveCanDeleteFiles ? handleTrashDrop : undefined}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
             />
             <main
               className="relative flex-1 min-w-0 flex flex-col overflow-hidden"
@@ -1504,6 +1648,9 @@ export default function ProjectDrivePage() {
                 onCreateFolder={effectiveCanCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
                 onCreateDocument={effectiveCanCreateFolder ? () => setCreateDocumentOpen(true) : undefined}
                 onDownloadSelected={handleDownloadSelected}
+                onRestoreSelected={
+                  activeSection === "trash" ? handleRestoreSelected : undefined
+                }
                 onDeleteSelected={
                   activeSection === "shared"
                     ? effectiveCanShareFolder || effectiveCanDeleteFiles
@@ -1515,10 +1662,7 @@ export default function ProjectDrivePage() {
                 }
                 folderPath={folderPath}
                 onNavigateToFolder={handleNavigateToFolder}
-                searchQuery={searchQuery}
-                onSearchChange={setSearchQuery}
-                showNewButton={activeSection === "my-drive"}
-                showDownloadSelected={canDownloadFiles}
+                showDownloadSelected={canDownloadFiles && activeSection !== "trash"}
                 section={activeSection}
                 onEmptyTrash={
                   activeSection === "trash"
@@ -1528,25 +1672,9 @@ export default function ProjectDrivePage() {
                 isEmptyingTrash={isEmptyingTrash}
               />
 
-              {debouncedSearch && (
-                <div className="flex items-center gap-2 px-5 py-2 bg-gray-50 border-b border-[#E4E7EB]">
-                  <Search className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-sm text-foreground">
-                    {loading
-                      ? "Searching..."
-                      : `${files.length} result${files.length !== 1 ? "s" : ""} for "${debouncedSearch}"`}
-                  </span>
-                  <button
-                    onClick={() => setSearchQuery("")}
-                    className="ml-auto text-sm text-muted-foreground hover:text-foreground font-medium"
-                  >
-                    Clear
-                  </button>
-                </div>
-              )}
 
               {loading ? (
-                <DriveContentSkeleton />
+                <DriveContentSkeleton viewMode={viewMode} />
               ) : loadError ? (
                 <div className="flex-1 flex items-center justify-center p-8">
                   <div className="text-center">
@@ -1675,10 +1803,13 @@ export default function ProjectDrivePage() {
           onOpenChange={setCreateDocumentOpen}
           projectId={projectId}
           parentId={currentFolder}
-          onDocumentCreated={(fileId) => {
+          onDocumentCreated={(doc) => {
             setCreateDocumentOpen(false);
-            fetchFiles();
-            router.push(`/projects/${projectId}/drive/doc/${fileId}`);
+            if (doc) {
+              setFiles((prev) => [doc, ...prev]);
+            } else {
+              fetchFiles();
+            }
           }}
         />
 
@@ -1777,6 +1908,42 @@ export default function ProjectDrivePage() {
                 disabled={isEmptyingTrash}
               >
                 {isEmptyingTrash ? "Emptying…" : "Empty Trash"}
+              </UIButton>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={permanentDeleteDialogOpen} onOpenChange={(open) => {
+          setPermanentDeleteDialogOpen(open);
+          if (!open) setPendingPermanentDeleteIds([]);
+        }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Delete permanently?</DialogTitle>
+              <DialogDescription>
+                {pendingPermanentDeleteIds.length === 1
+                  ? "This item will be permanently deleted. This action cannot be undone."
+                  : `These ${pendingPermanentDeleteIds.length} items will be permanently deleted. This action cannot be undone.`}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <UIButton
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setPermanentDeleteDialogOpen(false);
+                  setPendingPermanentDeleteIds([]);
+                }}
+              >
+                Cancel
+              </UIButton>
+              <UIButton
+                type="button"
+                variant="default"
+                className="bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-600"
+                onClick={handleConfirmPermanentDelete}
+              >
+                Delete permanently
               </UIButton>
             </DialogFooter>
           </DialogContent>

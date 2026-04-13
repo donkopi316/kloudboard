@@ -29,7 +29,7 @@ import { useTemplates } from "@/hooks/use-templates";
 import { useKanbanData } from "@/hooks/use-kanban-data";
 import { useSocialConnections } from "@/hooks/use-social-connections";
 import { useAccountProfile } from "@/hooks/use-account-profile";
-import { useDriveFiles } from "@/hooks/use-drive-files";
+import { useDriveFiles, usePrefetchDriveSections } from "@/hooks/use-drive-files";
 import { useProjectTeamFull } from "@/hooks/use-project-team";
 import { prefetchChatChannels } from "@/lib/chat/prefetch-channels";
 import { useCalendarData } from "@/hooks/use-calendar-data";
@@ -370,6 +370,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   useTeamData(deferredReady ? currentProjectId : null);
   useTemplates(deferredReady ? currentProjectId : null);
   useDriveFiles(deferredReady ? currentProjectId || null : null);
+  usePrefetchDriveSections(deferredReady ? currentProjectId || null : null);
   useProjectTeamFull(deferredReady ? currentProjectId || null : null);
 
   // Prefetch chat channels into the in-memory cache

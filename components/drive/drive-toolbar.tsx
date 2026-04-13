@@ -5,14 +5,12 @@ import {
   List,
   ArrowUpDown,
   FolderPlus,
-  Upload,
   X,
   Plus,
   FileText,
   FileUp,
   FolderUp,
   MessageCircle,
-  Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,7 +20,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { ViewMode, SortBy, SortOrder } from "@/lib/types/drive.types";
 import { cn } from "@/lib/utils";
 import type { DriveSection } from "./drive-sidebar";
@@ -43,11 +40,9 @@ interface DriveToolbarProps {
   onCreateDocument?: () => void;
   onDownloadSelected?: () => void;
   onDeleteSelected?: () => void;
+  onRestoreSelected?: () => void;
   folderPath?: { id: string; name: string }[];
   onNavigateToFolder?: (index: number) => void;
-  searchQuery?: string;
-  onSearchChange?: (query: string) => void;
-  showNewButton?: boolean;
   showDownloadSelected?: boolean;
   section?: DriveSection;
   onEmptyTrash?: () => void;
@@ -70,11 +65,9 @@ export function DriveToolbar({
   onCreateDocument,
   onDownloadSelected,
   onDeleteSelected,
+  onRestoreSelected,
   folderPath = [],
   onNavigateToFolder,
-  searchQuery = "",
-  onSearchChange,
-  showNewButton = true,
   showDownloadSelected = true,
   section,
   isEmptyingTrash,
@@ -83,22 +76,31 @@ export function DriveToolbar({
   return (
     <div className="flex flex-col border-b border-[#E4E7EB]">
       <div className="flex h-14 items-center justify-between gap-4 px-5">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           {selectedCount > 0 ? (
             <>
               <Button
                 size="sm"
                 onClick={onClearSelection}
-                className="h-8 gap-2 bg-gray-900 text-white hover:bg-gray-800"
+                className="h-8 gap-1.5 bg-gray-900 text-white hover:bg-gray-800 shrink-0"
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
                 <span className="font-medium">{selectedCount} selected</span>
               </Button>
+              {onRestoreSelected && (
+                <Button
+                  size="sm"
+                  onClick={onRestoreSelected}
+                  className="h-8 bg-gray-100 text-gray-800 hover:bg-gray-200 font-medium shadow-none shrink-0"
+                >
+                  Restore
+                </Button>
+              )}
               {showDownloadSelected && onDownloadSelected && (
                 <Button
                   size="sm"
                   onClick={onDownloadSelected}
-                  className="h-8 bg-gray-100 text-gray-800 hover:bg-gray-200 font-medium shadow-none"
+                  className="h-8 bg-gray-100 text-gray-800 hover:bg-gray-200 font-medium shadow-none shrink-0"
                 >
                   Download
                 </Button>
@@ -107,7 +109,7 @@ export function DriveToolbar({
                 <Button
                   size="sm"
                   onClick={onDeleteSelected}
-                  className="h-8 bg-red-50 text-red-600 hover:bg-red-100 font-medium shadow-none"
+                  className="h-8 bg-red-50 text-red-600 hover:bg-red-100 font-medium shadow-none shrink-0"
                 >
                   Delete
                 </Button>
@@ -115,7 +117,7 @@ export function DriveToolbar({
             </>
           ) : (
             <>
-              {showNewButton && (onCreateFolder || onCreateDocument || onUpload) && (
+              {(onCreateFolder || onCreateDocument || onUpload) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -133,7 +135,12 @@ export function DriveToolbar({
                         New folder
                       </DropdownMenuItem>
                     )}
-                    {(onUpload || onUploadFolder) && onCreateFolder && <DropdownMenuSeparator />}
+                    {onCreateDocument && (
+                      <DropdownMenuItem onSelect={() => onCreateDocument()}>
+                        <FileText className="h-4 w-4 mr-3 text-blue-500" />
+                        Document
+                      </DropdownMenuItem>
+                    )}
                     {onUpload && (
                       <DropdownMenuItem onSelect={() => onUpload()}>
                         <FileUp className="h-4 w-4 mr-3 text-gray-500" />
@@ -146,15 +153,6 @@ export function DriveToolbar({
                         Folder upload
                       </DropdownMenuItem>
                     )}
-                    {(onCreateDocument || onUploadForReview) && (onUpload || onUploadFolder || onCreateFolder) && (
-                      <DropdownMenuSeparator />
-                    )}
-                    {onCreateDocument && (
-                      <DropdownMenuItem onSelect={() => onCreateDocument()}>
-                        <FileText className="h-4 w-4 mr-3 text-blue-500" />
-                        Document
-                      </DropdownMenuItem>
-                    )}
                     {onUploadForReview && (
                       <DropdownMenuItem onSelect={() => onUploadForReview()}>
                         <MessageCircle className="h-4 w-4 mr-3 text-gray-500" />
@@ -164,47 +162,23 @@ export function DriveToolbar({
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
-              {onUpload && !showNewButton && (
-                <Button
-                  size="sm"
-                  onClick={onUpload}
-                  className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
-                >
-                  <Upload className="h-4 w-4" />
-                  <span className="hidden sm:inline">Upload</span>
-                </Button>
-              )}
-              {section === "trash" && onEmptyTrash && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-9 border-destructive/30 text-destructive hover:text-destructive hover:bg-destructive/5"
-                  onClick={onEmptyTrash}
-                  disabled={isEmptyingTrash}
-                >
-                  {isEmptyingTrash ? "Emptying…" : "Empty Trash"}
-                </Button>
-              )}
             </>
+          )}
+          {section === "trash" && onEmptyTrash && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 border-destructive/30 text-destructive hover:text-destructive hover:bg-destructive/5 shrink-0"
+              onClick={onEmptyTrash}
+              disabled={isEmptyingTrash}
+            >
+              {isEmptyingTrash ? "Emptying…" : "Empty Trash"}
+            </Button>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="group relative h-9 w-64 rounded-lg border border-gray-200 bg-gray-50/80 transition-all duration-150 focus-within:border-gray-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-gray-900/[0.04]">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 transition-colors group-focus-within:text-gray-500" />
-            <Input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange?.(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.preventDefault();
-              }}
-              placeholder="Search files..."
-              className="h-full w-full border-0 bg-transparent pl-9 pr-3 text-sm text-gray-900 placeholder:text-gray-400 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
-            />
-          </div>
-
+        <div className="flex items-center gap-2 min-w-0">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button

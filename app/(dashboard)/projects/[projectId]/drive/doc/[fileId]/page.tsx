@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { getCachedDoc, setCachedDoc } from "@/lib/drive/doc-cache";
 import { getSafeSession } from "@/lib/supabase/client";
 import { DocumentEditor } from "@/components/drive/document-editor";
 import { DocumentTabsSidebar } from "@/components/drive/document-tabs-sidebar";
@@ -92,12 +93,15 @@ export default function DocumentPage() {
   const projectId = params.projectId as string;
   const fileId = params.fileId as string;
 
-  const [file, setFile] = useState<DriveFile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cachedDoc = useRef(getCachedDoc(fileId)).current;
+  const [file, setFile] = useState<DriveFile | null>(cachedDoc ?? null);
+  const [loading, setLoading] = useState(!cachedDoc);
   const [saveStatus, setSaveStatus] = useState<"idle" | "pending" | "saving" | "saved" | "error">("idle");
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [documentName, setDocumentName] = useState("");
+  const [documentName, setDocumentName] = useState(() =>
+    cachedDoc ? cachedDoc.name.replace(/\.(doc|docx|kloudboard|kdoc)$/i, "") : "",
+  );
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -109,8 +113,20 @@ export default function DocumentPage() {
   const [pendingNavigation, setPendingNavigation] = useState<string | null>(null);
   const [saveCompleted, setSaveCompleted] = useState(false);
   const editorRef = useRef<{ getHTML: () => string } | null>(null);
-  const [tabbedContent, setTabbedContent] = useState<TabbedDocumentContent | null>(null);
-  const [activeTabId, setActiveTabId] = useState<string>("");
+  const [tabbedContent, setTabbedContent] = useState<TabbedDocumentContent | null>(() => {
+    if (cachedDoc?.document_content) {
+      const tabbed = migrateToTabbedFormat(cachedDoc.document_content);
+      return tabbed;
+    }
+    return null;
+  });
+  const [activeTabId, setActiveTabId] = useState<string>(() => {
+    if (cachedDoc?.document_content) {
+      const tabbed = migrateToTabbedFormat(cachedDoc.document_content);
+      return tabbed.activeTabId;
+    }
+    return "";
+  });
   // For uploaded Office binaries — rendered as HTML via mammoth.js (.docx) or
   // an "unsupported" message for other formats. We avoid Microsoft's Office
   // Online Viewer because it can't fetch presigned URLs from localhost / from
@@ -221,8 +237,10 @@ export default function DocumentPage() {
         }
         const { file: data } = await res.json();
         setFile(data);
-        setDocumentName(data.name.replace(/\.(doc|docx|kloudboard)$/i, ""));
+        setDocumentName(data.name.replace(/\.(doc|docx|kloudboard|kdoc)$/i, ""));
         setLastSaved(new Date(data.updated_at));
+        // Update the cache with fresh data
+        setCachedDoc(fileId, data);
 
         // Uploaded Office binary — fetch the file as a blob and convert
         // .docx → HTML via mammoth.js (in-browser, no MS round-trip).

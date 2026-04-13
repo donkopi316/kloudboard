@@ -349,10 +349,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
     } else {
       query = query.eq("trashed", false);
       if (allFilesOnly) {
-        query = query.eq("type", "file");
+        query = query.neq("type", "folder");
         if (ownerOnly) query = query.eq("uploaded_by", user.id);
       } else if (starredOnly) {
-        query = query.eq("starred", true).eq("type", "file");
+        query = query.eq("starred", true).neq("type", "folder");
         if (ownerOnly) query = query.eq("uploaded_by", user.id);
       } else if (searchQuery && searchQuery.trim()) {
         query = query.ilike("name", `%${searchQuery.trim()}%`).limit(80);

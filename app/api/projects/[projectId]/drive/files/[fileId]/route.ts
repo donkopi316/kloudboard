@@ -7,7 +7,8 @@ import {
   levelAllowsManage,
   levelAllowsDelete,
 } from "@/lib/drive-folder-access";
-import { B2_BUCKETS, getSignedDownloadUrl, isB2Configured } from "@/lib/b2";
+import { B2_BUCKETS, getSignedDownloadUrl, isB2Configured, deleteFromB2 } from "@/lib/b2";
+import { deleteDriveFile } from "@/lib/drive-storage";
 
 interface RouteContext {
   params: Promise<{ projectId: string; fileId: string }>;
@@ -203,6 +204,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (body.document_content !== undefined) updates.document_content = body.document_content;
     if (body.name !== undefined && typeof body.name === "string") updates.name = body.name.trim();
     if (body.starred !== undefined) updates.starred = body.starred;
+    if (body.trashed !== undefined) updates.trashed = body.trashed;
     if (body.parent_id !== undefined) updates.parent_id = body.parent_id;
     if (body.share_mode !== undefined) updates.share_mode = body.share_mode;
     if (body.share_token !== undefined) updates.share_token = body.share_token;
@@ -329,10 +331,13 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "You do not have permission to delete drive files" }, { status: 403 });
     }
 
+    const { searchParams } = new URL(request.url);
+    const permanent = searchParams.get("permanent") === "true";
+
     const serviceClient = createServiceClient();
     const { data: existingFile } = await serviceClient
       .from("drive_files")
-      .select("uploaded_by, parent_id")
+      .select("uploaded_by, parent_id, storage_path, type, trashed")
       .eq("id", fileId)
       .eq("project_id", projectId)
       .maybeSingle();
@@ -355,18 +360,45 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const { error } = await serviceClient
-      .from("drive_files")
-      .update({
-        trashed: true,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", fileId)
-      .eq("project_id", projectId);
+    if (permanent) {
+      // Permanently delete: remove storage + hard-delete DB row
+      const storagePath = existingFile?.storage_path as string | null;
+      if (storagePath && existingFile?.type !== "folder") {
+        if (isB2Configured()) {
+          try { await deleteFromB2(B2_BUCKETS.DRIVE_FILES, storagePath); } catch (err) {
+            console.error("[Drive Files DELETE] B2 deletion error (continuing):", err);
+          }
+        }
+        try { await deleteDriveFile(storagePath); } catch (err) {
+          console.error("[Drive Files DELETE] Local file deletion error (continuing):", err);
+        }
+      }
 
-    if (error) {
-      console.error("[Drive Files DELETE] Error:", error);
-      return NextResponse.json({ error: "Failed to delete file" }, { status: 500 });
+      const { error } = await serviceClient
+        .from("drive_files")
+        .delete()
+        .eq("id", fileId)
+        .eq("project_id", projectId);
+
+      if (error) {
+        console.error("[Drive Files DELETE] Permanent delete error:", error);
+        return NextResponse.json({ error: "Failed to permanently delete file" }, { status: 500 });
+      }
+    } else {
+      // Soft delete: move to trash
+      const { error } = await serviceClient
+        .from("drive_files")
+        .update({
+          trashed: true,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", fileId)
+        .eq("project_id", projectId);
+
+      if (error) {
+        console.error("[Drive Files DELETE] Error:", error);
+        return NextResponse.json({ error: "Failed to delete file" }, { status: 500 });
+      }
     }
 
     return new NextResponse(null, { status: 204 });

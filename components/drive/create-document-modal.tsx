@@ -14,7 +14,7 @@ interface CreateDocumentModalProps {
   onOpenChange: (open: boolean) => void;
   projectId?: string;
   parentId?: string | null;
-  onDocumentCreated?: (fileId: string) => void;
+  onDocumentCreated?: (doc: any) => void;
 }
 
 export function CreateDocumentModal({
@@ -66,7 +66,7 @@ export function CreateDocumentModal({
 
       setDocumentName("");
       onOpenChange(false);
-      onDocumentCreated?.(data.id);
+      onDocumentCreated?.(data);
     } catch (error) {
       console.error("Error creating document:", error);
       toast({

@@ -21,7 +21,7 @@ interface CreateFolderModalProps {
   onOpenChange: (open: boolean) => void;
   projectId?: string;
   parentId?: string | null;
-  onFolderCreated?: () => void;
+  onFolderCreated?: (folder?: any) => void;
 }
 
 export function CreateFolderModal({
@@ -126,7 +126,7 @@ export function CreateFolderModal({
 
       setFolderName("");
       onOpenChange(false);
-      onFolderCreated?.();
+      onFolderCreated?.(data);
     } catch (error) {
       console.error("Error creating folder:", error);
       const errorMessage =

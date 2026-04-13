@@ -4,7 +4,7 @@ import { useState, useCallback, useRef } from "react";
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Folder, File, FileText, FileVideo, FileAudio, FileImage, FileSpreadsheet, FileCode, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FolderInput, Share2, Link2Off, Eye, Copy, Link2 } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
+import { formatDistanceToNowStrict } from "date-fns";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -96,7 +96,7 @@ export function DriveListView({
 
   return (
     <div data-drive-item>
-      <table className="w-full border-collapse">
+      <table className="w-full table-fixed border-collapse">
         <thead>
           <tr className="border-b border-[#E4E7EB]">
             <th className="w-12 px-4 py-2.5">
@@ -107,13 +107,13 @@ export function DriveListView({
               />
             </th>
             <th className="px-3 py-2.5 text-left text-xs font-medium text-gray-500">Name</th>
-            <th className="hidden px-3 py-2.5 text-left text-xs font-medium text-gray-500 md:table-cell">
+            <th className="hidden w-[120px] px-3 py-2.5 text-left text-xs font-medium text-gray-500 md:table-cell">
               Owner
             </th>
-            <th className="hidden px-3 py-2.5 text-left text-xs font-medium text-gray-500 lg:table-cell">
+            <th className="hidden w-[140px] px-3 py-2.5 text-left text-xs font-medium text-gray-500 lg:table-cell">
               Date modified
             </th>
-            <th className="hidden px-3 py-2.5 text-left text-xs font-medium text-gray-500 sm:table-cell">
+            <th className="hidden w-[90px] px-3 py-2.5 text-left text-xs font-medium text-gray-500 sm:table-cell">
               File size
             </th>
             <th className="w-12 px-3 py-2.5"></th>
@@ -238,7 +238,7 @@ export function DriveListView({
                 {file.owner || file.uploader?.full_name || file.uploader?.email?.split("@")[0] || "me"}
               </td>
               <td className="hidden px-3 py-2.5 text-[13px] text-gray-500 lg:table-cell">
-                {(file.modifiedAt || file.updated_at) ? formatDistanceToNow(new Date(file.modifiedAt || file.updated_at!), { addSuffix: true }) : "—"}
+                {(file.modifiedAt || file.updated_at) ? formatDistanceToNowStrict(new Date(file.modifiedAt || file.updated_at!), { addSuffix: true }) : "—"}
               </td>
               <td className="hidden px-3 py-2.5 text-[13px] text-gray-500 sm:table-cell">
                 {formatFileSize(file.size)}

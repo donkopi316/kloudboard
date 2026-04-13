@@ -10,7 +10,7 @@ type DriveCacheKeyParams = {
   search: string;
 };
 
-const DRIVE_CACHE_TTL_MS = 30_000;
+const DRIVE_CACHE_TTL_MS = 5 * 60_000; // 5 minutes
 
 type DriveCacheEntry = {
   files: DriveFile[];
@@ -41,5 +41,19 @@ export function setCachedDriveFiles(cacheKey: string, files: DriveFile[]): void 
     files,
     timestamp: Date.now(),
   });
+}
+
+/** Remove a specific cache entry */
+export function clearCachedDriveFiles(cacheKey: string): void {
+  driveCache.delete(cacheKey);
+}
+
+/** Remove all drive cache entries for a project */
+export function clearProjectDriveCache(projectId: string): void {
+  for (const key of driveCache.keys()) {
+    if (key.includes(projectId)) {
+      driveCache.delete(key);
+    }
+  }
 }
 
