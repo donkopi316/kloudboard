@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
+import { useAffiliate } from "@/hooks/use-affiliate";
 import { Check, Copy, Globe, Lock } from "lucide-react";
 import type { BoardTemplate } from "@/lib/types/board-template.types";
 
@@ -29,11 +30,24 @@ export function ShareTemplatePopover({
   const [copied, setCopied] = useState(false);
   const [toggling, setToggling] = useState(false);
   const { toast } = useToast();
+  const { promoter } = useAffiliate();
 
   const identifier = template.slug || template.id;
-  const shareUrl = template.share_url
-    ? `${template.share_url}${template.affiliate_code ? `?ref=${template.affiliate_code}` : ""}`
-    : `${typeof window !== "undefined" ? window.location.origin : ""}/b/${identifier}${template.affiliate_code ? `?ref=${template.affiliate_code}` : ""}`;
+  const buildShareUrl = () => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const base = template.share_url || `${origin}/b/${identifier}`;
+    const params = new URLSearchParams();
+    if (template.affiliate_code) params.set("ref", template.affiliate_code);
+    if (promoter?.referral_link) {
+      try {
+        const fpVia = new URL(promoter.referral_link).searchParams.get("via");
+        if (fpVia) params.set("via", fpVia);
+      } catch { /* silent */ }
+    }
+    const qs = params.toString();
+    return qs ? `${base}?${qs}` : base;
+  };
+  const shareUrl = buildShareUrl();
 
   const handleCopy = async () => {
     try {

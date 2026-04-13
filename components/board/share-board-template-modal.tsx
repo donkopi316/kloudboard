@@ -21,6 +21,7 @@ import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
+import { useAffiliate } from "@/hooks/use-affiliate";
 import {
   Gift,
   Loader2,
@@ -66,6 +67,7 @@ export function ShareBoardTemplateModal({
   const [stats, setStats] = useState<BoardStats>({ stageCount: 0, labelCount: 0, cardCount: 0 });
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const { toast } = useToast();
+  const { promoter } = useAffiliate();
 
   const hasUnsavedChanges = template !== null && (includeCards !== savedIncludeCards || includeLabels !== savedIncludeLabels);
 
@@ -128,7 +130,19 @@ export function ShareBoardTemplateModal({
     const origin = typeof window !== "undefined" ? window.location.origin : "";
     const identifier = t.slug || t.id;
     const base = t.share_url || `${origin}/b/${identifier}`;
-    return `${base}${t.affiliate_code ? `?ref=${t.affiliate_code}` : ""}`;
+    const params = new URLSearchParams();
+    if (t.affiliate_code) params.set("ref", t.affiliate_code);
+    // Append FirstPromoter via token so referral clicks are tracked
+    if (promoter?.referral_link) {
+      try {
+        const fpVia = new URL(promoter.referral_link).searchParams.get("via");
+        if (fpVia) params.set("via", fpVia);
+      } catch {
+        // silent
+      }
+    }
+    const qs = params.toString();
+    return qs ? `${base}?${qs}` : base;
   };
 
   const handleCopy = async (url: string) => {

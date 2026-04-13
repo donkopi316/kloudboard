@@ -61,6 +61,15 @@ export async function middleware(request: NextRequest) {
   const isLocal = host === "localhost" || host === "127.0.0.1";
 
   if (isMarketingHost(host)) {
+    // Affiliate referral links: redirect to app signup so the FP tracking script captures the click.
+    const via = request.nextUrl.searchParams.get("via") || request.nextUrl.searchParams.get("fpr");
+    if (via && pathname === "/") {
+      const signupUrl = isLocal
+        ? `${request.nextUrl.origin}/login?via=${encodeURIComponent(via)}`
+        : `${APP_DOMAIN}/login?via=${encodeURIComponent(via)}`;
+      return NextResponse.redirect(signupUrl, 307);
+    }
+
     // On kloudboard.com (or localhost in dev) — redirect app routes to app domain.
     // On localhost, skip the redirect (same host) and just let dashboard fast-path handle it.
     if (!isMarketingRoute(pathname)) {

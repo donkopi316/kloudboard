@@ -6,6 +6,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { DiscordModal } from "@/components/discord-modal";
 import { ShareModal } from "@/components/share-modal";
+import { useAffiliate } from "@/hooks/use-affiliate";
 import {
   Sheet,
   SheetContent,
@@ -351,6 +352,7 @@ export function DashboardSidebar({
   const [showBankConnected, setShowBankConnected] = useState(false);
   const [showDiscordModal, setShowDiscordModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const { isPromoter, promoter, isEnrolling, enroll } = useAffiliate();
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => {
     if (typeof window === "undefined") return {};
     try {
@@ -1100,8 +1102,12 @@ export function DashboardSidebar({
             className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-3 transition-all duration-200 hover:bg-white/[0.06] hover:border-white/[0.1] w-full text-left"
           >
             <div className="min-w-0 flex-1">
-              <p className="text-[12px] font-medium text-[var(--sidebar-foreground)] truncate">Share kloudboard</p>
-              <p className="text-[10px] text-[var(--sidebar-foreground)] opacity-60 truncate mt-0.5">40% lifetime commission</p>
+              <p className="text-[12px] font-medium text-[var(--sidebar-foreground)] truncate">
+                {isPromoter ? "Affiliate" : "Share kloudboard"}
+              </p>
+              <p className="text-[10px] text-[var(--sidebar-foreground)] opacity-60 truncate mt-0.5">
+                {isPromoter ? "View your stats" : "40% lifetime commission"}
+              </p>
             </div>
             <Gift className="h-4 w-4 shrink-0 text-[var(--sidebar-foreground)] ml-2" />
           </button>
@@ -1124,18 +1130,17 @@ export function DashboardSidebar({
             <div className="flex flex-col items-stretch gap-1">
               <Tooltip delayDuration={300}>
                 <TooltipTrigger asChild>
-                  <a
-                    href="https://kloudboard.firstpromoter.com"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => setShowShareModal(true)}
                     className="flex h-9 w-full items-center justify-center rounded-lg text-[var(--sidebar-foreground)] transition-colors hover:bg-[var(--sidebar-accent)] hover:text-[var(--sidebar-primary)]"
                   >
                     <span className="inline-flex size-9 items-center justify-center">
                       <Gift className="h-4 w-4 shrink-0" />
                     </span>
-                  </a>
+                  </button>
                 </TooltipTrigger>
-                <TooltipContent side="right">Share kloudboard</TooltipContent>
+                <TooltipContent side="right">{isPromoter ? "Affiliate stats" : "Share kloudboard"}</TooltipContent>
               </Tooltip>
               <Tooltip delayDuration={300}>
                 <TooltipTrigger asChild>
@@ -1264,7 +1269,7 @@ export function DashboardSidebar({
       <GlobalSearchModal open={searchOpen} onOpenChange={setSearchOpen} currentProjectId={currentProjectId} />
 
       {/* Share Modal */}
-      <ShareModal open={showShareModal} onClose={() => setShowShareModal(false)} />
+      <ShareModal open={showShareModal} onClose={() => setShowShareModal(false)} isPromoter={isPromoter} promoter={promoter} isEnrolling={isEnrolling} onEnroll={enroll} userEmail={userEmail} />
 
       {/* Discord Modal */}
       <DiscordModal open={showDiscordModal} onClose={() => setShowDiscordModal(false)} />
