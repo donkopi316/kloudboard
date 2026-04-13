@@ -388,10 +388,8 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
             />
           ))}
 
-          {/* Drop placeholder - ghost card showing where it will land */}
-          {isOver && isDragging && !isDraggedFromThisColumn && activeVideo && (
-            <GhostCard video={activeVideo} isEmptyColumnDrop={videos.length === 0} />
-          )}
+          {/* Cards are moved between columns during drag (in handleDragOver),
+              so dnd-kit shows the sortable placeholder automatically. */}
 
           {videos.length === 0 && !isOver && (
             onAddItem ? (

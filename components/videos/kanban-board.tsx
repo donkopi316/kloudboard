@@ -280,6 +280,9 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   const [archivedVideos, setArchivedVideos] = useState<Video[]>([]);
   const [activeVideo, setActiveVideo] = useState<Video | null>(null);
   const [activeStage, setActiveStage] = useState<KanbanStage | null>(null);
+  /** Original stage ID when a card drag starts — needed to detect cross-column moves in handleDragEnd
+   *  since handleDragOver already moves the card between columns for smooth animation. */
+  const dragOriginStageRef = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isOverCompletionZone, setIsOverCompletionZone] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -685,6 +688,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     setActiveVideo(video || null);
     setActiveStage(null);
     setIsDragging(true);
+    dragOriginStageRef.current = video ? (resolveStageIdForVideo(video) ?? null) : null;
   };
 
   const handleDragOver = (event: DragOverEvent) => {
@@ -781,9 +785,15 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       return;
     }
 
-    // Different column: don't move during drag.
-    // The GhostCard in the target column shows the drop preview.
-    // Status change happens in handleDragEnd.
+    // Different column: move card into the target column immediately so dnd-kit
+    // animates the transition smoothly (same behaviour as same-column reorder).
+    setVideos((prev) =>
+      prev.map((v) =>
+        v.id === activeId
+          ? { ...v, kanban_stage_id: overStageId!, status: stagesForRender.find((s) => s.id === overStageId)?.name ?? v.status }
+          : v
+      )
+    );
   };
 
   const handleDragEnd = async (event: DragEndEvent) => {
@@ -794,6 +804,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     setIsOverCompletionZone(false);
 
     if (!over) {
+      dragOriginStageRef.current = null;
       if (!previewMode) {
         invalidateKanban(projectId); // revert to server state
       }
@@ -804,6 +815,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
     // Column drag end — persist new order (two-phase to avoid unique constraint on order_index)
     if (activeId.startsWith("column::")) {
+      dragOriginStageRef.current = null;
       if (canManageStages && !previewMode) {
         const currentStages = stagesRef.current;
         try {
@@ -874,8 +886,14 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
     if (!newStageId) return;
 
+    // Use the original stage from drag start to detect cross-column moves,
+    // since handleDragOver already moved the card for smooth animation.
+    const originStageId = dragOriginStageRef.current;
+    dragOriginStageRef.current = null;
+    const isCrossColumnMove = originStageId != null && originStageId !== newStageId;
+
     // Same column reorder — persist new order (same principle as Edit Board column order: two-phase PATCH)
-    if (video && resolveStageIdForVideo(video) === newStageId && !previewMode) {
+    if (!isCrossColumnMove && video && !previewMode) {
       const sameStageVideos = videos.filter((v) => resolveStageIdForVideo(v) === newStageId);
       if (sameStageVideos.length === 0) return;
       const supabase = createClient();
@@ -921,20 +939,15 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     }
 
     // Cross-column move - update status
+    // Card was already moved to the target column in handleDragOver for smooth animation.
+    // We just need to persist the change and handle errors.
     const targetStage = stagesForRender.find((s) => s.id === newStageId);
     const targetStatusName = targetStage?.name ?? video?.status ?? "";
 
-    // Snapshot previous state for rollback on failure
-    const previousStageId = video?.kanban_stage_id ?? null;
-    const previousStatus = video?.status ?? "";
-
-    setVideos((prev) =>
-      prev.map((v) =>
-        v.id === videoId
-          ? { ...v, kanban_stage_id: newStageId, status: targetStatusName }
-          : v
-      )
-    );
+    // Snapshot the ORIGINAL stage (before handleDragOver moved it) for rollback on failure
+    const previousStageId = originStageId;
+    const originStageName = stagesForRender.find((s) => s.id === originStageId)?.name;
+    const previousStatus = originStageName ?? video?.status ?? "";
 
     try {
       const supabase = createClient();
