@@ -27,6 +27,7 @@ import {
 import type { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
 import { useChannelPermissions } from "@/hooks/use-channel-permissions";
+import { useAuth } from "@/contexts/auth-context";
 import type { ChannelPermissionKey } from "@/lib/permissions/chat-channel-permissions";
 import {
   getMessagesCacheKey,
@@ -106,8 +107,51 @@ export function RoomView({
   const preferencesRef = useRef<NotificationPreferences | null>(null);
   preferencesRef.current = preferences ?? null;
   const { toast } = useToast();
+  const { user: authUser } = useAuth();
   const router = useRouter();
   const supabase = createClient();
+
+  /**
+   * Resolve sender display info for a message. Order:
+   *   1. Project team member lookup by user_id
+   *   2. Fallback to current auth user when the message is from self
+   *      (covers the "Unknown User" race when the team API row hasn't loaded
+   *      or the public.users row was never synced for the current viewer)
+   */
+  const resolveSender = useCallback(
+    (msgUserId: string) => {
+      const member = teamMembersRef.current.find((tm) => tm.user_id === msgUserId);
+      if (member) {
+        return {
+          user_name:
+            member.full_name || member.email?.split("@")[0] || null,
+          user_email: member.email,
+          user_role: member.role ?? undefined,
+          user_avatar_url: member.avatar_url || undefined,
+        };
+      }
+      if (msgUserId && authUser && msgUserId === authUser.id) {
+        const meta = (authUser.user_metadata || {}) as Record<string, any>;
+        return {
+          user_name:
+            meta.full_name ||
+            meta.name ||
+            authUser.email?.split("@")[0] ||
+            null,
+          user_email: authUser.email ?? undefined,
+          user_role: undefined,
+          user_avatar_url: meta.avatar_url || undefined,
+        };
+      }
+      return {
+        user_name: null,
+        user_email: undefined,
+        user_role: undefined,
+        user_avatar_url: undefined,
+      };
+    },
+    [authUser],
+  );
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const lastReadAtRef = useRef<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -149,6 +193,29 @@ export function RoomView({
     map.set(key, value);
     return value;
   }, []);
+
+  /**
+   * Prime the local_order counter from a list of messages that already have
+   * persisted local_order values (e.g. restored from cache). Without this,
+   * `nextLocalOrderRef` resets to 0 on every mount and the next user-sent
+   * message collides with cached values, causing new messages to interleave
+   * with old ones in the feed.
+   */
+  const primeLocalOrderFromMessages = useCallback(
+    (list: ChannelMessageWithUser[]) => {
+      const map = localOrderMapRef.current;
+      let max = nextLocalOrderRef.current;
+      for (const m of list) {
+        const lo = (m as any).local_order as number | undefined;
+        if (typeof lo !== "number" || !isFinite(lo)) continue;
+        const key = m.client_id || m.id;
+        if (key) map.set(key, lo);
+        if (lo > max) max = lo;
+      }
+      nextLocalOrderRef.current = max;
+    },
+    [],
+  );
 
   messagesRef.current = messages;
 
@@ -266,6 +333,7 @@ export function RoomView({
     isOwner,
     globalCan: globalCanForChannel,
     memberChannelOverrides: memberChannelOverrides ?? null,
+    isDM: channel?.type === 'dm',
   });
 
   const handleCardClick = useCallback(async (cardNumber: number) => {
@@ -297,9 +365,12 @@ export function RoomView({
     }
   }, [projectId, supabase, router, toast]);
 
-  const currentUserName = teamMembers.find(m => m.user_id === userId)?.full_name
-    || teamMembers.find(m => m.user_id === userId)?.email?.split('@')[0]
-    || 'Someone';
+  // Resolve through the same fallback chain as resolveSender so optimistic
+  // sends never show "Unknown User" / "Someone" while team data is still loading.
+  const currentUserName = useMemo(() => {
+    const sender = resolveSender(userId);
+    return sender.user_name || 'Someone';
+  }, [resolveSender, userId]);
 
   const debugLogMessagesOrder = useCallback(
     (label: string, list: ChannelMessageWithUser[]) => {
@@ -446,16 +517,11 @@ export function RoomView({
 
       const snapshotMessages: ChannelMessageWithUser[] = scopedMessages.map(
         (msg) => {
-          const member = teamMembersRef.current.find((tm) => tm.user_id === msg.user_id);
+          const sender = resolveSender(msg.user_id);
           const messageWithUser: ChannelMessageWithUser = {
             ...msg,
-            user_name:
-              member?.full_name ||
-              member?.email?.split("@")[0] ||
-              "Unknown User",
-            user_email: member?.email,
-            user_role: member?.role ?? undefined,
-            user_avatar_url: member?.avatar_url || undefined,
+            ...sender,
+            user_name: sender.user_name || "Unknown User",
           };
           return messageWithUser;
         },
@@ -504,7 +570,7 @@ export function RoomView({
         }
       }
     }
-  }, [channel?.id, projectId, userId, toast, mergeServerSnapshot]);
+  }, [channel?.id, projectId, userId, toast, mergeServerSnapshot, resolveSender]);
 
   const mergeMessagesAroundAnchor = useCallback(
     async (anchorMessageId: string): Promise<boolean> => {
@@ -522,22 +588,17 @@ export function RoomView({
       );
       if (scoped.length === 0) return false;
       const snapshotMessages: ChannelMessageWithUser[] = scoped.map((msg) => {
-        const member = teamMembers.find((tm) => tm.user_id === msg.user_id);
+        const sender = resolveSender(msg.user_id);
         return {
           ...msg,
-          user_name:
-            member?.full_name ||
-            member?.email?.split("@")[0] ||
-            "Unknown User",
-          user_email: member?.email,
-          user_role: member?.role ?? undefined,
-          user_avatar_url: member?.avatar_url || undefined,
+          ...sender,
+          user_name: sender.user_name || "Unknown User",
         };
       });
       setMessages((prev) => mergeServerSnapshot(snapshotMessages, prev));
       return true;
     },
-    [channel, projectId, teamMembers, mergeServerSnapshot],
+    [channel, projectId, mergeServerSnapshot, resolveSender],
   );
 
   useEffect(() => {
@@ -634,29 +695,26 @@ export function RoomView({
 
   // Re-enrich messages when teamMembers updates (fixes "Unknown User" race condition)
   useEffect(() => {
-    if (teamMembers.length === 0 || messages.length === 0) return;
+    if (messages.length === 0) return;
     const hasUnknown = messages.some((m) => m.user_name === "Unknown User");
     if (!hasUnknown) return;
     setMessages((prev) =>
       sortMessages(
         prev.map((msg) => {
           if (msg.user_name !== "Unknown User") return msg;
-          const member = teamMembers.find((tm) => tm.user_id === msg.user_id);
-          if (!member) return msg;
+          const sender = resolveSender(msg.user_id);
+          if (!sender.user_name) return msg;
           return {
             ...msg,
-            user_name:
-              member.full_name ||
-              member.email?.split("@")[0] ||
-              "Unknown User",
-            user_email: member.email,
-            user_role: member.role ?? msg.user_role,
-            user_avatar_url: member.avatar_url || undefined,
+            user_name: sender.user_name,
+            user_email: sender.user_email,
+            user_role: sender.user_role ?? msg.user_role,
+            user_avatar_url: sender.user_avatar_url,
           };
         }),
       ),
     );
-  }, [teamMembers]);
+  }, [teamMembers, authUser]);
 
   useEffect(() => {
     if (!channel) {
@@ -686,6 +744,10 @@ export function RoomView({
     // channel's in-flight request are safely discarded inside loadMessages.
     loadingChannelIdRef.current = channel.id;
 
+    // Reset local-order state on channel switch — counters are per-channel.
+    localOrderMapRef.current = new Map();
+    nextLocalOrderRef.current = 0;
+
     pendingOptimisticIdsRef.current = [];
 
     // Capture lastReadAt once when switching channels
@@ -712,20 +774,23 @@ export function RoomView({
       // Replace messages directly with cache — no blank flash between clear and restore.
       // Re-enrich with team member data to avoid "Unknown User" flash when cache
       // was seeded by prefetch (which stores raw API responses without user info).
-      setMessages(
-        cachedMessages.map((m) => {
-          const msg = m as any;
-          const member = teamMembersRef.current.find((tm) => tm.user_id === msg.user_id);
-          return {
-            ...msg,
-            user_name: member?.full_name || member?.email?.split("@")[0] || msg.user_name || "Unknown User",
-            user_email: member?.email || msg.user_email,
-            user_role: member?.role ?? msg.user_role,
-            user_avatar_url: member?.avatar_url || msg.user_avatar_url,
-            __fromCache: true,
-          };
-        }) as ChannelMessageWithUser[],
-      );
+      const restored = cachedMessages.map((m) => {
+        const msg = m as any;
+        const member = teamMembersRef.current.find((tm) => tm.user_id === msg.user_id);
+        return {
+          ...msg,
+          user_name: member?.full_name || member?.email?.split("@")[0] || msg.user_name || "Unknown User",
+          user_email: member?.email || msg.user_email,
+          user_role: member?.role ?? msg.user_role,
+          user_avatar_url: member?.avatar_url || msg.user_avatar_url,
+          __fromCache: true,
+        };
+      }) as ChannelMessageWithUser[];
+      // Prime the local_order counter from cached values so the next
+      // user-sent message doesn't collide with a cached local_order and
+      // get sorted in between old messages.
+      primeLocalOrderFromMessages(restored);
+      setMessages(restored);
       hasLoadedOnceRef.current.set(channel.id, true);
       loadMessages({ silent: true, skipScrollToBottom });
       return;
@@ -737,17 +802,16 @@ export function RoomView({
     hasLoadedOnceRef.current.delete(channel.id);
     setInitialLoading(true);
     loadMessages({ skipScrollToBottom });
-  }, [channel?.id, projectId, userId, loadMessages]);
+  }, [channel?.id, projectId, userId, loadMessages, primeLocalOrderFromMessages]);
 
   // Re-enrich messages when teamMembers updates (names/avatars can arrive late or change).
   // IMPORTANT: only depend on teamMembers to avoid setState -> effect -> setState loops.
   useEffect(() => {
-    if (teamMembers.length === 0 || messages.length === 0) return;
+    if (messages.length === 0) return;
 
-    // Only consider messages for which we actually have a team member to enrich from.
     const hasEnrichable = messages.some((m) => {
-      const member = teamMembers.find((tm) => tm.user_id === m.user_id);
-      if (!member) return false;
+      const sender = resolveSender(m.user_id);
+      if (!sender.user_name) return false;
       return m.user_name === "Unknown User" || !m.user_avatar_url;
     });
     if (!hasEnrichable) return;
@@ -755,20 +819,15 @@ export function RoomView({
     setMessages((prev) =>
       sortMessages(
         prev.map((msg) => {
-          const member = teamMembers.find((tm) => tm.user_id === msg.user_id);
-          if (!member) return msg;
-          const nextAvatar = member.avatar_url || undefined;
-          const nextName =
-            member.full_name ||
-            member.email?.split("@")[0] ||
-            msg.user_name ||
-            "Unknown User";
+          const sender = resolveSender(msg.user_id);
+          if (!sender.user_name) return msg;
+          const nextAvatar = sender.user_avatar_url;
+          const nextName = sender.user_name;
 
-          // If nothing actually changes for this message, return it as-is to minimize churn.
           if (
             msg.user_name === nextName &&
-            msg.user_email === member.email &&
-            msg.user_role === member.role &&
+            msg.user_email === sender.user_email &&
+            msg.user_role === sender.user_role &&
             msg.user_avatar_url === nextAvatar
           ) {
             return msg;
@@ -777,14 +836,14 @@ export function RoomView({
           return {
             ...msg,
             user_name: nextName,
-            user_email: member.email ?? msg.user_email,
-            user_role: member.role ?? msg.user_role,
+            user_email: sender.user_email ?? msg.user_email,
+            user_role: sender.user_role ?? msg.user_role,
             user_avatar_url: nextAvatar,
           };
         }),
       ),
     );
-  }, [teamMembers]);
+  }, [teamMembers, authUser]);
 
   useEffect(() => {
     if (!channel) return;
@@ -811,8 +870,10 @@ export function RoomView({
             isOwnMessage: false,
           };
           const prefs = preferencesRef.current;
+          // Note: helpers handle null prefs (brand-new users) by defaulting to ON.
+          // Only play sound when the user isn't actively looking at this channel.
           if (
-            prefs &&
+            isDocumentHidden() &&
             hasAnyChatSoundEnabled(prefs) &&
             shouldPlayChatAudio(messageContext, prefs)
           ) {
@@ -822,14 +883,11 @@ export function RoomView({
         return;
       }
 
-      const member = teamMembers.find(tm => tm.user_id === newMessage.user_id);
+      const sender = resolveSender(newMessage.user_id);
       const enrichedMessage: ChannelMessageWithUser = {
         ...newMessage,
-        user_name:
-          member?.full_name || member?.email?.split("@")[0] || "Unknown User",
-        user_email: member?.email,
-        user_role: member?.role || undefined,
-        user_avatar_url: member?.avatar_url || undefined,
+        ...sender,
+        user_name: sender.user_name || "Unknown User",
       };
 
       const isOwnMessage = newMessage.user_id === userId;
@@ -911,7 +969,7 @@ export function RoomView({
       }
 
       if (newMessage.user_id !== userId) {
-        const senderName = member?.full_name || member?.email?.split("@")[0] || "Someone";
+        const senderName = sender.user_name || "Someone";
         const channelName = channel.name || (channel.type === "dm" ? "Direct Message" : "Channel");
         const content = (newMessage.content as string) || "";
         const hasAttachments = Array.isArray(newMessage.attachments) && newMessage.attachments.length > 0;
@@ -926,11 +984,11 @@ export function RoomView({
               : `${senderName} in #${channelName}: ${truncateMessage(content)}`;
         const prefs = preferencesRef.current;
         const chatDesktopEnabled = prefs?.chat_desktop_enabled !== false;
-        const showNative = chatDesktopEnabled && isDocumentHidden();
-        if (showNative) {
+        // The user is actively viewing this exact channel — the message just
+        // landed in their feed, so an in-app toast would be redundant noise.
+        // Only fire a browser notification when the tab is actually hidden.
+        if (chatDesktopEnabled && isDocumentHidden()) {
           showChatBrowserNotification(title, description);
-        } else {
-          toast({ title, description });
         }
         const currentUserMembership = channel.members?.find((m: { user_id?: string }) => m.user_id === userId);
         const isStarredChannel = currentUserMembership?.is_starred === true;
@@ -941,8 +999,12 @@ export function RoomView({
           isStarredChannel,
           isOwnMessage: false,
         };
+        // Note: helpers handle null prefs (brand-new users) by defaulting to ON.
+        // Only play sound when the user isn't actively looking at this channel.
+        // If the tab is visible they can already see the message land in the
+        // feed — a sound on top of that is just noise.
         if (
-          prefs &&
+          isDocumentHidden() &&
           hasAnyChatSoundEnabled(prefs) &&
           shouldPlayChatAudio(messageContext, prefs)
         ) {
@@ -1127,7 +1189,7 @@ export function RoomView({
     const clientId = crypto.randomUUID();
     const tempId = `opt-${clientId}`;
     const now = new Date().toISOString();
-    const currentUser = teamMembers.find((m) => m.user_id === userId);
+    const currentUser = resolveSender(userId);
     const optimisticMessage: ChannelMessageWithUser = {
       id: tempId,
       channel_id: channel.id,
@@ -1139,9 +1201,9 @@ export function RoomView({
       created_at: now,
       updated_at: now,
       user_name: currentUserName,
-      user_email: currentUser?.email,
-      user_role: currentUser?.role || undefined,
-      user_avatar_url: currentUser?.avatar_url ?? undefined,
+      user_email: currentUser.user_email,
+      user_role: currentUser.user_role,
+      user_avatar_url: currentUser.user_avatar_url,
       client_id: clientId,
     };
     (optimisticMessage as any).local_order = getOrAssignLocalOrder(clientId);
@@ -1202,9 +1264,9 @@ export function RoomView({
             created_at: created.created_at ?? now,
             updated_at: created.updated_at ?? created.created_at ?? now,
             user_name: currentUserName,
-            user_email: currentUser?.email,
-            user_role: currentUser?.role || undefined,
-            user_avatar_url: currentUser?.avatar_url ?? undefined,
+            user_email: currentUser.user_email,
+            user_role: currentUser.user_role,
+            user_avatar_url: currentUser.user_avatar_url,
             local_order: localOrder,
           };
 
@@ -1797,6 +1859,7 @@ export function RoomView({
             projectId={projectId}
             globalCan={can}
             mobileMenuTrigger={mobileMenuTrigger}
+            channelCan={channelCan}
           />
         </div>
 

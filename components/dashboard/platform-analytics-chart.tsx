@@ -114,6 +114,8 @@ interface PlatformAnalyticsChartProps {
   onTimePeriodChange?: (period: TimePeriod) => void;
   initialMetric?: ChartMetric;
   onMetricChange?: (metric: ChartMetric) => void;
+  /** Extra controls rendered in the toolbar, left of the date picker. */
+  toolbarActions?: React.ReactNode;
 }
 
 // --- Granularity helpers ---
@@ -309,6 +311,7 @@ export function PlatformAnalyticsChart({
   onTimePeriodChange,
   initialMetric,
   onMetricChange,
+  toolbarActions,
 }: PlatformAnalyticsChartProps) {
   const [metric, setMetric] = useState<ChartMetric>(initialMetric || "followers");
   const [timePeriod, setTimePeriod] = useState<TimePeriod>("30d");
@@ -725,6 +728,8 @@ export function PlatformAnalyticsChart({
           ))}
         </div>
 
+        <div className="flex items-center gap-1.5">
+          {toolbarActions}
         {showDatePicker ? (
           <Popover open={showDatePicker} onOpenChange={setShowDatePicker}>
             <PopoverTrigger asChild>
@@ -835,6 +840,7 @@ export function PlatformAnalyticsChart({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
+        </div>
       </div>
 
       {/* Headline number + platform legend */}

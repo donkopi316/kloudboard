@@ -119,11 +119,11 @@ export function ChatInboxToastListener() {
           // Only skip toast when the user is currently viewing this channel (use ref so we always have latest)
           if (channelId === activeChatChannelIdRef.current) return;
 
-          // Play sound immediately using cached preferences (no await) so it fires when message is received
+          // Play sound immediately using cached preferences (no await) so it fires when message is received.
+          // Helpers handle null prefs (brand-new users) by defaulting to ON.
           const inboxType = toInboxItemType(type);
           const cachedPrefs = preferencesRef.current;
           if (
-            cachedPrefs &&
             hasAnyChatSoundEnabled(cachedPrefs) &&
             shouldPlayInboxSound(inboxType, cachedPrefs)
           ) {

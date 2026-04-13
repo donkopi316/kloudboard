@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { MembersSkeleton } from "@/components/skeletons/account-skeleton";
 import { useAuth } from "@/contexts/auth-context";
-import { useAccountMembers } from "@/hooks/use-account-members";
+import { useAccountMembers, type AccountMembersResult } from "@/hooks/use-account-members";
 import { useQueryClient } from "@tanstack/react-query";
 import { getRoleLabel } from "@/lib/permissions/role-labels";
 import { useToast } from "@/hooks/use-toast";
@@ -79,6 +79,20 @@ export default function MembersOverviewPage() {
       });
       if (response.ok) {
         toast({ title: "Member removed", description: `Removed from ${removingMember.projectName}` });
+        // Optimistically remove the member from every cached accountMembers query so the UI updates instantly.
+        queryClient.setQueriesData<AccountMembersResult>({ queryKey: ["accountMembers"] }, (prev) => {
+          if (!prev) return prev;
+          const ownedProjects = prev.ownedProjects
+            .map((project) => {
+              if (project.project_id !== removingMember.projectId) return project;
+              return {
+                ...project,
+                members: project.members.filter((m) => m.id !== removingMember.id),
+              };
+            })
+            .filter((project) => project.members.length > 0);
+          return { ...prev, ownedProjects };
+        });
         queryClient.invalidateQueries({ queryKey: ["accountMembers"] });
       } else {
         const err = await response.json().catch(() => ({}));

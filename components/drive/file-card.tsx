@@ -100,7 +100,7 @@ function setFileDragImage(e: React.DragEvent, fileName: string, mimeType?: strin
 interface FileCardProps {
   file: DriveFile;
   selected: boolean;
-  onSelect: () => void;
+  onSelect: (shiftKey?: boolean) => void;
   /** Called when opening the file; pass file (with optional resolved url for instant preview). */
   onOpen: (fileToOpen: DriveFile) => void;
   /** When set, opening uses client-side Link navigation (no full page refresh). Used for Kloudboard docs. */
@@ -304,9 +304,10 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
 
   const handleClick = (e: React.MouseEvent) => {
     // Delay selection so a double-click can cancel it
+    const shiftKey = e.shiftKey;
     if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
     clickTimerRef.current = setTimeout(() => {
-      onSelect();
+      onSelect(shiftKey);
       clickTimerRef.current = null;
     }, 200);
   };
@@ -346,12 +347,16 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
       >
         <Checkbox
           checked={selected}
-          onCheckedChange={onSelect}
+          onClick={(e: React.MouseEvent) => {
+            e.stopPropagation();
+            onSelect(e.shiftKey);
+          }}
           className={cn(
-            "h-4 w-4 rounded shadow-sm transition-opacity data-[state=checked]:bg-[#3B82F6] data-[state=checked]:border-[#3B82F6] data-[state=checked]:text-white",
+            "h-[18px] w-[18px] rounded-[6px] border-gray-300 shadow-sm transition-all",
+            "data-[state=checked]:bg-[#3B82F6] data-[state=checked]:border-[#3B82F6] data-[state=checked]:text-white data-[state=checked]:shadow-[0_0_0_3px_rgba(59,130,246,0.18)]",
             selected
               ? "opacity-100"
-              : "bg-background opacity-0 group-hover:opacity-100"
+              : "bg-white opacity-0 group-hover:opacity-100",
           )}
         />
       </div>

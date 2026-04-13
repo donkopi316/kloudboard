@@ -132,7 +132,6 @@ export function ChannelInfoModal({
   const { toast } = useToast();
 
   const isDM = channel.type === 'dm';
-  const canManage = isOwner || channel.created_by === userId;
 
   // For direct messages, derive a human-friendly name for the other participant
   const dmOtherMember = isDM
@@ -159,6 +158,7 @@ export function ChannelInfoModal({
     updateMemberPermission,
     updateMemberPermissions,
     updateChannelDefaults,
+    channelCan,
   } = useChannelPermissions({
     channelId: channel.id,
     projectId,
@@ -166,6 +166,11 @@ export function ChannelInfoModal({
     isOwner,
     globalCan: (key: ChannelPermissionKey) => globalCan(key),
   });
+
+  const canManage =
+    isOwner ||
+    channel.created_by === userId ||
+    channelCan('chat_manage_channels') === true;
 
   useEffect(() => {
     setLocalMemberIds(channel.members?.map((m: any) => m.user_id) || []);
@@ -685,6 +690,7 @@ export function ChannelInfoModal({
                   updateMemberPermission={updateMemberPermission}
                   updateMemberPermissions={updateMemberPermissions}
                   initialSelectedUserId={permissionsSelectedUserId}
+                  onSaved={() => onOpenChange(false)}
                 />
               ) : activeTab === "about" ? (
                 <div className="px-5 py-4 space-y-3">
@@ -883,6 +889,7 @@ interface ChannelPermissionsTabProps {
   updateMemberPermission: (userId: string, key: ChannelPermissionKey, value: boolean) => Promise<void>;
   updateMemberPermissions: (userId: string, permissions: ChannelMemberPermissions) => Promise<void>;
   initialSelectedUserId?: string | null;
+  onSaved?: () => void;
 }
 
 function ChannelPermissionsTab({
@@ -894,6 +901,7 @@ function ChannelPermissionsTab({
   updateMemberPermission,
   updateMemberPermissions,
   initialSelectedUserId,
+  onSaved,
 }: ChannelPermissionsTabProps) {
   if (loading) {
     return (
@@ -912,6 +920,7 @@ function ChannelPermissionsTab({
       updateMemberPermission={updateMemberPermission}
       initialSelectedUserId={initialSelectedUserId}
       updateMemberPermissions={updateMemberPermissions}
+      onSaved={onSaved}
     />
   );
 }
@@ -926,6 +935,7 @@ function MembersPermissionsSubTab({
   updateMemberPermission,
   updateMemberPermissions,
   initialSelectedUserId,
+  onSaved,
 }: {
   channelMembers: Array<{
     id: string;
@@ -942,6 +952,7 @@ function MembersPermissionsSubTab({
   updateMemberPermission: (userId: string, key: ChannelPermissionKey, value: boolean) => Promise<void>;
   updateMemberPermissions: (userId: string, permissions: ChannelMemberPermissions) => Promise<void>;
   initialSelectedUserId?: string | null;
+  onSaved?: () => void;
 }) {
   const { toast } = useToast();
   const [pendingByUser, setPendingByUser] = useState<Record<string, ChannelMemberPermissions>>({});
@@ -1011,6 +1022,7 @@ function MembersPermissionsSubTab({
         title: "Permissions saved",
         description: "Channel permissions have been updated.",
       });
+      onSaved?.();
     } finally {
       setSavingUserId(current => (current === selectedUserId ? null : current));
     }
@@ -1259,7 +1271,13 @@ function MemberItem({
           )}
         </div>
 
-        {canManage && !isDM && member.user_id !== userId && !member.is_owner && (
+        {member.role && (
+          <span className="h-6 px-2 rounded-md border border-[#E4E7EB] text-[11px] font-medium text-gray-500 flex items-center flex-shrink-0">
+            {member.role}
+          </span>
+        )}
+
+        {canManage && !isDM && member.user_id !== userId && !member.is_owner ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -1299,12 +1317,10 @@ function MemberItem({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        )}
-
-        {member.role && (
-          <span className="h-6 px-2 rounded-md border border-zinc-200 text-[11px] font-medium text-gray-500 flex items-center flex-shrink-0">
-            {member.role}
-          </span>
+        ) : (
+          // Invisible spacer so the role pill stays aligned across rows
+          // regardless of whether the 3-dots action menu is rendered.
+          <div className="h-7 w-7 flex-shrink-0" aria-hidden />
         )}
       </div>
 

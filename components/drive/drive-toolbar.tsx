@@ -9,6 +9,9 @@ import {
   X,
   Plus,
   FileText,
+  FileUp,
+  FolderUp,
+  MessageCircle,
   Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -34,6 +37,8 @@ interface DriveToolbarProps {
   selectedCount: number;
   onClearSelection: () => void;
   onUpload?: () => void;
+  onUploadFolder?: () => void;
+  onUploadForReview?: () => void;
   onCreateFolder?: () => void;
   onCreateDocument?: () => void;
   onDownloadSelected?: () => void;
@@ -59,6 +64,8 @@ export function DriveToolbar({
   selectedCount,
   onClearSelection,
   onUpload,
+  onUploadFolder,
+  onUploadForReview,
   onCreateFolder,
   onCreateDocument,
   onDownloadSelected,
@@ -80,31 +87,27 @@ export function DriveToolbar({
           {selectedCount > 0 ? (
             <>
               <Button
-                variant="ghost"
                 size="sm"
                 onClick={onClearSelection}
-                className="h-8 gap-2 text-gray-700 hover:text-gray-900 hover:bg-gray-100"
+                className="h-8 gap-2 bg-gray-900 text-white hover:bg-gray-800"
               >
                 <X className="h-4 w-4" />
                 <span className="font-medium">{selectedCount} selected</span>
               </Button>
-              <div className="h-5 w-px bg-gray-300" />
               {showDownloadSelected && onDownloadSelected && (
                 <Button
-                  variant="ghost"
                   size="sm"
-                  className="h-8 text-gray-700 hover:text-gray-900 hover:bg-gray-100 font-medium"
                   onClick={onDownloadSelected}
+                  className="h-8 bg-gray-100 text-gray-800 hover:bg-gray-200 font-medium shadow-none"
                 >
                   Download
                 </Button>
               )}
               {onDeleteSelected && (
                 <Button
-                  variant="ghost"
                   size="sm"
-                  className="h-8 text-gray-700 hover:text-gray-900 hover:bg-gray-100 font-medium"
                   onClick={onDeleteSelected}
+                  className="h-8 bg-red-50 text-red-600 hover:bg-red-100 font-medium shadow-none"
                 >
                   Delete
                 </Button>
@@ -112,7 +115,7 @@ export function DriveToolbar({
             </>
           ) : (
             <>
-              {showNewButton && (onCreateFolder || onCreateDocument) && (
+              {showNewButton && (onCreateFolder || onCreateDocument || onUpload) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -123,23 +126,39 @@ export function DriveToolbar({
                       <span className="hidden sm:inline">New</span>
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-48">
-                    {onUpload && (
-                      <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(onUpload, 0); }}>
-                        <Upload className="h-4 w-4 mr-2" />
-                        Upload File
+                  <DropdownMenuContent align="start" className="w-56">
+                    {onCreateFolder && (
+                      <DropdownMenuItem onSelect={() => onCreateFolder()}>
+                        <FolderPlus className="h-4 w-4 mr-3 text-gray-500" />
+                        New folder
                       </DropdownMenuItem>
                     )}
-                    {onCreateFolder && (
-                      <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(onCreateFolder, 0); }}>
-                        <FolderPlus className="h-4 w-4 mr-2" />
-                        New Folder
+                    {(onUpload || onUploadFolder) && onCreateFolder && <DropdownMenuSeparator />}
+                    {onUpload && (
+                      <DropdownMenuItem onSelect={() => onUpload()}>
+                        <FileUp className="h-4 w-4 mr-3 text-gray-500" />
+                        File upload
                       </DropdownMenuItem>
+                    )}
+                    {onUploadFolder && (
+                      <DropdownMenuItem onSelect={() => onUploadFolder()}>
+                        <FolderUp className="h-4 w-4 mr-3 text-gray-500" />
+                        Folder upload
+                      </DropdownMenuItem>
+                    )}
+                    {(onCreateDocument || onUploadForReview) && (onUpload || onUploadFolder || onCreateFolder) && (
+                      <DropdownMenuSeparator />
                     )}
                     {onCreateDocument && (
-                      <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(onCreateDocument, 0); }}>
-                        <FileText className="h-4 w-4 mr-2 text-blue-500" />
+                      <DropdownMenuItem onSelect={() => onCreateDocument()}>
+                        <FileText className="h-4 w-4 mr-3 text-blue-500" />
                         Document
+                      </DropdownMenuItem>
+                    )}
+                    {onUploadForReview && (
+                      <DropdownMenuItem onSelect={() => onUploadForReview()}>
+                        <MessageCircle className="h-4 w-4 mr-3 text-gray-500" />
+                        Review asset
                       </DropdownMenuItem>
                     )}
                   </DropdownMenuContent>
@@ -172,8 +191,8 @@ export function DriveToolbar({
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <div className="group relative h-9 w-64 rounded-lg border border-gray-200 bg-gray-50/80 transition-all duration-150 focus-within:border-gray-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-gray-900/[0.04]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 transition-colors group-focus-within:text-gray-500" />
             <Input
               type="search"
               value={searchQuery}
@@ -182,19 +201,19 @@ export function DriveToolbar({
                 if (e.key === "Enter") e.preventDefault();
               }}
               placeholder="Search files..."
-              className="h-9 w-52 pl-9 text-sm rounded-lg border-gray-300 bg-white shadow-sm focus:border-gray-400 focus:ring-gray-400/20"
+              className="h-full w-full border-0 bg-transparent pl-9 pr-3 text-sm text-gray-900 placeholder:text-gray-400 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
             />
           </div>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                className="h-9 gap-2 border-gray-300 bg-white shadow-sm hover:bg-gray-50"
+                className="h-9 gap-1.5 rounded-lg border border-gray-200 bg-white px-3 font-medium text-gray-700 shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900"
               >
                 <ArrowUpDown className="h-3.5 w-3.5 text-gray-500" />
-                <span className="hidden sm:inline text-gray-700">Sort</span>
+                <span className="hidden sm:inline">Sort</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
@@ -220,30 +239,35 @@ export function DriveToolbar({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <div className="flex items-center rounded-lg border border-gray-300 overflow-hidden shadow-sm">
-            <Button
-              variant="ghost"
-              size="icon"
+          <div className="flex h-9 items-center gap-0.5 rounded-lg border border-gray-200 bg-gray-100/80 p-0.5">
+            <button
+              type="button"
               onClick={() => onViewModeChange("grid")}
+              aria-label="Grid view"
+              aria-pressed={viewMode === "grid"}
               className={cn(
-                "h-9 w-9 rounded-none border-0",
-                viewMode === "grid" ? "bg-gray-100 text-gray-900" : "bg-white text-gray-400 hover:text-gray-700 hover:bg-gray-50",
+                "flex h-7 w-8 items-center justify-center rounded-md transition-all duration-150",
+                viewMode === "grid"
+                  ? "bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.06),0_0_0_1px_rgba(0,0,0,0.04)]"
+                  : "text-gray-500 hover:text-gray-800",
               )}
             >
-              <Grid3x3 className="h-4 w-4" />
-            </Button>
-            <div className="h-5 w-px bg-gray-300" />
-            <Button
-              variant="ghost"
-              size="icon"
+              <Grid3x3 className="h-4 w-4" strokeWidth={2} />
+            </button>
+            <button
+              type="button"
               onClick={() => onViewModeChange("list")}
+              aria-label="List view"
+              aria-pressed={viewMode === "list"}
               className={cn(
-                "h-9 w-9 rounded-none border-0",
-                viewMode === "list" ? "bg-gray-100 text-gray-900" : "bg-white text-gray-400 hover:text-gray-700 hover:bg-gray-50",
+                "flex h-7 w-8 items-center justify-center rounded-md transition-all duration-150",
+                viewMode === "list"
+                  ? "bg-white text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.06),0_0_0_1px_rgba(0,0,0,0.04)]"
+                  : "text-gray-500 hover:text-gray-800",
               )}
             >
-              <List className="h-4 w-4" />
-            </Button>
+              <List className="h-4 w-4" strokeWidth={2} />
+            </button>
           </div>
         </div>
       </div>

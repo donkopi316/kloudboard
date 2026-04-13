@@ -35,6 +35,8 @@ interface UploadModalProps {
   accept?: string;
   onUploadComplete?: () => void;
   onStorageLimitHit?: () => void;
+  /** When true, uploaded files will auto-open in the review/annotation viewer when complete. */
+  forReview?: boolean;
   /**
    * When true (default), loads every non-trashed folder in the project for the destination
    * picker via GET /api/projects/.../drive/folders. The `folders` prop is only a fallback if
@@ -52,6 +54,7 @@ export function UploadModal({
   initialFiles,
   accept,
   fetchAllProjectFolders = true,
+  forReview = false,
 }: UploadModalProps) {
   const [dragActive, setDragActive] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
@@ -218,7 +221,10 @@ export function UploadModal({
         pendingFiles,
         projectId,
         selectedFolder,
-        videoId ? { videoId } : undefined,
+        {
+          ...(videoId ? { videoId } : {}),
+          ...(forReview ? { forReview: true } : {}),
+        },
       );
 
       onOpenChange(false);
@@ -243,7 +249,9 @@ export function UploadModal({
             {step === "files"
               ? isCardAttach
                 ? "Attach files"
-                : "Upload Files"
+                : forReview
+                  ? "Upload for review"
+                  : "Upload Files"
               : "Choose destination"}
           </DialogTitle>
           <DialogDescription className="sr-only">

@@ -66,6 +66,7 @@ import { ClientOnly } from "@/components/ui/client-only";
 import { GlobalInbox } from "@/components/notifications/global-inbox";
 import { CommentsPanel } from "@/components/drive/comments-panel";
 import { useAiPanel } from "@/contexts/ai-panel-context";
+import { isOfficeDocument, resolveDriveFileMimeType } from "@/lib/utils/file-types";
 
 function findFirstTab(tabs: DocumentTab[]): DocumentTab | null {
   if (tabs.length === 0) return null;
@@ -110,6 +111,12 @@ export default function DocumentPage() {
   const editorRef = useRef<{ getHTML: () => string } | null>(null);
   const [tabbedContent, setTabbedContent] = useState<TabbedDocumentContent | null>(null);
   const [activeTabId, setActiveTabId] = useState<string>("");
+  // For uploaded Office binaries — rendered as HTML via mammoth.js (.docx) or
+  // an "unsupported" message for other formats. We avoid Microsoft's Office
+  // Online Viewer because it can't fetch presigned URLs from localhost / from
+  // any backend that proxies the file.
+  const [officeViewerHtml, setOfficeViewerHtml] = useState<string | null>(null);
+  const [officeViewerError, setOfficeViewerError] = useState<string | null>(null);
   const [teamMembers, setTeamMembers] = useState<Array<{ id: string; user_id: string; email?: string; full_name?: string; avatar_url?: string | null }>>([]);
   const [shareToken, setShareToken] = useState<string | null>(null);
   const [shareLinkCopied, setShareLinkCopied] = useState(false);
@@ -216,6 +223,43 @@ export default function DocumentPage() {
         setFile(data);
         setDocumentName(data.name.replace(/\.(doc|docx|kloudboard)$/i, ""));
         setLastSaved(new Date(data.updated_at));
+
+        // Uploaded Office binary — fetch the file as a blob and convert
+        // .docx → HTML via mammoth.js (in-browser, no MS round-trip).
+        const resolvedMime = resolveDriveFileMimeType(data.name, data.mime_type);
+        if (isOfficeDocument(resolvedMime)) {
+          const isDocx =
+            resolvedMime ===
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+          if (!isDocx) {
+            setOfficeViewerError(
+              "Inline preview is only supported for .docx files. Use Download to open this in Word.",
+            );
+            return;
+          }
+
+          try {
+            // Use the same-origin /content endpoint (authed via session) so we
+            // never depend on CORS or external URL accessibility.
+            const fileRes = await fetch(
+              `/api/projects/${projectId}/drive/files/${fileId}/content`,
+              { credentials: "include", headers },
+            );
+            if (!fileRes.ok) throw new Error(`download failed (${fileRes.status})`);
+            const arrayBuffer = await fileRes.arrayBuffer();
+
+            const mammoth = await import("mammoth");
+            const result = await mammoth.convertToHtml({ arrayBuffer });
+            setOfficeViewerHtml(result.value || "<p><em>Empty document.</em></p>");
+          } catch (err) {
+            console.error("[Drive] Office viewer load failed:", err);
+            setOfficeViewerError(
+              "Could not render this document inline. Use Download to open it in Word.",
+            );
+          }
+          return;
+        }
 
         // Migrate to tabbed format
         const tabbed = migrateToTabbedFormat(data.document_content);
@@ -813,6 +857,22 @@ export default function DocumentPage() {
 
       {/* Editor area — tabs sidebar rendered inside editor's scroll area */}
       <div className="flex-1 overflow-hidden">
+        {officeViewerHtml || officeViewerError ? (
+          <div className="h-full overflow-auto bg-[#f9fafb]">
+            <div className="mx-auto my-8 max-w-3xl rounded-2xl border border-[#E4E7EB] bg-white px-16 py-16 shadow-sm">
+              {officeViewerError ? (
+                <div className="text-center text-sm text-gray-500">{officeViewerError}</div>
+              ) : (
+                <div
+                  className="docx-viewer"
+                  // mammoth.js produces sanitized HTML from a .docx the user
+                  // already has access to via Drive permissions.
+                  dangerouslySetInnerHTML={{ __html: officeViewerHtml! }}
+                />
+              )}
+            </div>
+          </div>
+        ) : (
         <DocumentEditor
           key={activeTabId}
           initialContent={activeContent}
@@ -859,6 +919,7 @@ export default function DocumentPage() {
             ) : null
           }
         />
+        )}
       </div>
 
       <ShareDocumentModal

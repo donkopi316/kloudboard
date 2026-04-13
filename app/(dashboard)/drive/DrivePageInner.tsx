@@ -10,7 +10,7 @@ import { MAX_FILE_SIZE_BYTES, isFileTooLarge, formatMaxFileSize } from "@/lib/fi
 import { CreateFolderModal } from "@/components/drive/create-folder-modal";
 import { FilePreviewModal } from "@/components/drive/file-preview-modal";
 import { ReviewViewer } from "@/components/drive/review-viewer";
-import { isDriveFileReviewable } from "@/lib/utils/file-types";
+import { isDriveFileReviewable, isOfficeDocument, resolveDriveFileMimeType } from "@/lib/utils/file-types";
 import {
   PageLayout,
   PageNavbar,
@@ -415,6 +415,13 @@ function DrivePageContent() {
     if (currentProjectId && !previewMode) {
       addRecent({ id: file.id, name: file.name, mime_type: file.mime_type || file.mimeType });
     }
+    // Office binaries (.docx/.xlsx/.pptx) — open in our doc page, which renders
+    // them via Microsoft's Office Online Viewer.
+    const resolvedMime = resolveDriveFileMimeType(file.name, file.mime_type || file.mimeType);
+    if (currentProjectId && !previewMode && isOfficeDocument(resolvedMime)) {
+      router.push(`/projects/${currentProjectId}/drive/doc/${file.id}`);
+      return;
+    }
     if (isDriveFileReviewable(file)) {
       setReviewFile(file);
     } else {
@@ -438,6 +445,11 @@ function DrivePageContent() {
         if (!file) return;
         const isKloudboardDoc = file.mime_type?.startsWith("application/kloudboard.") || file.mimeType?.startsWith("application/kloudboard.");
         if (isKloudboardDoc) {
+          router.push(`/projects/${projectIdToUse}/drive/doc/${file.id}`);
+          return;
+        }
+        const resolvedMime = resolveDriveFileMimeType(file.name, file.mime_type || file.mimeType);
+        if (isOfficeDocument(resolvedMime)) {
           router.push(`/projects/${projectIdToUse}/drive/doc/${file.id}`);
           return;
         }

@@ -126,7 +126,7 @@ export function BoardCard({ board, onSelect, onSettings, members = [], stats }: 
       tabIndex={0}
       onClick={() => onSelect(board.id)}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(board.id); } }}
-      className="text-left w-full h-[130px] rounded-xl hover:shadow-lg transition-all duration-150 group overflow-hidden cursor-pointer relative"
+      className="text-left w-full h-full min-h-[130px] rounded-xl hover:shadow-lg transition-all duration-150 group overflow-hidden cursor-pointer relative"
       style={{ backgroundColor: color }}
     >
       {board.image_url && (
@@ -170,7 +170,9 @@ export function BoardCard({ board, onSelect, onSettings, members = [], stats }: 
                 e.stopPropagation();
                 onSettings(board.id);
               }}
-              className="p-1 -mr-1 rounded-md opacity-0 group-hover:opacity-100 transition-all shrink-0"
+              className={`p-1 -mr-1 rounded-md opacity-0 group-hover:opacity-100 transition-all shrink-0 ${
+                light ? "hover:bg-black/10" : "hover:bg-white/20"
+              }`}
               style={{ color: light ? "rgba(0,0,0,0.4)" : "rgba(255,255,255,0.6)" }}
             >
               <MoreHorizontal className="h-3.5 w-3.5" />
@@ -182,8 +184,8 @@ export function BoardCard({ board, onSelect, onSettings, members = [], stats }: 
           <p
             className={
               board.emoji
-                ? "text-xs line-clamp-1 mt-0.5 pl-[calc(22px+0.625rem)]"
-                : "text-xs line-clamp-1 mt-0.5"
+                ? "text-xs line-clamp-2 mt-0.5 pl-[calc(22px+0.625rem)]"
+                : "text-xs line-clamp-2 mt-0.5"
             }
             style={{ color: light ? "rgba(0,0,0,0.45)" : "rgba(255,255,255,0.6)" }}
           >

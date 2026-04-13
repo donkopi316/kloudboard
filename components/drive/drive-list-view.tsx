@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef } from "react";
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Folder, File, FileText, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FolderInput, Share2, Link2Off, Eye, Copy, Link2 } from "lucide-react";
+import { Folder, File, FileText, FileVideo, FileAudio, FileImage, FileSpreadsheet, FileCode, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FolderInput, Share2, Link2Off, Eye, Copy, Link2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,6 +15,28 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { isDriveFileReviewable, formatFileSize } from "@/lib/utils/file-types";
+
+/** Picks a colored type icon for a file row, mirroring the grid view's `getFileIcon`. */
+function getRowFileIcon(mimeType?: string) {
+  const cls = "h-5 w-5";
+  if (!mimeType) return <File className={cn(cls, "text-gray-400")} />;
+  if (mimeType.startsWith("image/")) return <FileImage className={cn(cls, "text-cyan-500")} />;
+  if (mimeType.startsWith("video/")) return <FileVideo className={cn(cls, "text-purple-500")} />;
+  if (mimeType.startsWith("audio/")) return <FileAudio className={cn(cls, "text-pink-500")} />;
+  if (mimeType === "application/pdf") return <FileText className={cn(cls, "text-red-500")} />;
+  if (mimeType.includes("spreadsheet") || mimeType.includes("excel") || mimeType === "text/csv")
+    return <FileSpreadsheet className={cn(cls, "text-green-500")} />;
+  if (mimeType.includes("document") || mimeType.includes("word") || mimeType === "text/plain")
+    return <FileText className={cn(cls, "text-blue-500")} />;
+  if (
+    mimeType.includes("javascript") ||
+    mimeType.includes("json") ||
+    mimeType.includes("html") ||
+    mimeType.includes("css")
+  )
+    return <FileCode className={cn(cls, "text-orange-500")} />;
+  return <File className={cn(cls, "text-gray-400")} />;
+}
 import { useToast } from "@/hooks/use-toast";
 import { getOrCreateReviewShareUrl } from "@/lib/drive/review-links";
 
@@ -22,7 +44,7 @@ interface DriveListViewProps {
   projectId: string;
   files: DriveFile[];
   selectedItems: Set<string>;
-  onSelectItem: (id: string) => void;
+  onSelectItem: (id: string, shiftKey?: boolean) => void;
   onSelectAll: () => void;
   onOpenFolder: (folder: DriveFile) => void;
   onPreviewFile: (file: DriveFile) => void;
@@ -110,10 +132,11 @@ export function DriveListView({
                 dragOverRowId === file.id && file.type === "folder" && "bg-primary/[0.06] ring-1 ring-inset ring-primary/30",
                 draggingRowId === file.id && "opacity-30"
               )}
-              onClick={() => {
+              onClick={(e) => {
+                const shiftKey = e.shiftKey;
                 if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
                 clickTimerRef.current = setTimeout(() => {
-                  onSelectItem(file.id);
+                  onSelectItem(file.id, shiftKey);
                   clickTimerRef.current = null;
                 }, 200);
               }}
@@ -168,8 +191,11 @@ export function DriveListView({
               <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
                 <Checkbox
                   checked={selectedItems.has(file.id)}
-                  onCheckedChange={() => onSelectItem(file.id)}
-                  className="h-4 w-4"
+                  onClick={(e: React.MouseEvent) => {
+                    e.stopPropagation();
+                    onSelectItem(file.id, e.shiftKey);
+                  }}
+                  className="h-[18px] w-[18px] rounded-[6px] border-gray-300 data-[state=checked]:bg-[#3B82F6] data-[state=checked]:border-[#3B82F6] data-[state=checked]:text-white data-[state=checked]:shadow-[0_0_0_3px_rgba(59,130,246,0.18)] transition-all"
                 />
               </td>
               <td className="px-3 py-2.5">
@@ -190,7 +216,7 @@ export function DriveListView({
                         className="h-5 w-5 rounded-sm object-cover"
                       />
                     ) : (
-                      <File className="h-5 w-5 text-gray-400" />
+                      getRowFileIcon(file.mimeType ?? file.mime_type)
                     )}
                   </div>
                   <div className="min-w-0 flex-1">

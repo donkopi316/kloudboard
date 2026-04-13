@@ -84,11 +84,12 @@ export async function fetchPlatformIncomeFromSocialStats(
 
     for (const conn of activeConns) {
       const totalRev = connectionRevenueTotal(stats, conn.id, dateFilter);
-      // Still show one row per month per connection so connected platforms appear in admin
-      // income even when estimated revenue is zero or missing.
+      // Skip connections with no revenue — empty $0 rows are noise on fresh projects.
+      // The Channel Breakdown already proves the platform is connected.
+      if (totalRev <= 0) continue;
       const platformName =
         PLATFORM_CONFIGS[conn.platform as SocialPlatform]?.name || conn.platform;
-      const monthlyAmount = Math.round((Math.max(0, totalRev) / 12) * 100) / 100;
+      const monthlyAmount = Math.round((totalRev / 12) * 100) / 100;
 
       for (let i = 0; i < 12; i++) {
         const d = new Date(now.getFullYear(), now.getMonth() - i, 15);

@@ -36,7 +36,8 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle, Mail, Briefcase, Loader2, MessageSquare, ChevronRight, ChevronDown, FolderPlus, Trash2, X, FolderOpen, MoreHorizontal, Pencil, Settings, Shield, StarOff } from "lucide-react";
+import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle, Mail, Briefcase, Loader2, MessageSquare, ChevronRight, ChevronDown, FolderPlus, Trash2, X, FolderOpen, MoreHorizontal, Pencil, Settings, Shield, StarOff, UserPlus } from "lucide-react";
+import { InviteMemberDialog } from "@/components/team/invite-member-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -211,6 +212,8 @@ interface RoomSidebarProps {
   isOnline?: (userId: string) => boolean;
   getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
   can?: (permission: string) => boolean;
+  /** Per-channel permission overrides for the current user — shape: `{ [channelId]: { [permKey]: boolean } }` */
+  channelPermissions?: Record<string, Record<string, boolean>>;
   dmAccessMode?: "none" | "all" | "specific";
   dmAllowedMemberIds?: string[];
 }
@@ -236,9 +239,25 @@ export function RoomSidebar({
   isOnline = () => false,
   getUserPresence = () => undefined,
   can = () => true,
+  channelPermissions,
   dmAccessMode = "all",
   dmAllowedMemberIds = [],
 }: RoomSidebarProps) {
+  /**
+   * True if the current user can manage (edit/delete) a specific channel.
+   * Mirrors the backend resolution: owners always can; otherwise check the
+   * per-channel override, then fall back to the project-level permission.
+   */
+  const canManageChannel = useCallback(
+    (channelId: string): boolean => {
+      if (isOwner) return true;
+      const override = channelPermissions?.[channelId]?.chat_manage_channels;
+      if (override === true) return true;
+      if (override === false) return false;
+      return can("chat_manage_channels");
+    },
+    [isOwner, channelPermissions, can],
+  );
   const { toast } = useToast();
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<MessageSearchResult[]>([]);
@@ -261,6 +280,7 @@ export function RoomSidebar({
   // Background context menu (right-click empty space)
   const [bgContextMenuPos, setBgContextMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [bgContextMenuOpen, setBgContextMenuOpen] = useState(false);
+  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   // Channel info modal (opened from context menu)
   const [infoModalChannel, setInfoModalChannel] = useState<ChatChannelWithMembers | null>(null);
   const [infoModalOpen, setInfoModalOpen] = useState(false);
@@ -627,7 +647,9 @@ export function RoomSidebar({
       // Only trigger on direct clicks on the background, not on channels/buttons
       if ((e.target as HTMLElement).closest("button, [role='menuitem'], [data-channel-item]")) return;
       // No actionable items → suppress the native menu but don't show an empty dropdown.
-      if (!(can("chat_create_channels") && isOwner)) {
+      const canCreate = can("chat_create_channels") && isOwner;
+      const canInvite = can("team_invite_members");
+      if (!canCreate && !canInvite) {
         e.preventDefault();
         return;
       }
@@ -657,7 +679,8 @@ export function RoomSidebar({
   }, [userId, onChannelsRefresh, toast]);
 
   const confirmDeleteChannel = useCallback(async () => {
-    if (!channelToDelete || !isOwner) return;
+    if (!channelToDelete) return;
+    if (!canManageChannel(channelToDelete.id)) return;
     setDeleteChannelLoading(true);
     try {
       const res = await apiFetch(
@@ -698,7 +721,7 @@ export function RoomSidebar({
     } finally {
       setDeleteChannelLoading(false);
     }
-  }, [channelToDelete, isOwner, projectId, onChannelsRefresh, toast]);
+  }, [channelToDelete, canManageChannel, projectId, onChannelsRefresh, toast]);
 
   const dmChannelsByUserId = new Map<string, ChatChannelWithMembers>();
   dmChannels.forEach(channel => {
@@ -864,7 +887,7 @@ export function RoomSidebar({
                   <div className="mb-3">
                     <div className="flex items-center gap-1.5 px-2 py-1.5">
                       <Star className="h-3 w-3 text-muted-foreground/40" />
-                      <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Starred</span>
+                      <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Favorited</span>
                     </div>
                     <DndContext
                       sensors={sensors}
@@ -1195,7 +1218,7 @@ export function RoomSidebar({
                 </>
               )}
             </DropdownMenuItem>
-            {isOwner && contextMenuChannel.type !== "general" && (
+            {canManageChannel(contextMenuChannel.id) && contextMenuChannel.type !== "general" && (
               <DropdownMenuItem
                 className="text-red-600 focus:text-red-600 focus:bg-red-50"
                 onClick={() => setChannelToDelete(contextMenuChannel)}
@@ -1255,8 +1278,29 @@ export function RoomSidebar({
               Create Category
             </DropdownMenuItem>
           )}
+          {can("team_invite_members") && (
+            <DropdownMenuItem
+              onClick={() => {
+                setBgContextMenuOpen(false);
+                setInviteDialogOpen(true);
+              }}
+            >
+              <UserPlus className="h-4 w-4 mr-2" />
+              Invite to Project
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <InviteMemberDialog
+        projectId={projectId}
+        open={inviteDialogOpen}
+        onOpenChange={setInviteDialogOpen}
+        onInviteSent={() => {
+          setInviteDialogOpen(false);
+          onChannelsRefresh();
+        }}
+      />
 
       {/* Channel delete confirmation */}
       <AlertDialog
@@ -1765,6 +1809,7 @@ function ChannelConversationItem({ channel, isSelected, onClick, userId, teamMem
       <button
         type="button"
         onClick={onClick}
+        onContextMenu={onContextMenu}
         className={cn(
           "w-full flex items-center gap-2 py-1.5 px-2 rounded-lg text-left cursor-pointer transition-all duration-150",
           isSelected ? "bg-gray-100" : "hover:bg-gray-50"

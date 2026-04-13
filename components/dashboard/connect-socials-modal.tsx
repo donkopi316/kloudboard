@@ -16,8 +16,17 @@ import {
   Link2,
   RefreshCw,
   Plug,
+  MoreHorizontal,
+  Unplug,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   SocialPlatform,
   SocialConnection,
@@ -216,89 +225,123 @@ export function ConnectSocialsModal({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 justify-end flex-wrap sm:flex-nowrap shrink-0">
-                  {connected && connection?.channel_url && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 text-gray-400 hover:text-gray-600"
-                      onClick={() =>
-                        window.open(connection.channel_url!, "_blank")
-                      }
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </Button>
-                  )}
-
-                  {connected &&
-                    onRefreshStats &&
-                    SOCIAL_STATS_REFRESH_PLATFORMS.includes(platform) && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        type="button"
-                        title="Refresh follower counts and stats from the platform"
-                        onClick={() => void onRefreshStats(platform)}
-                        disabled={
-                          rowBusy ||
-                          refreshingStatsPlatform === platform ||
-                          refreshingAllStats
-                        }
-                        className="h-8 gap-1 text-xs text-gray-600"
-                      >
-                        {refreshingStatsPlatform === platform ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <RefreshCw className="h-3.5 w-3.5" />
-                        )}
-                        Sync
-                      </Button>
-                    )}
-
-                  {connected && (
-                    <Button
-                      variant={hasConnectionError ? "default" : "outline"}
-                      size="sm"
-                      type="button"
-                      title="Sign in again to refresh your authorization"
-                      onClick={() => void handleOAuth(platform, true)}
-                      disabled={rowBusy}
-                      className={cn(
-                        "h-8 gap-1 text-xs",
-                        hasConnectionError
-                          ? "bg-gray-900 text-white hover:bg-gray-800"
-                          : "text-gray-600",
-                      )}
-                    >
-                      {oauthPending ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Plug className="h-3.5 w-3.5" />
-                      )}
-                      Reconnect
-                    </Button>
-                  )}
-
+                <div className="flex items-center gap-1.5 justify-end shrink-0">
                   {connected ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleDisconnect(platform)}
-                      disabled={rowBusy}
-                      className="h-8 text-xs text-gray-500 hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors"
-                    >
-                      {disconnectPending ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        "Disconnect"
+                    <>
+                      {hasConnectionError && (
+                        <Button
+                          variant="default"
+                          size="sm"
+                          type="button"
+                          title="Sign in again to refresh your authorization"
+                          onClick={() => void handleOAuth(platform, true)}
+                          disabled={rowBusy}
+                          className="h-8 gap-1 text-xs bg-gray-900 text-white hover:bg-gray-800"
+                        >
+                          {oauthPending ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Plug className="h-3.5 w-3.5" />
+                          )}
+                          Reconnect
+                        </Button>
                       )}
-                    </Button>
+
+                      {onRefreshStats &&
+                        SOCIAL_STATS_REFRESH_PLATFORMS.includes(platform) && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            type="button"
+                            title="Sync stats from the platform"
+                            onClick={() => void onRefreshStats(platform)}
+                            disabled={
+                              rowBusy ||
+                              refreshingStatsPlatform === platform ||
+                              refreshingAllStats
+                            }
+                            className="h-8 w-8 text-gray-500 hover:text-gray-900"
+                          >
+                            {refreshingStatsPlatform === platform ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <RefreshCw className="h-3.5 w-3.5" />
+                            )}
+                          </Button>
+                        )}
+
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            type="button"
+                            title="More actions"
+                            disabled={rowBusy}
+                            className="h-8 w-8 text-gray-500 hover:text-gray-900"
+                          >
+                            {disconnectPending || (oauthPending && !hasConnectionError) ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <MoreHorizontal className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          sideOffset={6}
+                          className="w-[200px] p-1 rounded-xl border-gray-200/70 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-4px_rgba(16,24,40,0.10)]"
+                        >
+                          {connection?.platform_username && (
+                            <div className="px-2.5 pt-2 pb-1.5">
+                              <p className="text-[10px] font-medium uppercase tracking-wider text-gray-400">
+                                {config.name}
+                              </p>
+                              <p className="text-[12px] font-medium text-gray-700 truncate">
+                                @{connection.platform_username}
+                              </p>
+                            </div>
+                          )}
+                          {connection?.platform_username && (
+                            <DropdownMenuSeparator className="my-1 bg-gray-100" />
+                          )}
+                          {connection?.channel_url && (
+                            <DropdownMenuItem
+                              onClick={() =>
+                                window.open(connection.channel_url!, "_blank")
+                              }
+                              className="px-2.5 py-1.5 text-[13px] font-medium text-gray-700 rounded-md gap-2.5 [&>svg]:!size-3.5 [&>svg]:text-gray-400"
+                            >
+                              <ExternalLink />
+                              Open channel
+                            </DropdownMenuItem>
+                          )}
+                          {!hasConnectionError && (
+                            <DropdownMenuItem
+                              onClick={() => void handleOAuth(platform, true)}
+                              className="px-2.5 py-1.5 text-[13px] font-medium text-gray-700 rounded-md gap-2.5 [&>svg]:!size-3.5 [&>svg]:text-gray-400"
+                            >
+                              <Plug />
+                              Reconnect
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuSeparator className="my-1 bg-gray-100" />
+                          <DropdownMenuItem
+                            onClick={() => handleDisconnect(platform)}
+                            className="px-2.5 py-1.5 text-[13px] font-medium text-red-600 rounded-md gap-2.5 focus:text-red-600 focus:bg-red-50 [&>svg]:!size-3.5 [&>svg]:text-red-500"
+                          >
+                            <Unplug />
+                            Disconnect
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </>
                   ) : (
                     <Button
                       size="sm"
                       onClick={() => void handleOAuth(platform)}
                       disabled={rowBusy}
-                      className="h-8 text-xs font-medium min-w-[80px] rounded-lg bg-gray-900 text-white hover:bg-gray-800"
+                      className="h-8 text-xs font-medium min-w-[88px] rounded-lg bg-gray-900 text-white hover:bg-gray-800"
                     >
                       {oauthPending ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -314,39 +357,31 @@ export function ConnectSocialsModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-[#E4E7EB] bg-gray-50">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-gray-500 max-w-[280px]">
-              <span className="font-medium">Privacy:</span> We only access
-              public analytics. Credentials are never stored.
-            </p>
-            <div className="flex items-center gap-2 shrink-0">
-              {connectedCount > 0 && onRefreshAllStats && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  type="button"
-                  disabled={refreshingAllStats}
-                  onClick={() => void onRefreshAllStats()}
-                  className="text-xs gap-1.5"
-                >
-                  {refreshingAllStats ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  )}
-                  Sync all
-                </Button>
+        <div className="px-6 py-4 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+          {connectedCount > 0 && onRefreshAllStats && (
+            <Button
+              size="sm"
+              variant="outline"
+              type="button"
+              disabled={refreshingAllStats}
+              onClick={() => void onRefreshAllStats()}
+              className="text-xs gap-1.5"
+            >
+              {refreshingAllStats ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
               )}
-              <Button
-                size="sm"
-                onClick={onClose}
-                className="text-xs font-medium bg-gray-900 text-white hover:bg-gray-800"
-              >
-                Done
-              </Button>
-            </div>
-          </div>
+              Sync all
+            </Button>
+          )}
+          <Button
+            size="sm"
+            onClick={onClose}
+            className="text-xs font-medium bg-gray-900 text-white hover:bg-gray-800"
+          >
+            Done
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

@@ -35,10 +35,8 @@ import {
   GripVertical,
   Check,
   X,
-  Settings2,
-  Users,
-  Mail,
   Smile,
+  ImagePlus,
 } from "lucide-react";
 import { EmojiStyle, Categories } from "emoji-picker-react";
 
@@ -710,47 +708,17 @@ export function EditBoardModal({
           </DialogDescription>
 
           {/* Header */}
-          <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
-            <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
-              <Settings2 className="h-4 w-4 text-gray-500" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h2 className="text-base font-semibold text-gray-900">
-                Edit board
-              </h2>
-              <p className="text-xs text-gray-500 truncate">{board.name}</p>
-            </div>
+          <div className="px-5 py-4 border-b border-[#E4E7EB]">
+            <h2 className="text-base font-semibold text-gray-900">Edit board</h2>
+            <p className="text-xs text-gray-500 truncate mt-0.5">{board.name}</p>
           </div>
 
           <div className="max-h-[60vh] overflow-y-auto">
             {/* Board details */}
-            <div className="px-5 py-4 space-y-3">
+            <div className="px-5 py-4 space-y-4">
+              {/* Name + emoji */}
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-gray-500">Name</label>
-                <Input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Board name"
-                  className="h-9 text-sm"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-gray-500">
-                  Description{" "}
-                  <span className="text-gray-400 font-normal">(optional)</span>
-                </label>
-                <Textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="What is this board for?"
-                  className="min-h-[60px] resize-none text-sm"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-gray-500">
-                  Board emoji{" "}
-                  <span className="text-gray-400 font-normal">(optional)</span>
-                </label>
                 <div className="flex items-center gap-2">
                   <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
                     <PopoverTrigger asChild>
@@ -758,7 +726,8 @@ export function EditBoardModal({
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="h-9 w-9 p-0 shrink-0"
+                        className="h-9 w-9 p-0 shrink-0 border-[#E4E7EB]"
+                        title={emoji ? "Change emoji" : "Add emoji"}
                       >
                         {emoji ? (
                           <span className="text-lg leading-none">{emoji}</span>
@@ -792,86 +761,90 @@ export function EditBoardModal({
                       />
                     </PopoverContent>
                   </Popover>
-                  {emoji && (
-                    <button
-                      type="button"
-                      onClick={() => setEmoji("")}
-                      className="text-xs text-gray-500 hover:text-gray-700 underline"
-                    >
-                      Clear
-                    </button>
-                  )}
+                  <Input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Board name"
+                    className="h-9 text-sm flex-1"
+                  />
                 </div>
               </div>
+
+              {/* Description */}
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-gray-500">
-                  Board color{" "}
-                  <span className="text-gray-400 font-normal">(optional)</span>
-                </label>
-                <div className="flex items-center gap-2 flex-wrap">
+                <label className="text-xs font-medium text-gray-500">Description</label>
+                <Textarea
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="What is this board for?"
+                  className="min-h-[60px] resize-none text-sm"
+                />
+              </div>
+
+              {/* Color */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-gray-500">Color</label>
+                <div className="flex items-center gap-1.5">
                   {COLUMN_COLORS.map((c) => (
                     <button
                       key={c}
                       type="button"
-                      onClick={() => setColor(c)}
-                      className={`h-7 w-7 rounded-full border transition-all ${color === c
-                          ? "ring-2 ring-offset-1 ring-gray-900 border-gray-900"
-                          : "border-gray-200 hover:border-gray-400"
-                        }`}
+                      onClick={() => setColor(c === color ? "" : c)}
+                      aria-label={`Color ${c}`}
+                      className={`h-6 w-6 rounded-full transition-all ${
+                        color === c
+                          ? "ring-2 ring-offset-2 ring-gray-900"
+                          : "hover:scale-110"
+                      }`}
                       style={{ backgroundColor: c }}
                     />
                   ))}
-                  <Input
-                    value={color}
-                    onChange={(e) => setColor(e.target.value)}
-                    placeholder="#FFFFFF"
-                    className="h-8 text-xs w-28"
-                  />
-                  {color && (
-                    <button
-                      type="button"
-                      onClick={() => setColor("")}
-                      className="text-xs text-gray-500 hover:text-gray-700 underline"
-                    >
-                      Clear
-                    </button>
-                  )}
                 </div>
               </div>
+
+              {/* Cover image */}
               <div className="space-y-1.5">
-                <label htmlFor="editBoardImage" className="text-xs font-medium text-gray-500">
-                  Cover image{" "}
-                  <span className="text-gray-400 font-normal">(optional)</span>
-                </label>
-                <div className="space-y-2">
-                  <input
-                    id="editBoardImage"
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={handleImageChange}
-                    disabled={saving || uploadingImage}
-                    className="block w-full text-xs text-gray-500 file:mr-4 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-gray-900 file:text-white hover:file:bg-gray-800 file:cursor-pointer disabled:opacity-50"
-                  />
-                  {imageUrl && (
-                    <div className="flex items-center gap-3">
-                      <div className="h-10 w-16 rounded-md overflow-hidden bg-gray-100 border border-gray-200">
-                        <img
-                          src={imageUrl}
-                          alt="Board cover preview"
-                          className="h-full w-full object-cover"
-                        />
+                <label className="text-xs font-medium text-gray-500">Cover image</label>
+                <input
+                  id="editBoardImage"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleImageChange}
+                  disabled={saving || uploadingImage}
+                  className="hidden"
+                />
+                {imageUrl ? (
+                  <div className="relative h-24 w-full rounded-lg overflow-hidden bg-gray-100 border border-[#E4E7EB] group">
+                    <img
+                      src={imageUrl}
+                      alt="Board cover preview"
+                      className="h-full w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setImageUrl(null)}
+                      disabled={saving || uploadingImage}
+                      className="absolute top-2 right-2 h-7 w-7 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                      aria-label="Remove cover image"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <label
+                    htmlFor="editBoardImage"
+                    className="flex items-center justify-center h-24 w-full rounded-lg border border-dashed border-[#E4E7EB] bg-gray-50 hover:bg-gray-100 hover:border-gray-300 cursor-pointer transition-colors"
+                  >
+                    {uploadingImage ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+                    ) : (
+                      <div className="flex flex-col items-center gap-1">
+                        <ImagePlus className="h-4 w-4 text-gray-400" />
+                        <p className="text-xs text-gray-500">Upload cover image</p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setImageUrl(null)}
-                        className="text-xs text-gray-500 hover:text-gray-700 underline"
-                        disabled={saving || uploadingImage}
-                      >
-                        Remove image
-                      </button>
-                    </div>
-                  )}
-                </div>
+                    )}
+                  </label>
+                )}
               </div>
             </div>
 
@@ -1136,9 +1109,12 @@ export function EditBoardModal({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep editing</AlertDialogCancel>
-            <Button variant="destructive" onClick={handleDiscard} className="rounded-xl">
-              Discard
+            <AlertDialogCancel className="border-0 shadow-none">Keep editing</AlertDialogCancel>
+            <Button
+              onClick={handleDiscard}
+              className="rounded-xl bg-red-600 text-white hover:bg-red-700"
+            >
+              Discard changes
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

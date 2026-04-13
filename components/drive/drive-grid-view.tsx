@@ -17,7 +17,7 @@ interface DriveGridViewProps {
   projectId: string;
   files: DriveFile[];
   selectedItems: Set<string>;
-  onSelectItem: (id: string) => void;
+  onSelectItem: (id: string, shiftKey?: boolean) => void;
   onOpenFolder: (folder: DriveFile) => void;
   onPreviewFile: (file: DriveFile) => void;
   onReviewFile?: (file: DriveFile) => void;
@@ -55,7 +55,7 @@ function FolderRow({
 }: {
   file: DriveFile;
   selected: boolean;
-  onSelect: () => void;
+  onSelect: (shiftKey?: boolean) => void;
   onOpen: () => void;
   onRename?: () => void;
   onDelete?: () => void;
@@ -117,10 +117,11 @@ function FolderRow({
         isDragOver && "border-primary ring-2 ring-primary/25 bg-primary/[0.06]",
         isDragging && "opacity-30"
       )}
-      onClick={() => {
+      onClick={(e) => {
+        const shiftKey = e.shiftKey;
         if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
         clickTimerRef.current = setTimeout(() => {
-          onSelect();
+          onSelect(shiftKey);
           clickTimerRef.current = null;
         }, 200);
       }}
@@ -237,7 +238,7 @@ export function DriveGridView({
                 key={file.id}
                 file={file}
                 selected={selectedItems.has(file.id)}
-                onSelect={() => onSelectItem(file.id)}
+                onSelect={(shiftKey?: boolean) => onSelectItem(file.id, shiftKey)}
                 onOpen={() => onOpenFolder(file)}
                 onRename={onRename ? () => onRename(file) : undefined}
                 onMove={onMove ? () => onMove(file) : undefined}
@@ -264,7 +265,7 @@ export function DriveGridView({
                 key={file.id}
                 file={file}
                 selected={selectedItems.has(file.id)}
-                onSelect={() => onSelectItem(file.id)}
+                onSelect={(shiftKey?: boolean) => onSelectItem(file.id, shiftKey)}
                 onOpen={(fileToOpen) => onPreviewFile(fileToOpen)}
                 docHref={isKloudboardDoc(file) ? `/projects/${projectId}/drive/doc/${file.id}` : undefined}
                 projectId={projectId}

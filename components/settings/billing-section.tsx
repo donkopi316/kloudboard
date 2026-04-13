@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { PRICING, PLAN_LIMITS } from "@/lib/pricing";
 import { apiFetch } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
-import { ExternalLink, HardDrive, Sparkles, FolderOpen, Users, UserCheck, Eye } from "lucide-react";
+import { ExternalLink, HardDrive, Sparkles, FolderOpen, Users, UserCheck, Eye, ArrowRight } from "lucide-react";
 import { useAccountBilling } from "@/hooks/use-account-billing";
 import { openCustomerPortal } from "@/lib/stripe/checkout";
 
@@ -125,32 +125,37 @@ export function BillingSection({ projectId }: BillingSectionProps) {
           </div>
         </div>
         <div className="border-t border-[#E4E7EB] bg-gray-50/50 px-5 py-3 flex items-center gap-2">
-          {isPro && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-xs gap-1.5 h-8"
-              onClick={() => { openCustomerPortal().catch(() => {}); }}
-            >
-              <ExternalLink className="h-3 w-3" />
-              Manage Plan
-            </Button>
-          )}
-          <Button
-            variant={isPro ? "ghost" : "outline"}
-            size="sm"
-            className="text-xs gap-1.5 h-8"
-            onClick={() => window.open("/pricing", "_blank")}
-          >
-            {isPro ? (
-              <>
+          {isPro ? (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-xs gap-1.5 h-8"
+                onClick={() => { openCustomerPortal().catch(() => {}); }}
+              >
+                <ExternalLink className="h-3 w-3" />
+                Manage Plan
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-xs gap-1.5 h-8"
+                onClick={() => window.open("/pricing", "_blank")}
+              >
                 <ExternalLink className="h-3 w-3" />
                 View pricing
-              </>
-            ) : (
-              "View Plans"
-            )}
-          </Button>
+              </Button>
+            </>
+          ) : (
+            <Button
+              size="sm"
+              className="h-9 px-4 text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 gap-1.5 shadow-sm"
+              onClick={() => router.push("/pricing")}
+            >
+              Upgrade to Pro
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
+          )}
         </div>
       </div>
 

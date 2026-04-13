@@ -140,14 +140,17 @@ export default function NotificationSettingsPage() {
     updated_at: new Date().toISOString(),
   });
 
-  // Keys allowed by the backend UpdateNotificationPreferencesDto (avoid sending unknown props)
+  // Keys allowed by the backend UpdateNotificationPreferencesDto (avoid sending unknown props).
+  // NOTE: `email_digest_frequency` is intentionally omitted — the column does not exist on
+  // `notification_preferences` and including it causes the entire PUT to 500 with
+  // "Could not find the 'email_digest_frequency' column ... in the schema cache".
   const ALLOWED_PREFERENCE_KEYS = [
     'chat_audio_preference', 'chat_audio_all_messages', 'chat_audio_replies', 'chat_audio_mentions',
     'chat_audio_starred_channels', 'chat_audio_direct_messages', 'chat_desktop_enabled',
     'notif_chat_mentions', 'notif_payment_requests', 'notif_added_to_card', 'notif_deadline_reminders',
     'notif_system_messages', 'notif_payment_confirmations', 'notif_meeting_invitations',
     'notif_task_assignments', 'notif_project_updates', 'notif_payment_sent', 'notif_meeting_added',
-    'email_high_priority', 'email_medium_priority', 'email_low_priority', 'email_digest_frequency',
+    'email_high_priority', 'email_medium_priority', 'email_low_priority',
     'email_payment_requests', 'email_added_to_card', 'email_payment_sent', 'email_meeting_added',
     'email_system_announcement', 'audio_enabled', 'audio_volume',
   ] as const;
@@ -499,30 +502,6 @@ export default function NotificationSettingsPage() {
                 />
               </div>
 
-              <Separator />
-
-              <div className="space-y-3">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Email Digest Frequency</p>
-                <RadioGroup
-                  value={preferences.email_digest_frequency}
-                  onValueChange={(value) => updatePreference("email_digest_frequency", value)}
-                  className="space-y-2"
-                >
-                  {[
-                    { value: "immediate", label: "Immediate (send emails right away)" },
-                    { value: "daily", label: "Daily digest (once per day)" },
-                    { value: "weekly", label: "Weekly digest (once per week)" },
-                    { value: "never", label: "Never (no email notifications)" },
-                  ].map(({ value, label }) => (
-                    <div key={value} className="flex items-center space-x-2">
-                      <RadioGroupItem value={value} id={value} />
-                      <Label htmlFor={value} className="font-normal cursor-pointer text-sm text-gray-900">
-                        {label}
-                      </Label>
-                    </div>
-                  ))}
-                </RadioGroup>
-              </div>
             </div>
           </div>
         );

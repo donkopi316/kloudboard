@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { FolderTree, Clock, Users, Star, Trash2, Upload, File, FileText, FileImage, FileVideo, FileAudio, FolderInput, FolderPlus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { FolderTree, Clock, Users, Star, Trash2, Upload, File, FileText, FileImage, FileVideo, FileAudio, FolderInput } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DriveFile } from "@/lib/types/drive.types";
@@ -94,33 +93,6 @@ export function DriveSidebar({
     <aside className="w-[340px] h-full flex-shrink-0 p-3 pr-0 bg-[#fbfbfb]">
       {/* Sidebar Card */}
       <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        {/* Action buttons */}
-        {(onUpload || onCreateFolder) && (
-          <div className="px-3 pt-3 pb-1 flex items-center gap-2 shrink-0">
-            {onUpload && (
-              <Button
-                size="sm"
-                onClick={onUpload}
-                className="flex-1 h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
-              >
-                <Upload size={14} />
-                Upload
-              </Button>
-            )}
-            {onCreateFolder && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onCreateFolder}
-                className="h-9 gap-2 border-[#E4E7EB]"
-              >
-                <FolderPlus size={14} />
-                <span className="hidden xl:inline">Folder</span>
-              </Button>
-            )}
-          </div>
-        )}
-
         <ScrollArea className="flex-1 min-h-0">
           <div className="px-3 pb-4">
             {/* Main Storage Sections */}

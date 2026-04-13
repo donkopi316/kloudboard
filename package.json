@@ -94,6 +94,7 @@
     "jszip": "^3.10.1",
     "lexical": "^0.38.2",
     "lucide-react": "^0.462.0",
+    "mammoth": "^1.12.0",
     "next": "^16.0.7",
     "posthog-js": "^1.367.0",
     "posthog-node": "^5.28.11",

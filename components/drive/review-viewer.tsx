@@ -670,6 +670,12 @@ interface ReviewViewerProps {
   shareToken?: string;
   /** Optional callback to toggle the dashboard sidebar (burger menu) */
   onToggleSidebar?: () => void;
+  /**
+   * When true, render with `absolute inset-0` so the viewer fills its parent
+   * (e.g. dashboard <main>) instead of the full viewport. Used by the dedicated
+   * /drive/review/[fileId] route so the dashboard sidebar can stay visible.
+   */
+  inline?: boolean;
 }
 
 type DrawingTool = "freehand" | "circle" | "rectangle" | "arrow" | "line" | null;
@@ -782,6 +788,7 @@ export function ReviewViewer({
   guestReviewer,
   shareToken,
   onToggleSidebar,
+  inline = false,
 }: ReviewViewerProps) {
   const { toast } = useToast();
   const { viewers: presenceViewers } = useReviewPresence(file.id, projectId, {
@@ -3497,7 +3504,14 @@ export function ReviewViewer({
       <FocusScope asChild onMountAutoFocus={(e: Event) => e.preventDefault()}>
         <div
           ref={reviewShellRef}
-          className={cn("fixed inset-0 z-100 flex bg-white", isMobile ? "p-0" : "p-2 sm:p-3")}
+          className={cn(
+            "z-100 flex bg-white",
+            // `inline` mode is used by the dedicated /drive/review/[fileId]
+            // route so the dashboard sidebar stays togglable. Modal usage
+            // (board cards, attachments) keeps the full-viewport overlay.
+            inline ? "absolute inset-0" : "fixed inset-0",
+            isMobile ? "p-0" : "p-2 sm:p-3",
+          )}
         >
           {/* Escape hint */}
           {showEscapeHint && (

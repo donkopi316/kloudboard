@@ -113,6 +113,7 @@ export default function ReviewPage() {
       projectId={projectId}
       onClose={handleClose}
       onToggleSidebar={handleToggleSidebar}
+      inline
     />
   );
 }

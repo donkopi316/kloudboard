@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Search, X } from "lucide-react";
+import { Search, X, Upload } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { DriveToolbar } from "@/components/drive/drive-toolbar";
 import {
@@ -10,7 +10,7 @@ import {
 } from "@/components/drive/drive-sidebar";
 import { DriveContent } from "@/components/drive/drive-content";
 import { UploadModal } from "@/components/drive/upload-modal";
-import { useProjectUploads } from "@/contexts/upload-context";
+import { useProjectUploads, useUploadContext } from "@/contexts/upload-context";
 import { CreateFolderModal } from "@/components/drive/create-folder-modal";
 import { FilePreviewModal } from "@/components/drive/file-preview-modal";
 import {
@@ -43,7 +43,12 @@ export default function DrivePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [currentFolder, setCurrentFolder] = useState<string | null>(null);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [uploadForReview, setUploadForReview] = useState(false);
   const [createFolderModalOpen, setCreateFolderModalOpen] = useState(false);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const dragCounterRef = useRef(0);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+  const uploadContext = useUploadContext();
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
   const [files, setFiles] = useState<DriveFile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -199,6 +204,75 @@ export default function DrivePage() {
       fetchFiles();
     }
   }, [createFolderModalOpen, fetchFiles]);
+
+  // Listen for review-mode upload completions and navigate to the annotation view.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as
+        | { forReview?: boolean; fileId?: string; projectId?: string }
+        | undefined;
+      if (!detail?.forReview || !detail.fileId || !detail.projectId) return;
+      router.push(`/dashboard/projects/${detail.projectId}/drive/review/${detail.fileId}`);
+    };
+    window.addEventListener("fileUploadCompleted", handler as EventListener);
+    return () => window.removeEventListener("fileUploadCompleted", handler as EventListener);
+  }, [router]);
+
+  const handleUploadFolder = useCallback(() => {
+    folderInputRef.current?.click();
+  }, []);
+
+  const handleFolderInputChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const projectId = getProjectId();
+      if (!projectId || !e.target.files?.length) return;
+      uploadContext.addUploads(Array.from(e.target.files), projectId, currentFolder, undefined);
+      e.target.value = "";
+    },
+    [uploadContext, currentFolder],
+  );
+
+  const handleUploadForReview = useCallback(() => {
+    setUploadForReview(true);
+    setUploadModalOpen(true);
+  }, []);
+
+  // Drag-and-drop file upload onto the canvas. We only react to drags carrying
+  // OS files (not internal row-drag moves, which use text/plain payloads).
+  const dragHasFiles = (e: React.DragEvent) =>
+    Array.from(e.dataTransfer.types ?? []).includes("Files");
+
+  const handleCanvasDragEnter = useCallback((e: React.DragEvent) => {
+    if (!canUpload || !dragHasFiles(e)) return;
+    e.preventDefault();
+    dragCounterRef.current += 1;
+    setIsDraggingFiles(true);
+  }, [canUpload]);
+
+  const handleCanvasDragOver = useCallback((e: React.DragEvent) => {
+    if (!canUpload || !dragHasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  }, [canUpload]);
+
+  const handleCanvasDragLeave = useCallback((e: React.DragEvent) => {
+    if (!canUpload || !dragHasFiles(e)) return;
+    e.preventDefault();
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+    if (dragCounterRef.current === 0) setIsDraggingFiles(false);
+  }, [canUpload]);
+
+  const handleCanvasDrop = useCallback((e: React.DragEvent) => {
+    if (!canUpload || !dragHasFiles(e)) return;
+    e.preventDefault();
+    dragCounterRef.current = 0;
+    setIsDraggingFiles(false);
+    const projectId = getProjectId();
+    if (!projectId) return;
+    const files = Array.from(e.dataTransfer.files ?? []);
+    if (files.length === 0) return;
+    uploadContext.addUploads(files, projectId, currentFolder, undefined);
+  }, [canUpload, uploadContext, currentFolder]);
 
   useEffect(() => {
     const handleUploadComplete = (event: CustomEvent) => {
@@ -386,7 +460,13 @@ export default function DrivePage() {
             onOpenRecentFile={handleOpenRecentFile}
           />
 
-          <main className="flex flex-1 flex-col overflow-hidden bg-white">
+          <main
+            className="relative flex flex-1 flex-col overflow-hidden bg-white"
+            onDragEnter={handleCanvasDragEnter}
+            onDragOver={handleCanvasDragOver}
+            onDragLeave={handleCanvasDragLeave}
+            onDrop={handleCanvasDrop}
+          >
             <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-200 bg-white">
               <span className="text-sm font-semibold text-gray-900">Drive</span>
 
@@ -458,7 +538,9 @@ export default function DrivePage() {
               onSortOrderChange={setSortOrder}
               selectedCount={selectedItems.size}
               onClearSelection={handleClearSelection}
-              onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
+              onUpload={canUpload ? () => { setUploadForReview(false); setUploadModalOpen(true); } : undefined}
+              onUploadFolder={canUpload ? handleUploadFolder : undefined}
+              onUploadForReview={canUpload ? handleUploadForReview : undefined}
               onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
             />
 
@@ -471,19 +553,43 @@ export default function DrivePage() {
               onSelectAll={handleSelectAll}
               onOpenFolder={(folder) => setCurrentFolder(folder.id)}
               onPreviewFile={handlePreviewFile}
-              onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
+              onUpload={canUpload ? () => { setUploadForReview(false); setUploadModalOpen(true); } : undefined}
+              onUploadFolder={canUpload ? handleUploadFolder : undefined}
+              onUploadForReview={canUpload ? handleUploadForReview : undefined}
               onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
               onStar={handleStar}
             />
+
+            {isDraggingFiles && canUpload && (
+              <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-blue-50/90 backdrop-blur-sm">
+                <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-blue-400 bg-white px-10 py-8 shadow-lg">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-100">
+                    <Upload className="h-6 w-6 text-blue-600" />
+                  </div>
+                  <div className="text-center">
+                    <div className="text-base font-semibold text-gray-900">
+                      Drop files to upload
+                    </div>
+                    <div className="mt-0.5 text-sm text-gray-500">
+                      Files will be added to {currentFolder ? "this folder" : "your drive"}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </main>
         </div>
       </PageContentFullHeight>
 
       <UploadModal
         open={uploadModalOpen}
-        onOpenChange={setUploadModalOpen}
+        onOpenChange={(open) => {
+          setUploadModalOpen(open);
+          if (!open) setUploadForReview(false);
+        }}
         projectId={getProjectId() || undefined}
         folders={files.filter((f) => f.type === "folder")}
+        forReview={uploadForReview}
         onUploadComplete={() => {
           requestAnimationFrame(() => {
             fetchFiles();
@@ -491,6 +597,17 @@ export default function DrivePage() {
           });
         }}
         onStorageLimitHit={() => setStorageBlockedOpen(true)}
+      />
+
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        // @ts-expect-error webkitdirectory is non-standard
+        webkitdirectory=""
+        directory=""
+        className="hidden"
+        onChange={handleFolderInputChange}
       />
 
       <CreateFolderModal

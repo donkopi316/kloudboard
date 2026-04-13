@@ -6,7 +6,15 @@ const OFFICE_TYPES = [
   "application/msword",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/vnd.ms-powerpoint",
 ];
+
+/** True for Office binaries that can be embedded via Microsoft's Office Online Viewer. */
+export function isOfficeDocument(mimeType?: string): boolean {
+  if (!mimeType) return false;
+  return OFFICE_TYPES.includes(mimeType);
+}
 
 export function getFileCategory(mimeType?: string): FileCategory {
   if (!mimeType) return "unknown";
@@ -123,6 +131,12 @@ export function inferMimeTypeFromFileName(fileName: string | undefined | null): 
     csv: "text/csv",
     md: "text/markdown",
     markdown: "text/markdown",
+    doc: "application/msword",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xls: "application/vnd.ms-excel",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ppt: "application/vnd.ms-powerpoint",
+    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   };
   return map[ext];
 }

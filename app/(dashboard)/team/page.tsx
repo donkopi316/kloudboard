@@ -5,8 +5,8 @@ export const dynamic = "force-dynamic";
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Loader2, UserPlus, Crown, Trash2, Clock, X, MoreHorizontal, SlidersHorizontal, Users, User } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Loader2, UserPlus, Crown, Trash2, Clock, X, MoreHorizontal, SlidersHorizontal, Users, User, Mail, ArrowRight } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
@@ -148,8 +148,11 @@ export default function TeamPage() {
     }
   }
 
-  function getInitials(email: string) {
-    return email.substring(0, 2).toUpperCase();
+  function getInitials(nameOrEmail: string) {
+    if (nameOrEmail.includes(" ")) {
+      return nameOrEmail.split(" ").map((n) => n[0]).join("").substring(0, 2).toUpperCase();
+    }
+    return nameOrEmail.substring(0, 2).toUpperCase();
   }
 
   function formatDate(dateString: string | null | undefined) {
@@ -233,160 +236,262 @@ export default function TeamPage() {
 
   return (
     <PageLayout>
-      <PageNavbar
-        title="Team"
-        actions={
-          canManageTeam ? (
-            <div className="flex items-center gap-2">
-              {isOwner && (
+      <PageNavbar title="Team" />
+      <PageContent>
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+          {/* Main column */}
+          <div className="lg:col-span-3 space-y-5">
+            {/* Stats row */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-xl border border-gray-200 bg-white p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Members</p>
+                    <p className="text-2xl font-semibold text-gray-900 mt-1">{members.length}</p>
+                  </div>
+                  <div className="h-10 w-10 rounded-xl bg-gray-50 flex items-center justify-center">
+                    <Users className="h-5 w-5 text-gray-400" />
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-xl border border-gray-200 bg-white p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Pending</p>
+                    <p className="text-2xl font-semibold text-gray-900 mt-1">{pendingInvitations.length}</p>
+                  </div>
+                  <div className="h-10 w-10 rounded-xl bg-gray-50 flex items-center justify-center">
+                    <Mail className="h-5 w-5 text-gray-400" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Upgrade banner — shown when seat limit reached */}
+            {isSeatLimitReached && (
+              <div className="rounded-xl border border-gray-200 bg-gray-50 px-5 py-4 flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-[13px] font-medium text-gray-900">You&apos;ve reached the free seat limit</p>
+                  <p className="text-[12px] text-gray-500 mt-0.5">Upgrade your plan to invite more team members.</p>
+                </div>
                 <Button
-                  variant="ghost"
                   size="sm"
-                  className="h-7 gap-1.5 text-xs text-gray-500 hover:text-gray-700"
+                  className="h-8 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shrink-0"
+                  onClick={() => router.push("/account/billing")}
+                >
+                  Upgrade
+                  <ArrowRight className="h-3 w-3" />
+                </Button>
+              </div>
+            )}
+
+            {/* Pending invitations */}
+            {pendingInvitations.length > 0 && (
+              <div>
+                <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider px-1 mb-2 block">
+                  Pending Invitations
+                </span>
+                <div className="rounded-xl border border-amber-200/60 overflow-hidden divide-y divide-amber-100">
+                  {pendingInvitations.map((invitation) => (
+                    <div
+                      key={invitation.id}
+                      className="flex items-center gap-3 px-4 py-2.5 bg-amber-50/40"
+                    >
+                      <div className="h-7 w-7 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
+                        <Clock className="h-3 w-3 text-amber-600" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <span className="text-[13px] text-gray-700 truncate block">{invitation.email}</span>
+                      </div>
+                      <span className="text-[11px] text-amber-500 font-medium shrink-0">
+                        Expires {getExpiresIn(invitation.expires_at)}
+                      </span>
+                      {canManageTeam && (
+                        <button
+                          onClick={() => handleCancelInvitation(invitation.id)}
+                          disabled={actionLoading === invitation.id}
+                          className="shrink-0 p-1 rounded text-gray-300 hover:text-red-500 transition-colors"
+                        >
+                          {actionLoading === invitation.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <X className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Members list */}
+            <div>
+              <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider px-1 mb-2 block">
+                Members
+              </span>
+              <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
+                {/* Table header */}
+                <div className="grid grid-cols-[1fr_40px] sm:grid-cols-[1fr_120px_40px] md:grid-cols-[1fr_120px_140px_40px] gap-3 px-4 py-2 bg-gray-50/80 border-b border-gray-100">
+                  <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Member</span>
+                  <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider hidden sm:block">Role</span>
+                  <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider hidden md:block">Joined</span>
+                  <span />
+                </div>
+
+                {/* Rows */}
+                <div className="divide-y divide-gray-100">
+                  {members.map((member, idx) => (
+                    <div
+                      key={member.user_id || member.id || idx}
+                      className="grid grid-cols-[1fr_40px] sm:grid-cols-[1fr_120px_40px] md:grid-cols-[1fr_120px_140px_40px] gap-3 items-center px-4 py-3 group hover:bg-gray-50/50 transition-colors"
+                    >
+                      {/* Member info */}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Avatar className="h-8 w-8 shrink-0">
+                          {member.avatar_url && (
+                            <AvatarImage src={member.avatar_url} alt={member.full_name || ""} />
+                          )}
+                          <AvatarFallback className="text-[10px] bg-gray-100 text-gray-500 font-medium">
+                            {getInitials(member.full_name || member.email || "")}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[13px] font-medium text-gray-900 truncate">
+                              {member.full_name || member.email?.split("@")[0] || "Unknown"}
+                            </span>
+                            {member.is_owner && (
+                              <Crown className="h-3 w-3 text-amber-500 shrink-0" />
+                            )}
+                          </div>
+                          <span className="text-[12px] text-gray-400 truncate block">{member.email}</span>
+                        </div>
+                      </div>
+
+                      {/* Role */}
+                      <div className="hidden sm:block">
+                        <span className={`inline-flex text-[11px] font-medium px-2 py-0.5 rounded-md ${
+                          member.is_owner
+                            ? "bg-amber-50 text-amber-700"
+                            : member.user_type === "guest"
+                              ? "bg-gray-100 text-gray-500"
+                              : "bg-gray-100 text-gray-600"
+                        }`}>
+                          {member.is_owner ? "Owner" : (member.role || member.user_type || "Member")}
+                        </span>
+                      </div>
+
+                      {/* Joined */}
+                      <span className="text-[12px] text-gray-400 hidden md:block">
+                        {formatDate(member.joined_at) || "—"}
+                      </span>
+
+                      {/* Actions */}
+                      <div className="flex justify-end">
+                        {canManageTeam && !member.is_owner && member.user_id !== authUser?.id && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button className="h-7 w-7 flex items-center justify-center rounded-md text-gray-300 opacity-0 group-hover:opacity-100 hover:text-gray-500 hover:bg-gray-100 transition-all">
+                                <MoreHorizontal className="h-4 w-4" />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-36">
+                              <DropdownMenuItem
+                                className="text-red-600 focus:text-red-600 focus:bg-red-50 text-[13px]"
+                                onClick={() => handleRemoveMember(member.id)}
+                                disabled={actionLoading === member.id}
+                              >
+                                <Trash2 className="h-3.5 w-3.5 mr-2" />
+                                Remove
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Sidebar column */}
+          <div className="space-y-4">
+            {/* Invite CTA card */}
+            {canManageTeam && !isSeatLimitReached && members.length <= seatLimit && (
+              <div className="rounded-xl border border-gray-200 bg-white p-5">
+                <div className="h-9 w-9 rounded-xl bg-gray-900 flex items-center justify-center mb-3">
+                  <UserPlus className="h-4 w-4 text-white" />
+                </div>
+                <h3 className="text-[13px] font-semibold text-gray-900 mb-1">Grow your team</h3>
+                <p className="text-[12px] text-gray-500 leading-relaxed mb-4">
+                  Invite collaborators to work together on projects, review content, and manage your workspace.
+                </p>
+                <Button
+                  size="sm"
+                  className="w-full h-8 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800"
+                  onClick={() => setInviteDialogOpen(true)}
+                >
+                  Invite member
+                  <ArrowRight className="h-3 w-3" />
+                </Button>
+              </div>
+            )}
+
+            {/* Seat usage card */}
+            <div className="rounded-xl border border-gray-200 bg-white p-5">
+              <h3 className="text-[11px] font-medium text-gray-400 uppercase tracking-wider mb-3">Seat usage</h3>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[13px] font-semibold text-gray-900">
+                    {billableSeatCount} / {seatLimit}
+                  </span>
+                  <span className="text-[11px] text-gray-400">seats used</span>
+                </div>
+                <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gray-900 rounded-full transition-all duration-300"
+                    style={{ width: `${Math.min((billableSeatCount / seatLimit) * 100, 100)}%` }}
+                  />
+                </div>
+                <div className="pt-2 space-y-2">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="text-gray-500">Owner</span>
+                    <span className="text-gray-400 tabular-nums">1 (free)</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="text-gray-500">Members</span>
+                    <span className="text-gray-400 tabular-nums">{members.filter(m => !m.is_owner).length}</span>
+                  </div>
+                  {pendingInvitations.length > 0 && (
+                    <div className="flex items-center justify-between text-[12px]">
+                      <span className="text-gray-500">Pending</span>
+                      <span className="text-amber-500 tabular-nums">{pendingInvitations.length}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Roles card */}
+            {isOwner && (
+              <div className="rounded-xl border border-gray-200 bg-white p-5">
+                <h3 className="text-[11px] font-medium text-gray-400 uppercase tracking-wider mb-3">Permissions</h3>
+                <p className="text-[12px] text-gray-500 leading-relaxed mb-3">
+                  Create role templates to quickly assign permissions when inviting new members.
+                </p>
+                <Button
+                  size="sm"
+                  className="w-full h-8 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800"
                   onClick={() => { setShowRolesDialog(true); loadRoleTemplates(); }}
                 >
                   <SlidersHorizontal className="h-3 w-3" />
-                  Templates
+                  Manage templates
+                  <ArrowRight className="h-3 w-3" />
                 </Button>
-              )}
-              <Button
-                size="sm"
-                className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
-                onClick={() => setInviteDialogOpen(true)}
-              >
-                <UserPlus className="h-3 w-3" />
-                Invite
-              </Button>
-            </div>
-          ) : undefined
-        }
-      />
-      <PageContent>
-        <div className="max-w-3xl space-y-5">
-          {/* Seats usage bar */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <span className="text-[13px] font-medium text-gray-900">
-                {members.length} {members.length === 1 ? "member" : "members"}
-              </span>
-              {pendingInvitations.length > 0 && (
-                <span className="text-[12px] text-amber-600 font-medium">
-                  {pendingInvitations.length} pending
-                </span>
-              )}
-            </div>
-            <span className="text-[12px] text-gray-400">
-              {billableSeatCount} / {seatLimit} seats used
-            </span>
-          </div>
-
-          {/* Pending invitations */}
-          {pendingInvitations.length > 0 && (
-            <div className="border border-amber-200/60 rounded-lg overflow-hidden divide-y divide-amber-100">
-              {pendingInvitations.map((invitation) => (
-                <div
-                  key={invitation.id}
-                  className="flex items-center gap-3 px-4 py-2.5 bg-amber-50/50"
-                >
-                  <div className="h-7 w-7 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
-                    <Clock className="h-3 w-3 text-amber-600" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <span className="text-[13px] text-gray-700 truncate block">{invitation.email}</span>
-                  </div>
-                  <span className="text-[11px] text-amber-500 shrink-0">
-                    {getExpiresIn(invitation.expires_at)}
-                  </span>
-                  {canManageTeam && (
-                    <button
-                      onClick={() => handleCancelInvitation(invitation.id)}
-                      disabled={actionLoading === invitation.id}
-                      className="shrink-0 p-1 rounded text-gray-300 hover:text-red-500 transition-colors"
-                    >
-                      {actionLoading === invitation.id ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <X className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Members table */}
-          <div className="border border-gray-200 rounded-lg overflow-hidden">
-            {/* Table header */}
-            <div className="grid grid-cols-[1fr_40px] sm:grid-cols-[1fr_120px_40px] md:grid-cols-[1fr_120px_140px_40px] gap-3 px-4 py-2 bg-gray-50 border-b border-gray-200">
-              <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Member</span>
-              <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider hidden sm:block">Role</span>
-              <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider hidden md:block">Joined</span>
-              <span />
-            </div>
-
-            {/* Rows */}
-            <div className="divide-y divide-gray-100">
-              {members.map((member) => (
-                <div
-                  key={member.id}
-                  className="grid grid-cols-[1fr_40px] sm:grid-cols-[1fr_120px_40px] md:grid-cols-[1fr_120px_140px_40px] gap-3 items-center px-4 py-3 group hover:bg-gray-50/50 transition-colors"
-                >
-                  {/* Member info */}
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Avatar className="h-8 w-8 shrink-0">
-                      <AvatarFallback className="text-[10px] bg-gray-100 text-gray-500 font-medium">
-                        {getInitials(member.email || "")}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[13px] font-medium text-gray-900 truncate">
-                          {member.full_name || member.email?.split("@")[0] || "Unknown"}
-                        </span>
-                        {member.is_owner && (
-                          <Crown className="h-3 w-3 text-amber-500 shrink-0" />
-                        )}
-                      </div>
-                      <span className="text-[12px] text-gray-400 truncate block">{member.email}</span>
-                    </div>
-                  </div>
-
-                  {/* Role */}
-                  <span className="text-[12px] text-gray-500 hidden sm:block">
-                    {member.is_owner ? "Owner" : (member.role || member.user_type || "Member")}
-                  </span>
-
-                  {/* Joined */}
-                  <span className="text-[12px] text-gray-400 hidden md:block">
-                    {formatDate(member.joined_at) || "—"}
-                  </span>
-
-                  {/* Actions */}
-                  <div className="flex justify-end">
-                    {canManageTeam && !member.is_owner && member.user_id !== authUser?.id && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <button className="h-7 w-7 flex items-center justify-center rounded-md text-gray-300 opacity-0 group-hover:opacity-100 hover:text-gray-500 hover:bg-gray-100 transition-all">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-36">
-                          <DropdownMenuItem
-                            className="text-red-600 focus:text-red-600 focus:bg-red-50 text-[13px]"
-                            onClick={() => handleRemoveMember(member.id)}
-                            disabled={actionLoading === member.id}
-                          >
-                            <Trash2 className="h-3.5 w-3.5 mr-2" />
-                            Remove
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </PageContent>

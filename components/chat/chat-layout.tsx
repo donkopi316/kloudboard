@@ -319,11 +319,10 @@ export function ChatLayout({
     }
   }, [selectedChannelId, projectId]);
 
-  // Mark inbox items as read when opening a channel
-  useEffect(() => {
-    if (!selectedChannelId || !projectId || !userId) return;
-
-    const markChannelRead = async () => {
+  // Mark the active channel's inbox items as read.
+  const markChannelRead = useCallback(
+    async (channelId: string) => {
+      if (!channelId || !projectId || !userId) return;
       try {
         const supabaseClient = createClient();
         const { data: items } = await supabaseClient
@@ -331,17 +330,27 @@ export function ChatLayout({
           .select("id")
           .eq("user_id", userId)
           .eq("project_id", projectId)
-          .eq("channel_id", selectedChannelId)
+          .eq("channel_id", channelId)
           .eq("read", false);
 
-        if (!items || items.length === 0) return;
+        if (!items || items.length === 0) {
+          // Even with no inbox rows, ensure the local unread badge is clear.
+          setChannels((prev) =>
+            prev.map((ch) =>
+              ch.id === channelId && ch.unread_count
+                ? { ...ch, unread_count: 0 }
+                : ch
+            )
+          );
+          return;
+        }
 
         const itemIds = items.map((i: any) => i.id);
 
         // Optimistically clear the unread count for this channel
         setChannels((prev) =>
           prev.map((ch) =>
-            ch.id === selectedChannelId ? { ...ch, unread_count: 0 } : ch
+            ch.id === channelId ? { ...ch, unread_count: 0 } : ch
           )
         );
 
@@ -353,10 +362,37 @@ export function ChatLayout({
       } catch {
         // best-effort
       }
-    };
+    },
+    [projectId, userId]
+  );
 
-    markChannelRead();
-  }, [selectedChannelId, projectId, userId]);
+  // Mark inbox items as read when opening a channel
+  useEffect(() => {
+    if (!selectedChannelId) return;
+    markChannelRead(selectedChannelId);
+  }, [selectedChannelId, markChannelRead]);
+
+  // Mark the active channel as read whenever the tab regains focus.
+  // Without this, notifications received while the tab was hidden stay
+  // marked unread until the user clicks around or refreshes.
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (!selectedChannelId) return;
+      markChannelRead(selectedChannelId);
+    };
+    const onFocus = () => {
+      if (!selectedChannelId) return;
+      markChannelRead(selectedChannelId);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [selectedChannelId, markChannelRead]);
 
   useEffect(() => {
     setActiveChatChannelId(selectedChannelId);
@@ -531,6 +567,7 @@ export function ChatLayout({
           isOnline={isOnline}
           getUserPresence={getUserPresence}
           can={can}
+          channelPermissions={channelPermissions}
           dmAccessMode={dmAccessMode}
           dmAllowedMemberIds={dmAllowedMemberIds}
         />
@@ -559,6 +596,7 @@ export function ChatLayout({
           isOnline={isOnline}
           getUserPresence={getUserPresence}
           can={can}
+          channelPermissions={channelPermissions}
           dmAccessMode={dmAccessMode}
           dmAllowedMemberIds={dmAllowedMemberIds}
         />

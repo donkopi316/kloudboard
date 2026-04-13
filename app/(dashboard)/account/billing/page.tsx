@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Calendar, Users, Eye, ExternalLink, HardDrive, Sparkles, FolderOpen } from "lucide-react";
+import { Calendar, Users, Eye, ExternalLink, HardDrive, Sparkles, FolderOpen, ArrowRight } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { BillingSkeleton } from "@/components/skeletons/account-skeleton";
 import { PRICING, PLAN_LIMITS } from "@/lib/pricing";
@@ -61,7 +61,9 @@ export default function BillingPage() {
         <div className="flex items-center justify-between px-6 py-5">
           <div>
             <div className="flex items-center gap-2.5">
-              <h2 className="text-sm font-semibold text-gray-900">Current Plan</h2>
+              <h2 className="text-sm font-semibold text-gray-900">
+                {isActive ? "Pro Plan" : "Free Plan"}
+              </h2>
               {isActive && (
                 <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60">
                   Active
@@ -79,9 +81,9 @@ export default function BillingPage() {
               )}
             </div>
             <p className="text-[13px] text-gray-400 mt-0.5">
-              {isActive && planType === "monthly" && "Pro Plan — billed monthly per seat"}
-              {isActive && planType === "annual" && "Pro Plan — billed annually per seat"}
-              {!isActive && billingData?.isWithinFreeTier && `Free tier — up to ${freeSeats} members included`}
+              {isActive && planType === "monthly" && "Billed monthly per seat"}
+              {isActive && planType === "annual" && "Billed annually per seat"}
+              {!isActive && billingData?.isWithinFreeTier && `Up to ${freeSeats} members included — upgrade for more seats, storage and AI credits`}
               {!isActive && !billingData?.isWithinFreeTier && "You need a Pro subscription to add more members"}
             </p>
           </div>
@@ -95,21 +97,30 @@ export default function BillingPage() {
           </div>
         </div>
         <div className="border-t border-[#E4E7EB] bg-gray-50/50 px-6 py-3 flex items-center gap-2">
-          <Button
-            size="sm"
-            className="text-xs h-8 bg-gray-900 text-white hover:bg-gray-800"
-            onClick={() => {
-              if (isActive) {
+          {isActive ? (
+            <Button
+              size="sm"
+              className="text-xs h-8 bg-gray-900 text-white hover:bg-gray-800"
+              onClick={() => {
                 posthog.capture("billing_portal_opened", { plan_type: planType });
                 openCustomerPortal().catch(() => {});
-              } else {
+              }}
+            >
+              Manage Plan
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              className="h-9 px-4 text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 gap-1.5 shadow-sm"
+              onClick={() => {
                 posthog.capture("upgrade_plan_clicked", { source: "billing_page", is_within_free_tier: billingData?.isWithinFreeTier });
                 router.push("/pricing");
-              }
-            }}
-          >
-            {isActive ? "Manage Plan" : billingData?.isWithinFreeTier ? "View Plans" : "Subscribe Now"}
-          </Button>
+              }}
+            >
+              Upgrade to Pro
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
+          )}
           {isActive && (
             <Button
               variant="ghost"

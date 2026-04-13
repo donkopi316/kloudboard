@@ -41,6 +41,7 @@ interface RoomHeaderProps {
   projectId?: string;
   globalCan?: (key: string) => boolean;
   mobileMenuTrigger?: React.ReactNode;
+  channelCan?: (key: string) => boolean;
 }
 
 export function RoomHeader({
@@ -54,10 +55,16 @@ export function RoomHeader({
   projectId = '',
   globalCan = () => true,
   mobileMenuTrigger,
+  channelCan,
 }: RoomHeaderProps) {
+  const canManageChannel = isOwner || channelCan?.('chat_manage_channels') === true;
   const [infoModalOpen, setInfoModalOpen] = useState(false);
   const [infoModalTab, setInfoModalTab] = useState<"about" | "members" | "permissions">("about");
-  const [starred, setStarred] = useState(false);
+  // Derive starred state from the channel.members prop (same source of truth as
+  // the sidebar). Avoids a separate fetch and keeps the header in sync whenever
+  // the parent refetches the channel list.
+  const currentMembership = channel.members.find((m: any) => m.user_id === userId);
+  const [starred, setStarred] = useState<boolean>(currentMembership?.is_starred === true);
   const [starLoading, setStarLoading] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -67,56 +74,12 @@ export function RoomHeader({
   const isDM = channel.type === 'dm';
   const isGeneral = channel.type === 'general';
 
+  // Sync local starred state whenever the channel membership data changes
+  // (e.g. after starring/unstarring from the sidebar context menu).
   useEffect(() => {
-    async function loadStarredState() {
-      try {
-        const CACHE_KEY = 'channel_members_is_starred_exists';
-        const cachedValue = typeof window !== 'undefined' ? localStorage.getItem(CACHE_KEY) : null;
-
-        if (cachedValue === 'false') {
-          setStarred(false);
-          return;
-        }
-
-        const { data, error } = await supabase
-          .from("channel_members")
-          .select("is_starred")
-          .eq("channel_id", channel.id)
-          .eq("user_id", userId)
-          .maybeSingle();
-
-        if (error) {
-          const tableOrColumnMissing =
-            error.code === 'PGRST116' ||
-            error.code === 'PGRST205' ||
-            error.code === '42P01' ||
-            error.message?.includes('column') ||
-            error.message?.includes('406') ||
-            error.message?.includes('does not exist') ||
-            error.message?.includes('Could not find the table');
-          if (tableOrColumnMissing) {
-            if (typeof window !== 'undefined') {
-              localStorage.setItem(CACHE_KEY, 'false');
-            }
-            setStarred(false);
-            return;
-          }
-          throw error;
-        }
-
-        if (data) {
-          setStarred(data.is_starred || false);
-          if (typeof window !== 'undefined') {
-            localStorage.setItem(CACHE_KEY, 'true');
-          }
-        }
-      } catch (error) {
-        console.warn("Error loading starred state:", error);
-        setStarred(false);
-      }
-    }
-    loadStarredState();
-  }, [channel.id, userId, supabase]);
+    const membership = channel.members.find((m: any) => m.user_id === userId);
+    setStarred(membership?.is_starred === true);
+  }, [channel.members, userId]);
 
   const handleToggleStar = async () => {
     setStarLoading(true);
@@ -309,7 +272,7 @@ export function RoomHeader({
                 <Star className={`h-4 w-4 mr-2 ${starred ? 'fill-yellow-400 text-yellow-400' : ''}`} />
                 {starred ? 'Unfavorite' : 'Favorite'}
               </DropdownMenuItem>
-              {isOwner && (
+              {canManageChannel && !isGeneral && (
                 <DropdownMenuItem
                   className="text-red-600 focus:text-red-600 focus:bg-red-50"
                   onClick={() => setDeleteOpen(true)}

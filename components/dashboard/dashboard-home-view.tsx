@@ -239,99 +239,119 @@ export function DashboardHomeView({
                 connectedPlatforms={connectedPlatforms}
                 socialConnections={connections}
                 latestStatsByConnection={stats}
+                toolbarActions={
+                  <>
+                    {onConnectPlatform && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 gap-1.5 text-xs text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                        onClick={onConnectPlatform}
+                      >
+                        <Settings className="h-3.5 w-3.5" />
+                        Manage
+                      </Button>
+                    )}
+                    <Link
+                      href="/analytics"
+                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+                    >
+                      View all
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                    </Link>
+                    <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden />
+                  </>
+                }
               />
             </div>
           )}
 
           {/* Channel Breakdown */}
           {hasConnections && !socialLoading && connections.length > 0 && (
-            <div className="border-t border-gray-100">
-              <div className="px-6 py-3 flex items-center justify-between gap-3">
-                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Channel Breakdown</h3>
-                <div className="flex items-center gap-3 shrink-0">
-                  {onConnectPlatform && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 gap-1.5 text-xs text-gray-500 hover:text-gray-900"
-                      onClick={onConnectPlatform}
-                    >
-                      <Settings className="h-3.5 w-3.5" />
-                      Manage Channels
-                    </Button>
-                  )}
-                  <Link
-                    href="/analytics"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-gray-900 transition-colors"
-                  >
-                    View all
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-                  </Link>
+            <div className="border-t border-gray-100 bg-gray-50/40">
+              <div className="px-6 pt-4 pb-2 flex items-center gap-2">
+                <h3 className="text-[11px] font-semibold text-gray-500 uppercase tracking-[0.08em]">
+                  Channel Breakdown
+                </h3>
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-gray-200/70 text-[10px] font-semibold text-gray-600 tabular-nums">
+                  {connections.length}
+                </span>
+              </div>
+
+              {/* Column headers */}
+              <div className="px-6 pb-1.5 flex items-center gap-4">
+                <div className="w-[200px] shrink-0">
+                  <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">Channel</span>
+                </div>
+                <div className="flex-1 grid grid-cols-4 gap-4">
+                  {(["Followers", "Content", "Views", "Revenue"]).map((label) => (
+                    <span key={label} className="text-[10px] font-medium text-gray-400 uppercase tracking-wider text-right">
+                      {label}
+                    </span>
+                  ))}
                 </div>
               </div>
-              <div className="divide-y divide-gray-100">
+
+              <div className="px-3 pb-3 space-y-0.5">
                 {connections.map((connection) => {
                   const stat = stats[connection.id];
                   const platform = connection.platform as SocialPlatform;
+                  const platformColor = PLATFORM_COLORS[platform];
                   return (
                     <div
                       key={connection.id}
-                      className="px-6 py-2.5 flex items-center gap-4"
+                      className="group px-3 py-2.5 flex items-center gap-4 rounded-lg hover:bg-white hover:shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all"
                     >
-                      <div className="flex items-center gap-3 min-w-0 w-[180px] shrink-0">
-                        {connection.platform_avatar_url ? (
-                          <img
-                            src={connection.platform_avatar_url}
-                            alt={connection.platform_username || platformNames[platform]}
-                            width={24}
-                            height={24}
-                            className="h-6 w-6 rounded-full object-cover shrink-0"
-                          />
-                        ) : (
+                      <div className="flex items-center gap-3 min-w-0 w-[200px] shrink-0">
+                        <div className="relative shrink-0">
+                          {connection.platform_avatar_url ? (
+                            <img
+                              src={connection.platform_avatar_url}
+                              alt={connection.platform_username || platformNames[platform]}
+                              width={32}
+                              height={32}
+                              className="h-8 w-8 rounded-full object-cover ring-1 ring-gray-200/80"
+                            />
+                          ) : (
+                            <div
+                              className="h-8 w-8 rounded-full flex items-center justify-center text-white text-[11px] font-semibold ring-1 ring-gray-200/80"
+                              style={{ backgroundColor: platformColor }}
+                            >
+                              {platformNames[platform]?.[0] || "?"}
+                            </div>
+                          )}
                           <span
-                            className="h-2.5 w-2.5 rounded-full block shrink-0"
-                            style={{ backgroundColor: PLATFORM_COLORS[platform] }}
+                            className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-gray-50 group-hover:ring-white transition-colors"
+                            style={{ backgroundColor: platformColor }}
+                            aria-hidden
                           />
-                        )}
+                        </div>
                         <div className="min-w-0">
-                          <p className="text-sm font-medium text-gray-900 truncate">
+                          <p className="text-[13px] font-semibold text-gray-900 truncate leading-tight">
                             {connection.platform_username || platformNames[platform]}
                           </p>
-                          <p className="text-[11px] text-gray-400">{platformNames[platform]}</p>
+                          <p className="text-[11px] text-gray-400 leading-tight mt-0.5">{platformNames[platform]}</p>
                         </div>
                       </div>
                       <div className="flex-1 grid grid-cols-4 gap-4">
-                        <div>
-                          <p className="text-sm font-semibold text-gray-900">{formatNumber(stat?.subscribers_count || 0)}</p>
-                          <p className="text-xs text-gray-400">Followers</p>
-                        </div>
-                        <div>
-                          <p className="text-sm font-semibold text-gray-900">{formatNumber(stat?.total_videos || 0)}</p>
-                          <p className="text-xs text-gray-400">{PLATFORM_CONFIGS[platform]?.contentLabel || 'Posts'}</p>
-                        </div>
-                        <div>
-                          {PLATFORM_CONFIGS[platform]?.hasViews !== false ? (
-                            <>
-                              <p className="text-sm font-semibold text-gray-900">{formatNumber(stat?.total_views || 0)}</p>
-                              <p className="text-xs text-gray-400">{PLATFORM_CONFIGS[platform]?.viewsLabel || 'Views'}</p>
-                            </>
-                          ) : platform === 'tiktok' ? (
-                            <>
-                              <p className="text-sm font-semibold text-gray-900">{formatNumber(stat?.likes_count || 0)}</p>
-                              <p className="text-xs text-gray-400">Likes</p>
-                            </>
-                          ) : (
-                            <>
-                              <p className="text-sm font-semibold text-gray-900">—</p>
-                              <p className="text-xs text-gray-400">Views</p>
-                            </>
-                          )}
-                        </div>
-                        <div>
+                        <p className="text-sm font-semibold text-gray-900 text-right tabular-nums">
+                          {formatNumber(stat?.subscribers_count || 0)}
+                        </p>
+                        <p className="text-sm font-semibold text-gray-900 text-right tabular-nums">
+                          {formatNumber(stat?.total_videos || 0)}
+                        </p>
+                        <p className="text-sm font-semibold text-gray-900 text-right tabular-nums">
+                          {PLATFORM_CONFIGS[platform]?.hasViews !== false
+                            ? formatNumber(stat?.total_views || 0)
+                            : platform === "tiktok"
+                              ? formatNumber(stat?.likes_count || 0)
+                              : "—"}
+                        </p>
+                        <div className="text-right">
                           {PLATFORM_CONFIGS[platform]?.revenueIsEstimated ? (
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <p className="text-sm font-semibold text-gray-900 cursor-help underline decoration-dotted decoration-gray-300">
+                                <p className="text-sm font-semibold text-gray-900 cursor-help underline decoration-dotted decoration-gray-300 tabular-nums">
                                   {formatRevenue(stat?.estimated_revenue || 0)}
                                 </p>
                               </TooltipTrigger>
@@ -340,11 +360,10 @@ export function DashboardHomeView({
                               </TooltipContent>
                             </Tooltip>
                           ) : (
-                            <p className="text-sm font-semibold text-gray-900">
+                            <p className="text-sm font-semibold text-gray-900 tabular-nums">
                               {formatRevenue(stat?.estimated_revenue || 0)}
                             </p>
                           )}
-                          <p className="text-xs text-gray-400">Revenue</p>
                         </div>
                       </div>
                     </div>

@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Upload, FolderPlus } from "lucide-react";
+import { FolderPlus, FileUp, FolderUp, FileText, MessageCircle } from "lucide-react";
 import { DriveFile, ViewMode } from "@/lib/types/drive.types";
 import { DriveGridView } from "./drive-grid-view";
 import { DriveListView } from "./drive-list-view";
@@ -14,12 +14,15 @@ interface DriveContentProps {
   files: DriveFile[];
   viewMode: ViewMode;
   selectedItems: Set<string>;
-  onSelectItem: (id: string) => void;
+  onSelectItem: (id: string, shiftKey?: boolean) => void;
   onSelectAll: () => void;
   onOpenFolder: (folder: DriveFile) => void;
   onPreviewFile: (file: DriveFile) => void;
   onReviewFile?: (file: DriveFile) => void;
   onUpload?: () => void;
+  onUploadFolder?: () => void;
+  onUploadForReview?: () => void;
+  onCreateDocument?: () => void;
   onCreateFolder?: () => void;
   onDownload?: (file: DriveFile) => void;
   onRename?: (file: DriveFile) => void;
@@ -49,12 +52,18 @@ function BackgroundContextMenu({
   position,
   onClose,
   onUpload,
+  onUploadFolder,
+  onUploadForReview,
   onCreateFolder,
+  onCreateDocument,
 }: {
   position: ContextMenuState;
   onClose: () => void;
   onUpload?: () => void;
+  onUploadFolder?: () => void;
+  onUploadForReview?: () => void;
   onCreateFolder?: () => void;
+  onCreateDocument?: () => void;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -92,34 +101,58 @@ function BackgroundContextMenu({
     }
   }, [position]);
 
-  const hasItems = onUpload || onCreateFolder;
+  const hasItems =
+    onUpload || onUploadFolder || onUploadForReview || onCreateFolder || onCreateDocument;
   if (!hasItems) return null;
+
+  const Item = ({
+    icon: Icon,
+    iconClassName = "text-gray-500",
+    label,
+    onClick,
+  }: {
+    icon: typeof FolderPlus;
+    iconClassName?: string;
+    label: string;
+    onClick: () => void;
+  }) => (
+    <button
+      type="button"
+      className="flex w-full items-center gap-3 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
+      onClick={() => { onClose(); onClick(); }}
+    >
+      <Icon className={`h-4 w-4 ${iconClassName}`} />
+      {label}
+    </button>
+  );
+
+  const showUploadGroup = onUpload || onUploadFolder;
+  const showCreateGroup = onCreateDocument || onUploadForReview;
 
   return createPortal(
     <div
       ref={menuRef}
-      className="fixed z-50 min-w-[160px] rounded-md border border-[#E4E7EB] bg-white py-1 shadow-md animate-in fade-in-0 zoom-in-95"
+      className="fixed z-50 min-w-[200px] rounded-md border border-[#E4E7EB] bg-white py-1 shadow-md animate-in fade-in-0 zoom-in-95"
       style={{ left: position.x, top: position.y }}
     >
-      {onUpload && (
-        <button
-          type="button"
-          className="flex w-full items-center gap-2 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
-          onClick={() => { onClose(); onUpload(); }}
-        >
-          <Upload className="h-4 w-4 text-gray-500" />
-          Upload File
-        </button>
-      )}
       {onCreateFolder && (
-        <button
-          type="button"
-          className="flex w-full items-center gap-2 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
-          onClick={() => { onClose(); onCreateFolder(); }}
-        >
-          <FolderPlus className="h-4 w-4 text-gray-500" />
-          New Folder
-        </button>
+        <Item icon={FolderPlus} label="New folder" onClick={onCreateFolder} />
+      )}
+      {showUploadGroup && onCreateFolder && (
+        <div className="my-1 h-px bg-gray-100" />
+      )}
+      {onUpload && <Item icon={FileUp} label="File upload" onClick={onUpload} />}
+      {onUploadFolder && (
+        <Item icon={FolderUp} label="Folder upload" onClick={onUploadFolder} />
+      )}
+      {showCreateGroup && (showUploadGroup || onCreateFolder) && (
+        <div className="my-1 h-px bg-gray-100" />
+      )}
+      {onCreateDocument && (
+        <Item icon={FileText} iconClassName="text-blue-500" label="Document" onClick={onCreateDocument} />
+      )}
+      {onUploadForReview && (
+        <Item icon={MessageCircle} label="Review asset" onClick={onUploadForReview} />
       )}
     </div>,
     document.body,
@@ -137,6 +170,9 @@ export function DriveContent({
   onPreviewFile,
   onReviewFile,
   onUpload,
+  onUploadFolder,
+  onUploadForReview,
+  onCreateDocument,
   onCreateFolder,
   onDownload,
   onRename,
@@ -161,7 +197,7 @@ export function DriveContent({
    *  marked as a drive item. */
   const handleContextMenu = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      if (!onUpload && !onCreateFolder) return;
+      if (!onUpload && !onUploadFolder && !onUploadForReview && !onCreateFolder && !onCreateDocument) return;
       // Walk up from the click target to the container — if we hit an
       // element marked [data-drive-item] it means the user clicked on
       // a file/folder, so we let the row's own context menu handle it.
@@ -171,9 +207,15 @@ export function DriveContent({
         el = el.parentElement;
       }
       e.preventDefault();
+      // Dismiss any open Radix dropdown (e.g. the toolbar's "+ New" menu)
+      // before opening the background context menu, so the two are never
+      // visible at the same time.
+      if (typeof document !== "undefined") {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      }
       setBgMenu({ x: e.clientX, y: e.clientY });
     },
-    [onUpload, onCreateFolder],
+    [onUpload, onUploadFolder, onUploadForReview, onCreateFolder, onCreateDocument],
   );
 
   if (files.length === 0) {
@@ -187,7 +229,10 @@ export function DriveContent({
             position={bgMenu}
             onClose={closeBgMenu}
             onUpload={onUpload}
+            onUploadFolder={onUploadFolder}
+            onUploadForReview={onUploadForReview}
             onCreateFolder={onCreateFolder}
+            onCreateDocument={onCreateDocument}
           />
         )}
         <div className="flex-1 flex items-center justify-center">
@@ -211,7 +256,10 @@ export function DriveContent({
           position={bgMenu}
           onClose={closeBgMenu}
           onUpload={onUpload}
+          onUploadFolder={onUploadFolder}
+          onUploadForReview={onUploadForReview}
           onCreateFolder={onCreateFolder}
+          onCreateDocument={onCreateDocument}
         />
       )}
       {viewMode === "grid" ? (

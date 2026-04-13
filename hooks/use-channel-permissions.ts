@@ -38,6 +38,8 @@ interface UseChannelPermissionsOptions {
   globalCan: (key: ChannelPermissionKey) => boolean;
   /** Per-channel overrides for the current user (e.g. from project_members.permissions.channel_permissions). When set, these are applied so the chat UI reflects modal settings. */
   memberChannelOverrides?: ChannelMemberPermissions | null;
+  /** When true, all channel permission checks short-circuit to allow. DMs are always fully permitted for participants. */
+  isDM?: boolean;
 }
 
 interface UseChannelPermissionsResult {
@@ -58,6 +60,7 @@ export function useChannelPermissions({
   isOwner,
   globalCan,
   memberChannelOverrides = null,
+  isDM = false,
 }: UseChannelPermissionsOptions): UseChannelPermissionsResult {
   const [memberOverrides, setMemberOverrides] = useState<ChannelMemberPermissionRow[]>([]);
   const [channelDefaults, setChannelDefaults] = useState<ChannelMemberPermissions | null>(null);
@@ -145,12 +148,15 @@ export function useChannelPermissions({
 
   const channelCan = useCallback(
     (key: string): boolean => {
+      // DMs are always fully permitted — there is no concept of restricted access
+      // in a 1:1 conversation between two participants.
+      if (isDM) return true;
       if (isOwner) return true;
       const k = key as ChannelPermissionKey;
       if (resolved && k in resolved) return resolved[k];
       return globalCan(k);
     },
-    [isOwner, resolved, globalCan]
+    [isDM, isOwner, resolved, globalCan]
   );
 
   const updateMemberPermission = useCallback(

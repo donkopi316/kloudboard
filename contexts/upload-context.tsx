@@ -14,6 +14,7 @@ export interface UploadItem {
   projectId: string;
   parentId: string | null;
   videoId?: string;
+  forReview?: boolean;
   progress: number;
   status: "pending" | "uploading" | "complete" | "error";
   error?: string;
@@ -26,7 +27,7 @@ interface UploadContextType {
     files: File[],
     projectId: string,
     parentId: string | null,
-    options?: { videoId?: string },
+    options?: { videoId?: string; forReview?: boolean },
   ) => void;
   retryFailed: () => void;
   retryUpload: (id: string) => void;
@@ -94,10 +95,11 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
     files: File[],
     projectId: string,
     parentId: string | null,
-    options?: { videoId?: string },
+    options?: { videoId?: string; forReview?: boolean },
   ) => {
     const newUploads: UploadItem[] = [];
     const videoId = options?.videoId;
+    const forReview = options?.forReview;
 
     for (const file of files) {
       const fileKey = `${projectId}-${parentId}-${videoId ?? "none"}-${file.name}-${file.size}-${file.lastModified}`;
@@ -111,6 +113,7 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
         projectId,
         parentId,
         videoId,
+        forReview,
         progress: 0,
         status: "pending",
       });
@@ -137,6 +140,7 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
     controllersRef.current.set(pendingUpload.id, controller);
 
     let multipartState: { uploadId: string; storagePath: string } | null = null;
+    let createdFileId: string | undefined;
 
     try {
       let token: string | null = getAccessToken();
@@ -250,6 +254,12 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
           throw new Error(errorData.error || "Upload failed");
         }
 
+        try {
+          const completeData = await completeResponse.json();
+          if (completeData?.id) createdFileId = String(completeData.id);
+          else if (completeData?.file?.id) createdFileId = String(completeData.file.id);
+        } catch { /* ignore */ }
+
         multipartState = null;
       } else {
         // ── Single-part upload: one presigned PUT ───────────────────────
@@ -332,6 +342,12 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
           if (errorData.code === "STORAGE_LIMIT_EXCEEDED") throw new Error("Storage limit reached");
           throw new Error(errorData.error || "Upload failed");
         }
+
+        try {
+          const finalizeData = await finalizeResponse.json();
+          if (finalizeData?.id) createdFileId = String(finalizeData.id);
+          else if (finalizeData?.file?.id) createdFileId = String(finalizeData.file.id);
+        } catch { /* ignore */ }
       }
 
       // Board card attachments: create the video_attachments row only after the Drive object exists.
@@ -418,6 +434,8 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
               projectId: pendingUpload.projectId,
               parentId: pendingUpload.parentId,
               videoId: pendingUpload.videoId,
+              forReview: pendingUpload.forReview,
+              fileId: createdFileId,
               storagePath,
               fileName: pendingUpload.file.name,
               fileSize: pendingUpload.file.size,

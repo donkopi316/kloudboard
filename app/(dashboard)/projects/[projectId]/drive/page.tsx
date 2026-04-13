@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useSearchParams } from "next/navigation";
-import { HardDrive, Search, FolderInput } from "lucide-react";
+import { HardDrive, Search, FolderInput, Upload as UploadIcon } from "lucide-react";
 import { DriveContentSkeleton } from "@/components/skeletons/drive-skeleton";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -18,7 +18,7 @@ import { CreateDocumentModal } from "@/components/drive/create-document-modal";
 import { RenameModal } from "@/components/drive/rename-modal";
 import { FilePreviewModal } from "@/components/drive/file-preview-modal";
 // ReviewViewer now at dedicated route: /projects/[projectId]/drive/review/[fileId]
-import { isDriveFileReviewable } from "@/lib/utils/file-types";
+import { isDriveFileReviewable, isOfficeDocument, resolveDriveFileMimeType } from "@/lib/utils/file-types";
 import { FolderPermissionsDialog } from "@/components/drive/folder-permissions-dialog";
 import { StorageDetailsPopover } from "@/components/drive/storage-details-popover";
 import { StorageLimitBanner, StorageBlockedModal } from "@/components/storage";
@@ -127,34 +127,109 @@ export default function ProjectDrivePage() {
   const { isUploading, completedCount } = useProjectUploads(projectId);
   const uploadContext = useUploadContext();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+  const reviewInputRef = useRef<HTMLInputElement>(null);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const dragCounterRef = useRef(0);
+  const lastSelectedIdRef = useRef<string | null>(null);
+
+  const filterValidFiles = useCallback(
+    (rawFiles: FileList | File[]) => {
+      const valid: File[] = [];
+      for (const file of Array.from(rawFiles)) {
+        if (isFileTooLarge(file, MAX_FILE_SIZE_BYTES)) {
+          toast({
+            title: "File too large",
+            description: `${file.name} exceeds the maximum size of ${formatMaxFileSize()}`,
+            variant: "destructive",
+          });
+          continue;
+        }
+        valid.push(file);
+      }
+      return valid;
+    },
+    [toast],
+  );
 
   const handleDirectUpload = useCallback(() => {
     fileInputRef.current?.click();
   }, []);
 
+  const handleUploadFolder = useCallback(() => {
+    folderInputRef.current?.click();
+  }, []);
+
+  const handleUploadForReview = useCallback(() => {
+    reviewInputRef.current?.click();
+  }, []);
+
   const handleFileInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = e.target.files;
     if (!selectedFiles?.length) return;
-
-    const validFiles: File[] = [];
-    for (const file of Array.from(selectedFiles)) {
-      if (isFileTooLarge(file, MAX_FILE_SIZE_BYTES)) {
-        toast({
-          title: "File too large",
-          description: `${file.name} exceeds the maximum size of ${formatMaxFileSize()}`,
-          variant: "destructive",
-        });
-        continue;
-      }
-      validFiles.push(file);
-    }
-
+    const validFiles = filterValidFiles(selectedFiles);
     if (validFiles.length > 0) {
       uploadContext.addUploads(validFiles, projectId, currentFolder);
     }
-
     e.target.value = "";
-  }, [projectId, currentFolder, uploadContext, toast]);
+  }, [projectId, currentFolder, uploadContext, filterValidFiles]);
+
+  const handleFolderInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = e.target.files;
+    if (!selectedFiles?.length) return;
+    const validFiles = filterValidFiles(selectedFiles);
+    if (validFiles.length > 0) {
+      uploadContext.addUploads(validFiles, projectId, currentFolder);
+    }
+    e.target.value = "";
+  }, [projectId, currentFolder, uploadContext, filterValidFiles]);
+
+  const handleReviewInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = e.target.files;
+    if (!selectedFiles?.length) return;
+    const validFiles = filterValidFiles(selectedFiles);
+    if (validFiles.length > 0) {
+      uploadContext.addUploads(validFiles, projectId, currentFolder, { forReview: true });
+    }
+    e.target.value = "";
+  }, [projectId, currentFolder, uploadContext, filterValidFiles]);
+
+  // Drag-and-drop file upload onto the canvas. Only react to OS file drags,
+  // not internal row-drag moves which carry text/plain payloads.
+  const dragHasFiles = (e: React.DragEvent) =>
+    Array.from(e.dataTransfer.types ?? []).includes("Files");
+
+  const handleCanvasDragEnter = useCallback((e: React.DragEvent) => {
+    if (!effectiveCanUpload || !dragHasFiles(e)) return;
+    e.preventDefault();
+    dragCounterRef.current += 1;
+    setIsDraggingFiles(true);
+  }, [effectiveCanUpload]);
+
+  const handleCanvasDragOver = useCallback((e: React.DragEvent) => {
+    if (!dragHasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  }, []);
+
+  const handleCanvasDragLeave = useCallback((e: React.DragEvent) => {
+    if (!dragHasFiles(e)) return;
+    e.preventDefault();
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+    if (dragCounterRef.current === 0) setIsDraggingFiles(false);
+  }, []);
+
+  const handleCanvasDrop = useCallback((e: React.DragEvent) => {
+    if (!dragHasFiles(e)) return;
+    e.preventDefault();
+    dragCounterRef.current = 0;
+    setIsDraggingFiles(false);
+    if (!effectiveCanUpload) return;
+    const validFiles = filterValidFiles(e.dataTransfer.files);
+    if (validFiles.length > 0) {
+      uploadContext.addUploads(validFiles, projectId, currentFolder);
+    }
+  }, [projectId, currentFolder, uploadContext, filterValidFiles, effectiveCanUpload]);
 
   const prevCompletedCountRef = useRef(0);
   const prevIsUploadingRef = useRef(false);
@@ -458,7 +533,24 @@ export default function ProjectDrivePage() {
     }
   }, [searchParams, projectId, router]);
 
-  const handleSelectItem = (id: string) => {
+  const handleSelectItem = (id: string, shiftKey?: boolean) => {
+    // Shift-click: select the contiguous range from the last-clicked item to this one
+    // (using the currently visible/filtered ordering).
+    if (shiftKey && lastSelectedIdRef.current && lastSelectedIdRef.current !== id) {
+      const ids = filteredFiles.map((f) => f.id);
+      const fromIdx = ids.indexOf(lastSelectedIdRef.current);
+      const toIdx = ids.indexOf(id);
+      if (fromIdx >= 0 && toIdx >= 0) {
+        const [start, end] = fromIdx < toIdx ? [fromIdx, toIdx] : [toIdx, fromIdx];
+        const range = ids.slice(start, end + 1);
+        const newSelected = new Set(selectedItems);
+        for (const rangeId of range) newSelected.add(rangeId);
+        setSelectedItems(newSelected);
+        lastSelectedIdRef.current = id;
+        return;
+      }
+    }
+
     const newSelected = new Set(selectedItems);
     if (newSelected.has(id)) {
       newSelected.delete(id);
@@ -466,6 +558,7 @@ export default function ProjectDrivePage() {
       newSelected.add(id);
     }
     setSelectedItems(newSelected);
+    lastSelectedIdRef.current = id;
   };
 
   const handleSelectAll = () => {
@@ -478,7 +571,35 @@ export default function ProjectDrivePage() {
 
   const handleClearSelection = () => {
     setSelectedItems(new Set());
+    lastSelectedIdRef.current = null;
   };
+
+  // Escape clears file selection. Skip when the user is typing in an input,
+  // when a modal is open, or when the doc viewer/etc. is in focus.
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (selectedItems.size === 0) return;
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+      }
+      // Don't fight any open Radix dialog/dropdown — they handle Escape themselves.
+      if (document.querySelector('[role="dialog"][data-state="open"]')) return;
+      setSelectedItems(new Set());
+      lastSelectedIdRef.current = null;
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [selectedItems.size]);
 
   const handleOpenFolder = (folder: DriveFile) => {
     if (folder.type !== "folder") return;
@@ -517,6 +638,14 @@ export default function ProjectDrivePage() {
       "application/kloudboard."
     );
     if (isKloudboardDoc) {
+      router.push(`/projects/${projectId}/drive/doc/${file.id}`);
+      return;
+    }
+
+    // Office binaries (.docx/.xlsx/.pptx etc.) — open in our doc page, which
+    // detects Office mimes and renders Microsoft's Office Online Viewer.
+    const resolvedMime = resolveDriveFileMimeType(file.name, file.mime_type || file.mimeType);
+    if (isOfficeDocument(resolvedMime)) {
       router.push(`/projects/${projectId}/drive/doc/${file.id}`);
       return;
     }
@@ -602,9 +731,16 @@ export default function ProjectDrivePage() {
 
   useEffect(() => {
     const handleUploadComplete = (event: CustomEvent) => {
-      const { projectId: uploadProjectId, parentId } = event.detail;
+      const { projectId: uploadProjectId, parentId, forReview, fileId } = event.detail;
 
       if (uploadProjectId !== projectId) return;
+
+      // "Review asset" upload — auto-open the annotation viewer for the new file.
+      if (forReview && fileId) {
+        router.push(`/projects/${projectId}/drive/review/${fileId}`);
+        return;
+      }
+
       if (currentFolder && parentId !== currentFolder) {
         console.log('[Drive] Upload completed in different folder, skipping refresh');
         return;
@@ -639,7 +775,7 @@ export default function ProjectDrivePage() {
         }
       };
     }
-  }, [projectId, currentFolder, fetchFiles, refreshQuota]);
+  }, [projectId, currentFolder, fetchFiles, refreshQuota, router]);
 
   const handleFolderCreated = () => {
     setCreateFolderModalOpen(false);
@@ -1334,7 +1470,13 @@ export default function ProjectDrivePage() {
               onDropToRoot={effectiveCanManageFolders ? handleDropToRoot : undefined}
               onDropToTrash={effectiveCanDeleteFiles ? handleTrashDrop : undefined}
             />
-            <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
+            <main
+              className="relative flex-1 min-w-0 flex flex-col overflow-hidden"
+              onDragEnter={handleCanvasDragEnter}
+              onDragOver={handleCanvasDragOver}
+              onDragLeave={handleCanvasDragLeave}
+              onDrop={handleCanvasDrop}
+            >
               {!isGuest && quota && !bannerDismissed && warningLevel !== "ok" && (
                 <StorageLimitBanner
                   quota={quota}
@@ -1357,6 +1499,8 @@ export default function ProjectDrivePage() {
                 selectedCount={selectedItems.size}
                 onClearSelection={handleClearSelection}
                 onUpload={effectiveCanUpload ? handleDirectUpload : undefined}
+                onUploadFolder={effectiveCanUpload ? handleUploadFolder : undefined}
+                onUploadForReview={effectiveCanUpload ? handleUploadForReview : undefined}
                 onCreateFolder={effectiveCanCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
                 onCreateDocument={effectiveCanCreateFolder ? () => setCreateDocumentOpen(true) : undefined}
                 onDownloadSelected={handleDownloadSelected}
@@ -1434,7 +1578,10 @@ export default function ProjectDrivePage() {
                   onPreviewFile={handlePreviewFile}
                   onReviewFile={(file) => router.push(`/projects/${projectId}/drive/review/${file.id}`)}
                   onUpload={effectiveCanUpload ? handleDirectUpload : undefined}
+                  onUploadFolder={effectiveCanUpload ? handleUploadFolder : undefined}
+                  onUploadForReview={effectiveCanUpload ? handleUploadForReview : undefined}
                   onCreateFolder={effectiveCanCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
+                  onCreateDocument={effectiveCanCreateFolder ? () => setCreateDocumentOpen(true) : undefined}
                   onDownload={canDownloadFiles ? handleDownload : undefined}
                   onRename={effectiveCanManageFolders ? (file) => setRenameFile(file) : undefined}
                   onDelete={
@@ -1467,6 +1614,24 @@ export default function ProjectDrivePage() {
                   section={activeSection}
                 />
               )}
+
+              {isDraggingFiles && effectiveCanUpload && (
+                <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-blue-50/90 backdrop-blur-sm">
+                  <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-blue-400 bg-white px-10 py-8 shadow-lg">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-100">
+                      <UploadIcon className="h-6 w-6 text-blue-600" />
+                    </div>
+                    <div className="text-center">
+                      <div className="text-base font-semibold text-gray-900">
+                        Drop files to upload
+                      </div>
+                      <div className="mt-0.5 text-sm text-gray-500">
+                        Files will be added to {currentFolder ? "this folder" : "your drive"}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
             </main>
           </div>
         </PageContentFullHeight>
@@ -1477,6 +1642,24 @@ export default function ProjectDrivePage() {
           multiple
           className="hidden"
           onChange={handleFileInputChange}
+        />
+
+        <input
+          ref={folderInputRef}
+          type="file"
+          multiple
+          // @ts-expect-error webkitdirectory is non-standard
+          webkitdirectory=""
+          directory=""
+          className="hidden"
+          onChange={handleFolderInputChange}
+        />
+
+        <input
+          ref={reviewInputRef}
+          type="file"
+          className="hidden"
+          onChange={handleReviewInputChange}
         />
 
         <CreateFolderModal
