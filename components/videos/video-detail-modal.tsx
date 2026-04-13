@@ -711,7 +711,7 @@ export function VideoDetailModal({
     }
   };
 
-  const handleStatusChange = async (newStatus: string) => {
+  const handleStatusChange = async (newStatus: string, targetStageId?: string) => {
     if (previewMode) {
       // In preview mode, update locally
       setVideo(prev => prev ? { ...prev, status: newStatus } : null);
@@ -723,10 +723,11 @@ export function VideoDetailModal({
       const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify(targetStageId ? { kanban_stage_id: targetStageId, status: newStatus } : { status: newStatus }),
       });
 
       if (response.ok) {
+        setVideo(prev => prev ? { ...prev, status: newStatus, kanban_stage_id: targetStageId ?? prev.kanban_stage_id } : null);
         handleVideoUpdated();
         toast({ title: "Status updated" });
       }
@@ -1398,7 +1399,7 @@ export function VideoDetailModal({
                             className="text-[13px] gap-2.5"
                             onSelect={() => {
                               if (video.status !== stage.name) {
-                                handleStatusChange(stage.name);
+                                handleStatusChange(stage.name, stage.id);
                               }
                             }}
                           >

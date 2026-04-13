@@ -152,22 +152,22 @@ export function CompletedVideoCard({ video, projectId, onClick, onDelete }: Comp
     <div
       onClick={onClick}
       onContextMenu={handleContextMenu}
-      className="group p-2.5 rounded-xl bg-white hover:bg-gray-50 border border-gray-200 hover:border-gray-300 transition-all cursor-pointer shadow-sm"
+      className="group px-3.5 py-3 rounded-lg bg-white hover:bg-gray-50 border border-gray-100 hover:border-gray-200 transition-all cursor-pointer shadow-sm"
     >
-      <div className="flex gap-2.5">
+      <div className="flex gap-3">
         {/* Content */}
-        <div className="flex flex-col justify-center min-w-0 flex-1 gap-1">
-          <div className="flex items-start gap-2">
-            <div className="h-4 w-4 rounded-full bg-gray-200 flex items-center justify-center shrink-0 mt-0.5">
-              <Check className="h-2.5 w-2.5 text-gray-500" />
+        <div className="flex flex-col min-w-0 flex-1 gap-1.5">
+          <div className="flex items-start gap-2.5">
+            <div className="h-[18px] w-[18px] rounded-full bg-gray-200 flex items-center justify-center shrink-0 mt-px">
+              <Check className="h-3 w-3 text-gray-500" />
             </div>
-            <h4 className="text-[13px] font-medium leading-tight text-gray-800 line-clamp-2 group-hover:text-gray-900 transition-colors">
+            <h4 className="text-sm font-medium leading-snug text-gray-800 line-clamp-2 group-hover:text-gray-900 transition-colors">
               {video.title}
             </h4>
           </div>
 
           {completedDate && (
-            <p className="text-[11px] text-gray-400 ml-6">
+            <p className="text-xs text-gray-400 ml-7">
               {format(new Date(completedDate), "MMM d, yyyy")}
             </p>
           )}
@@ -175,7 +175,7 @@ export function CompletedVideoCard({ video, projectId, onClick, onDelete }: Comp
 
         {/* Thumbnail - fetch via auth proxy (images only) */}
         {hasThumbnail && (
-          <div className="relative h-10 w-10 shrink-0 rounded-lg overflow-hidden bg-gray-200 flex items-center justify-center">
+          <div className="relative h-12 w-12 shrink-0 rounded-lg overflow-hidden bg-gray-200 flex items-center justify-center">
             {loadFailed ? (
               <File className="h-5 w-5 text-gray-500" />
             ) : useDirectUrl && directImageUrl ? (
@@ -206,7 +206,7 @@ export function CompletedVideoCard({ video, projectId, onClick, onDelete }: Comp
 
         {/* Video icon when there's no image cover */}
         {!hasThumbnail && hasVideo && (
-          <div className="relative h-10 w-10 shrink-0 rounded-lg overflow-hidden bg-gray-200 flex items-center justify-center">
+          <div className="relative h-12 w-12 shrink-0 rounded-lg overflow-hidden bg-gray-200 flex items-center justify-center">
             <FileVideo className="h-5 w-5 text-gray-500" />
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <Play className="h-4 w-4 text-gray-700" fill="currentColor" />

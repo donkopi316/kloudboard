@@ -39,6 +39,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { MarketingFooter } from "@/components/marketing-footer";
+import { ReferralModal } from "@/components/referral-modal";
 
 const replacedTools = [
   { name: "Trello", iconName: "trello", color: "#0052CC" },
@@ -1078,6 +1079,11 @@ function LandingPage() {
       <FAQSection />
       <FinalCTASection />
       <MarketingFooter />
+
+      {/* Referral discount modal — redirects to signup on the app domain */}
+      <Suspense fallback={null}>
+        <ReferralModal redirectToSignup />
+      </Suspense>
     </div>
   );
 }

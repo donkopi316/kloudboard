@@ -260,7 +260,7 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
           {isEditing ? (
             <div
               ref={headerEditRef}
-              className="flex items-center gap-1"
+              className="flex items-center gap-1.5"
               onPointerDownCapture={(e) => {
                 const t = e.target as HTMLElement | null;
                 if (t?.closest?.('button[title="Save"]')) {
@@ -287,7 +287,7 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
                   setIsEditing(false);
                 }}
                 disabled={isRenameSaving}
-                className="box-border h-5 min-h-0 leading-5 text-[13px] font-medium text-gray-900 bg-white border border-gray-900 rounded px-1.5 py-0 outline-none min-w-0 w-auto shadow-sm disabled:opacity-60"
+                className="box-border h-8 min-h-0 leading-5 text-[13px] font-medium text-gray-900 bg-white border border-gray-200 rounded-lg px-2.5 py-0 outline-none min-w-0 w-auto shadow-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-400/20 disabled:opacity-60"
               />
               <button
                 type="button"
@@ -297,7 +297,7 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
                 }}
                 disabled={isRenameSaving}
                 aria-busy={isRenameSaving}
-                className="h-5 w-5 shrink-0 p-0 bg-gray-900 text-white rounded hover:bg-gray-800 transition-colors disabled:opacity-80 disabled:pointer-events-none flex items-center justify-center"
+                className="h-8 w-8 shrink-0 p-0 bg-gray-900 text-white rounded-lg hover:bg-gray-800 transition-colors disabled:opacity-80 disabled:pointer-events-none flex items-center justify-center"
                 title="Save"
               >
                 {isRenameSaving ? (

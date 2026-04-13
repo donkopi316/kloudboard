@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, lazy, Suspense, useEffect, useState, useRef, useCallback, useMemo } from "react";
+import { ReactNode, lazy, Suspense, useEffect, useState, useRef, useCallback } from "react";
 import { usePathname } from "next/navigation";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import {
@@ -17,7 +17,7 @@ const GlobalAiChatPanel = lazy(() =>
   import("@/components/ai-chat-panel").then((mod) => ({ default: mod.GlobalAiChatPanel }))
 );
 
-const KLOUDIE_CORNER_KEY = "kloudie-corner"; // stores corner index: 0=TL, 1=TR, 2=BL, 3=BR
+const KLOUDIE_CORNER_KEY = "kloudie-corner";
 const CORNER_PADDING = 16;
 const BUTTON_SIZE = 52;
 
@@ -46,7 +46,7 @@ function nearestCorner(x: number, y: number, w: number, h: number): CornerIndex 
 }
 
 function DraggableKloudie({ onClick }: { onClick: () => void }) {
-  const [corner, setCorner] = useState<CornerIndex>(3); // default bottom-right
+  const [corner, setCorner] = useState<CornerIndex>(3);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null);
@@ -58,23 +58,20 @@ function DraggableKloudie({ onClick }: { onClick: () => void }) {
     return mainRef.current;
   }, []);
 
-  // Compute pixel position from corner index + current container size
   const recomputePos = useCallback((c: CornerIndex) => {
     const main = document.querySelector("main");
     if (!main) return;
     setPos(getCornerPos(c, main.clientWidth, main.clientHeight));
   }, []);
 
-  // Load saved corner on mount
   useEffect(() => {
-    let c: CornerIndex = 3; // default bottom-right
+    let c: CornerIndex = 3;
     try {
       const saved = localStorage.getItem(KLOUDIE_CORNER_KEY);
       if (saved !== null) {
         const parsed = Number(saved);
         if (parsed >= 0 && parsed <= 3) c = parsed as CornerIndex;
       }
-      // Migrate old pixel-based storage
       const oldPos = localStorage.getItem("kloudie-position");
       if (oldPos) {
         const p = JSON.parse(oldPos);
@@ -88,7 +85,6 @@ function DraggableKloudie({ onClick }: { onClick: () => void }) {
     recomputePos(c);
   }, [recomputePos]);
 
-  // Re-compute pixel position on resize or main dimension changes
   useEffect(() => {
     const update = () => recomputePos(corner);
     window.addEventListener("resize", update);
@@ -137,7 +133,6 @@ function DraggableKloudie({ onClick }: { onClick: () => void }) {
       return;
     }
 
-    // Snap to nearest corner and persist the corner index
     if (pos) {
       const container = getContainer();
       const w = container?.clientWidth ?? 800;
