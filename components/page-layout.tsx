@@ -60,7 +60,7 @@ export function PageNavbar({
   return (
     <header
       className={cn(
-        "flex-shrink-0 py-2 pr-4 md:pr-6 pl-4 md:pl-12 bg-white flex items-center border-b border-gray-200",
+        "flex-shrink-0 py-2 pr-4 md:pr-6 pl-4 md:pl-12 bg-white flex items-center border-b border-gray-100",
         mode === "hidden" ? "lg:pl-12" : "lg:pl-6",
         className,
       )}

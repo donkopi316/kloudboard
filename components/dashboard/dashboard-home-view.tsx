@@ -198,249 +198,249 @@ export function DashboardHomeView({
 
 
   return (
-    <div className="flex flex-col gap-4 min-h-full">
-      {/* ═══ Admin: Analytics Card ═══ */}
-      {hasAdminView && (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
-          {socialLoading ? (
-            <div className="px-5 pt-3">
-              <div className="flex items-center gap-2 mb-4">
-                {[1, 2, 3, 4].map((i) => (
-                  <Skeleton key={i} className="h-7 w-20 rounded-md" />
-                ))}
-              </div>
-              <Skeleton className="h-[320px] w-full rounded-lg" />
-            </div>
-          ) : !hasConnections ? (
-            <div className="flex flex-col items-center justify-center py-16">
-              <div className="h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center mb-3">
-                <BarChart3 className="h-6 w-6 text-gray-400" />
-              </div>
-              <p className="text-sm font-medium text-gray-900 mb-1">No channels connected</p>
-              <p className="text-xs text-gray-500 text-center mb-4 max-w-xs">
-                Connect your social accounts to track performance metrics and audience growth.
-              </p>
-              {onConnectPlatform && (
-                <Button
-                  size="sm"
-                  className="gap-2 bg-gray-900 hover:bg-gray-800 text-white text-xs"
-                  onClick={onConnectPlatform}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Connect Platform
-                </Button>
-              )}
-            </div>
-          ) : (
-            <div className="h-[400px]">
-              <PlatformAnalyticsChart
-                stats={chartStats}
-                allPlatforms={ALL_PLATFORMS}
-                connectedPlatforms={connectedPlatforms}
-                socialConnections={connections}
-                latestStatsByConnection={stats}
-                toolbarActions={
-                  <>
-                    {onConnectPlatform && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-7 gap-1.5 text-xs text-gray-500 hover:text-gray-900 hover:bg-gray-100"
-                        onClick={onConnectPlatform}
-                      >
-                        <Settings className="h-3.5 w-3.5" />
-                        Manage
-                      </Button>
-                    )}
-                    <Link
-                      href="/analytics"
-                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
-                    >
-                      View all
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-                    </Link>
-                    <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden />
-                  </>
-                }
-              />
-            </div>
-          )}
-
-          {/* Channel Breakdown */}
-          {hasConnections && !socialLoading && connections.length > 0 && (
-            <div className="border-t border-gray-100 bg-gray-50/40">
-              <div className="px-5 pt-3 pb-2 flex items-center gap-2">
-                <h3 className="text-[11px] font-semibold text-gray-500 uppercase tracking-[0.08em]">
-                  Channel Breakdown
-                </h3>
-                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-gray-200/70 text-[10px] font-semibold text-gray-600 tabular-nums">
-                  {connections.length}
-                </span>
-              </div>
-
-              {/* Column headers */}
-              <div className="px-5 pb-1.5 flex items-center gap-4">
-                <div className="w-[200px] shrink-0">
-                  <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">Channel</span>
-                </div>
-                <div className="flex-1 grid grid-cols-4 gap-4">
-                  {(["Followers", "Content", "Views", "Revenue"]).map((label) => (
-                    <span key={label} className="text-[10px] font-medium text-gray-400 uppercase tracking-wider text-right">
-                      {label}
-                    </span>
+    <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-4 min-h-full">
+      {/* ═══ Left Column: Primary Content ═══ */}
+      <div className="flex flex-col gap-4 min-w-0 min-h-0">
+        {/* Admin: Analytics Card */}
+        {hasAdminView && (
+          <div className="bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
+            {socialLoading ? (
+              <div className="px-5 pt-3">
+                <div className="flex items-center gap-2 mb-4">
+                  {[1, 2, 3, 4].map((i) => (
+                    <Skeleton key={i} className="h-7 w-20 rounded-md" />
                   ))}
                 </div>
+                <Skeleton className="h-[320px] w-full rounded-lg" />
               </div>
+            ) : !hasConnections ? (
+              <div className="flex flex-col items-center justify-center py-16">
+                <div className="h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center mb-3">
+                  <BarChart3 className="h-6 w-6 text-gray-400" />
+                </div>
+                <p className="text-sm font-medium text-gray-900 mb-1">No channels connected</p>
+                <p className="text-xs text-gray-500 text-center mb-4 max-w-xs">
+                  Connect your social accounts to track performance metrics and audience growth.
+                </p>
+                {onConnectPlatform && (
+                  <Button
+                    size="sm"
+                    className="gap-2 bg-gray-900 hover:bg-gray-800 text-white text-xs"
+                    onClick={onConnectPlatform}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Connect Platform
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className="h-[400px]">
+                <PlatformAnalyticsChart
+                  stats={chartStats}
+                  allPlatforms={ALL_PLATFORMS}
+                  connectedPlatforms={connectedPlatforms}
+                  socialConnections={connections}
+                  latestStatsByConnection={stats}
+                  toolbarActions={
+                    <>
+                      {onConnectPlatform && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 gap-1.5 text-xs text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                          onClick={onConnectPlatform}
+                        >
+                          <Settings className="h-3.5 w-3.5" />
+                          Manage
+                        </Button>
+                      )}
+                      <Link
+                        href="/analytics"
+                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+                      >
+                        View all
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                      </Link>
+                      <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden />
+                    </>
+                  }
+                />
+              </div>
+            )}
 
-              <div className="px-3 pb-3 space-y-0.5">
-                {connections.map((connection) => {
-                  const stat = stats[connection.id];
-                  const platform = connection.platform as SocialPlatform;
-                  const platformColor = PLATFORM_COLORS[platform];
-                  return (
-                    <div
-                      key={connection.id}
-                      className="group px-3 py-2.5 flex items-center gap-4 rounded-lg hover:bg-white hover:shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all"
-                    >
-                      <div className="flex items-center gap-3 min-w-0 w-[200px] shrink-0">
-                        <div className="relative shrink-0">
-                          {connection.platform_avatar_url ? (
-                            <img
-                              src={connection.platform_avatar_url}
-                              alt={connection.platform_username || platformNames[platform]}
-                              width={32}
-                              height={32}
-                              className="h-8 w-8 rounded-full object-cover ring-1 ring-gray-200/80"
-                            />
-                          ) : (
-                            <div
-                              className="h-8 w-8 rounded-full flex items-center justify-center text-white text-[11px] font-semibold ring-1 ring-gray-200/80"
+            {/* Channel Breakdown */}
+            {hasConnections && !socialLoading && connections.length > 0 && (
+              <div className="border-t border-gray-100 bg-gray-50/40">
+                <div className="px-5 pt-3 pb-2 flex items-center gap-2">
+                  <h3 className="text-[11px] font-semibold text-gray-500 uppercase tracking-[0.08em]">
+                    Channel Breakdown
+                  </h3>
+                  <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-gray-200/70 text-[10px] font-semibold text-gray-600 tabular-nums">
+                    {connections.length}
+                  </span>
+                </div>
+
+                {/* Column headers */}
+                <div className="px-5 pb-1.5 flex items-center gap-4">
+                  <div className="w-[200px] shrink-0">
+                    <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">Channel</span>
+                  </div>
+                  <div className="flex-1 grid grid-cols-4 gap-4">
+                    {(["Followers", "Content", "Views", "Revenue"]).map((label) => (
+                      <span key={label} className="text-[10px] font-medium text-gray-400 uppercase tracking-wider text-right">
+                        {label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="px-3 pb-3 space-y-0.5">
+                  {connections.map((connection) => {
+                    const stat = stats[connection.id];
+                    const platform = connection.platform as SocialPlatform;
+                    const platformColor = PLATFORM_COLORS[platform];
+                    return (
+                      <div
+                        key={connection.id}
+                        className="group px-3 py-2.5 flex items-center gap-4 rounded-lg hover:bg-white hover:shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 w-[200px] shrink-0">
+                          <div className="relative shrink-0">
+                            {connection.platform_avatar_url ? (
+                              <img
+                                src={connection.platform_avatar_url}
+                                alt={connection.platform_username || platformNames[platform]}
+                                width={32}
+                                height={32}
+                                className="h-8 w-8 rounded-full object-cover ring-1 ring-gray-200/80"
+                              />
+                            ) : (
+                              <div
+                                className="h-8 w-8 rounded-full flex items-center justify-center text-white text-[11px] font-semibold ring-1 ring-gray-200/80"
+                                style={{ backgroundColor: platformColor }}
+                              >
+                                {platformNames[platform]?.[0] || "?"}
+                              </div>
+                            )}
+                            <span
+                              className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-gray-50 group-hover:ring-white transition-colors"
                               style={{ backgroundColor: platformColor }}
-                            >
-                              {platformNames[platform]?.[0] || "?"}
-                            </div>
-                          )}
-                          <span
-                            className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-gray-50 group-hover:ring-white transition-colors"
-                            style={{ backgroundColor: platformColor }}
-                            aria-hidden
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-[13px] font-semibold text-gray-900 truncate leading-tight">
-                            {connection.platform_username || platformNames[platform]}
-                          </p>
-                          <p className="text-[11px] text-gray-400 leading-tight mt-0.5">{platformNames[platform]}</p>
-                        </div>
-                      </div>
-                      <div className="flex-1 grid grid-cols-4 gap-4">
-                        <p className="text-sm font-semibold text-gray-900 text-right tabular-nums">
-                          {formatNumber(stat?.subscribers_count || 0)}
-                        </p>
-                        <p className="text-sm font-semibold text-gray-900 text-right tabular-nums">
-                          {formatNumber(stat?.total_videos || 0)}
-                        </p>
-                        <p className="text-sm font-semibold text-gray-900 text-right tabular-nums">
-                          {PLATFORM_CONFIGS[platform]?.hasViews !== false
-                            ? formatNumber(stat?.total_views || 0)
-                            : platform === "tiktok"
-                              ? formatNumber(stat?.likes_count || 0)
-                              : "—"}
-                        </p>
-                        <div className="text-right">
-                          {PLATFORM_CONFIGS[platform]?.revenueIsEstimated ? (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <p className="text-sm font-semibold text-gray-900 cursor-help underline decoration-dotted decoration-gray-300 tabular-nums">
-                                  {formatRevenue(stat?.estimated_revenue || 0)}
-                                </p>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                <p className="text-xs">Estimated (not provided by platform)</p>
-                              </TooltipContent>
-                            </Tooltip>
-                          ) : (
-                            <p className="text-sm font-semibold text-gray-900 tabular-nums">
-                              {formatRevenue(stat?.estimated_revenue || 0)}
+                              aria-hidden
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[13px] font-semibold text-gray-900 truncate leading-tight">
+                              {connection.platform_username || platformNames[platform]}
                             </p>
-                          )}
+                            <p className="text-[11px] text-gray-400 leading-tight mt-0.5">{platformNames[platform]}</p>
+                          </div>
+                        </div>
+                        <div className="flex-1 grid grid-cols-4 gap-4">
+                          <p className="text-sm font-semibold text-gray-900 text-right tabular-nums">
+                            {formatNumber(stat?.subscribers_count || 0)}
+                          </p>
+                          <p className="text-sm font-semibold text-gray-900 text-right tabular-nums">
+                            {formatNumber(stat?.total_videos || 0)}
+                          </p>
+                          <p className="text-sm font-semibold text-gray-900 text-right tabular-nums">
+                            {PLATFORM_CONFIGS[platform]?.hasViews !== false
+                              ? formatNumber(stat?.total_views || 0)
+                              : platform === "tiktok"
+                                ? formatNumber(stat?.likes_count || 0)
+                                : "—"}
+                          </p>
+                          <div className="text-right">
+                            {PLATFORM_CONFIGS[platform]?.revenueIsEstimated ? (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <p className="text-sm font-semibold text-gray-900 cursor-help underline decoration-dotted decoration-gray-300 tabular-nums">
+                                    {formatRevenue(stat?.estimated_revenue || 0)}
+                                  </p>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  <p className="text-xs">Estimated (not provided by platform)</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            ) : (
+                              <p className="text-sm font-semibold text-gray-900 tabular-nums">
+                                {formatRevenue(stat?.estimated_revenue || 0)}
+                              </p>
+                            )}
+                          </div>
                         </div>
                       </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Member: Stat Cards */}
+        {!hasAdminView && (
+          <div className="grid grid-cols-2 gap-3">
+            {kanbanLoading ? (
+              [...Array(4)].map((_, i) => (
+                <div key={i} className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+                  <Skeleton className="h-3 w-20 mb-3" />
+                  <Skeleton className="h-7 w-14" />
+                </div>
+              ))
+            ) : (
+              <>
+                <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Active Cards</p>
+                      <p className="text-xl font-semibold text-gray-900 mt-1">{myCards.length}</p>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+                    <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center">
+                      <LayoutGrid size={13} className="text-gray-400" />
+                    </div>
+                  </div>
+                </div>
+                <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Completed</p>
+                      <p className="text-xl font-semibold text-gray-900 mt-1">{completedThisMonth.length}</p>
+                    </div>
+                    <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center">
+                      <CheckCircle2 size={13} className="text-gray-400" />
+                    </div>
+                  </div>
+                </div>
+                <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">On Time</p>
+                      <p className="text-xl font-semibold text-gray-900 mt-1">{onTimePercent !== null ? `${onTimePercent}%` : "—"}</p>
+                    </div>
+                    <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center">
+                      <TrendingUp size={13} className="text-gray-400" />
+                    </div>
+                  </div>
+                </div>
+                <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Overdue</p>
+                      <p className="text-xl font-semibold text-gray-900 mt-1">{overdueCount}</p>
+                    </div>
+                    <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center">
+                      <AlertCircle size={13} className="text-gray-400" />
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
-      {/* ═══ Member: Stat Cards ═══ */}
-      {!hasAdminView && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {kanbanLoading ? (
-            [...Array(4)].map((_, i) => (
-              <div key={i} className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
-                <Skeleton className="h-3 w-20 mb-3" />
-                <Skeleton className="h-7 w-14" />
-              </div>
-            ))
-          ) : (
-            <>
-              <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Active Cards</p>
-                    <p className="text-xl font-semibold text-gray-900 mt-1">{myCards.length}</p>
-                  </div>
-                  <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center">
-                    <LayoutGrid size={13} className="text-gray-400" />
-                  </div>
-                </div>
-              </div>
-              <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Completed This Month</p>
-                    <p className="text-xl font-semibold text-gray-900 mt-1">{completedThisMonth.length}</p>
-                  </div>
-                  <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center">
-                    <CheckCircle2 size={13} className="text-gray-400" />
-                  </div>
-                </div>
-              </div>
-              <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">On Time</p>
-                    <p className="text-xl font-semibold text-gray-900 mt-1">{onTimePercent !== null ? `${onTimePercent}%` : "—"}</p>
-                  </div>
-                  <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center">
-                    <TrendingUp size={13} className="text-gray-400" />
-                  </div>
-                </div>
-              </div>
-              <div className="bg-white rounded-lg p-3 border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Overdue</p>
-                    <p className="text-xl font-semibold text-gray-900 mt-1">{overdueCount}</p>
-                  </div>
-                  <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center">
-                    <AlertCircle size={13} className="text-gray-400" />
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* ═══ Member: My Cards + Inbox + Tasks (3-col) ═══ */}
-      {!hasAdminView && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 min-h-[400px]">
-          {/* My Cards */}
-          <div className="lg:col-span-2 min-h-0 flex flex-col bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
+        {/* Member: My Cards */}
+        {!hasAdminView && (
+          <div className="flex-1 min-h-[300px] flex flex-col bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
             <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <LayoutGrid className="h-4 w-4 text-gray-500" />
@@ -515,144 +515,75 @@ export function DashboardHomeView({
               )}
             </div>
           </div>
+        )}
+      </div>
 
-          {/* Right column: Inbox + Tasks stacked */}
-          <div className="flex flex-col gap-4 min-h-0">
-            {/* Inbox */}
-            <div className="flex flex-col bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden max-h-[240px]">
-              <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-gray-900">Inbox</h3>
-                {visibleInboxItems.length > 0 && (
-                  <span className="text-xs font-bold text-white bg-[#2563EB] px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
-                    {visibleInboxItems.length}
-                  </span>
-                )}
-              </div>
-              <div className="flex-1 overflow-y-auto min-h-0">
-                {kanbanLoading ? (
-                  <div className="divide-y divide-gray-100">
-                    {[...Array(3)].map((_, i) => (
-                      <div key={i} className="px-5 py-3 flex items-start gap-2.5">
-                        <Skeleton className="h-6 w-6 rounded-lg shrink-0 mt-0.5" />
-                        <div className="flex-1 space-y-1.5">
-                          <Skeleton className="h-3 w-3/4" />
-                          <Skeleton className="h-2.5 w-1/2" />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : visibleInboxItems.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-6">
-                    <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center mb-2">
-                      <CheckSquare className="h-4 w-4 text-gray-400" />
+      {/* ═══ Right Column: Inbox + Tasks ═══ */}
+      <div className="flex flex-col gap-4 min-h-0">
+        {/* Inbox */}
+        <div className="flex flex-col bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden max-h-[320px]">
+          <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-gray-900">Inbox</h3>
+            {visibleInboxItems.length > 0 && (
+              <span className="text-xs font-bold text-white bg-[#2563EB] px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
+                {visibleInboxItems.length}
+              </span>
+            )}
+          </div>
+          <div className="flex-1 overflow-y-auto min-h-0">
+            {kanbanLoading ? (
+              <div className="divide-y divide-gray-100">
+                {[...Array(3)].map((_, i) => (
+                  <div key={i} className="px-4 py-3 flex items-start gap-2.5">
+                    <Skeleton className="h-6 w-6 rounded-lg shrink-0 mt-0.5" />
+                    <div className="flex-1 space-y-1.5">
+                      <Skeleton className="h-3 w-3/4" />
+                      <Skeleton className="h-2.5 w-1/2" />
                     </div>
-                    <p className="text-xs font-medium text-gray-500">All caught up</p>
                   </div>
-                ) : (
-                  <div className="divide-y divide-gray-100">
-                    {visibleInboxItems.slice(0, 8).map((item) => (
-                      <div
-                        key={item.id}
-                        className="px-5 py-2.5 hover:bg-gray-50 cursor-pointer transition-colors"
-                        onClick={() => onInboxItemClick(item)}
-                      >
-                        <div className="flex items-start gap-2.5">
-                          <div className="mt-0.5 h-6 w-6 rounded-lg flex items-center justify-center shrink-0 bg-blue-50">
-                            {item.type === "overdue" && <AlertCircle className="h-3 w-3 text-[#2563EB]" />}
-                            {item.type === "due_soon" && <Clock className="h-3 w-3 text-[#2563EB]" />}
-                            {item.type === "deadline_reminder" && <Clock className="h-3 w-3 text-[#2563EB]" />}
-                            {item.type === "incomplete_checklist" && <CheckSquare className="h-3 w-3 text-[#2563EB]" />}
-                            {item.type === "needs_review" && <Eye className="h-3 w-3 text-[#2563EB]" />}
-                            {item.type === "new_comment" && <MessageSquare className="h-3 w-3 text-[#2563EB]" />}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-xs font-medium text-gray-900 truncate">{item.title}</p>
-                            <p className="text-xs text-gray-500 truncate mt-0.5">{item.subtitle}</p>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                ))}
               </div>
-            </div>
-
-            {/* My Tasks */}
-            <div className="flex-1 min-h-0">
-              <MyTasksWidget tasks={tasks} onAdd={addTask} onToggle={toggleTask} onDelete={deleteTask} onEdit={editTask} members={members} currentUserId={userId ?? ""} />
-            </div>
+            ) : visibleInboxItems.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-8">
+                <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center mb-2">
+                  <CheckSquare className="h-4 w-4 text-gray-400" />
+                </div>
+                <p className="text-xs font-medium text-gray-500">All caught up</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {visibleInboxItems.slice(0, 10).map((item) => (
+                  <div
+                    key={item.id}
+                    className="px-4 py-2.5 hover:bg-gray-50 cursor-pointer transition-colors"
+                    onClick={() => onInboxItemClick(item)}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <div className="mt-0.5 h-6 w-6 rounded-lg flex items-center justify-center shrink-0 bg-blue-50">
+                        {item.type === "overdue" && <AlertCircle className="h-3 w-3 text-[#2563EB]" />}
+                        {item.type === "due_soon" && <Clock className="h-3 w-3 text-[#2563EB]" />}
+                        {item.type === "deadline_reminder" && <Clock className="h-3 w-3 text-[#2563EB]" />}
+                        {item.type === "incomplete_checklist" && <CheckSquare className="h-3 w-3 text-[#2563EB]" />}
+                        {item.type === "needs_review" && <Eye className="h-3 w-3 text-[#2563EB]" />}
+                        {item.type === "new_comment" && <MessageSquare className="h-3 w-3 text-[#2563EB]" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-medium text-gray-900 truncate">{item.title}</p>
+                        <p className="text-xs text-gray-500 truncate mt-0.5">{item.subtitle}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
-      )}
 
-      {/* ═══ Admin: Inbox + My Tasks (50/50) ═══ */}
-      {hasAdminView && (
-        <div className="grid grid-cols-2 gap-4 min-h-[360px]">
-          {/* Inbox */}
-          <div className="min-h-0 flex flex-col bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
-            <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-gray-900">Inbox</h3>
-              {visibleInboxItems.length > 0 && (
-                <span className="text-xs font-bold text-white bg-[#2563EB] px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
-                  {visibleInboxItems.length}
-                </span>
-              )}
-            </div>
-            <div className="flex-1 overflow-y-auto min-h-0">
-              {kanbanLoading ? (
-                <div className="divide-y divide-gray-100">
-                  {[...Array(4)].map((_, i) => (
-                    <div key={i} className="px-5 py-3 flex items-start gap-2.5">
-                      <Skeleton className="h-6 w-6 rounded-lg shrink-0 mt-0.5" />
-                      <div className="flex-1 space-y-1.5">
-                        <Skeleton className="h-3 w-3/4" />
-                        <Skeleton className="h-2.5 w-1/2" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : visibleInboxItems.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full py-8">
-                  <div className="h-7 w-7 rounded-lg bg-gray-50 flex items-center justify-center mb-2">
-                    <CheckSquare className="h-4 w-4 text-gray-400" />
-                  </div>
-                  <p className="text-xs font-medium text-gray-500">All caught up</p>
-                </div>
-              ) : (
-                <div className="divide-y divide-gray-100">
-                  {visibleInboxItems.slice(0, 12).map((item) => (
-                    <div
-                      key={item.id}
-                      className="px-5 py-3 hover:bg-gray-50 cursor-pointer transition-colors"
-                      onClick={() => onInboxItemClick(item)}
-                    >
-                      <div className="flex items-start gap-2.5">
-                        <div className="mt-0.5 h-6 w-6 rounded-lg flex items-center justify-center shrink-0 bg-blue-50">
-                          {item.type === "overdue" && <AlertCircle className="h-3 w-3 text-[#2563EB]" />}
-                          {item.type === "due_soon" && <Clock className="h-3 w-3 text-[#2563EB]" />}
-                          {item.type === "deadline_reminder" && <Clock className="h-3 w-3 text-[#2563EB]" />}
-                          {item.type === "incomplete_checklist" && <CheckSquare className="h-3 w-3 text-[#2563EB]" />}
-                          {item.type === "needs_review" && <Eye className="h-3 w-3 text-[#2563EB]" />}
-                          {item.type === "new_comment" && <MessageSquare className="h-3 w-3 text-[#2563EB]" />}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-medium text-gray-900 truncate">{item.title}</p>
-                          <p className="text-xs text-gray-500 truncate mt-0.5">{item.subtitle}</p>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* My Tasks */}
-          <div className="min-h-0">
-            <MyTasksWidget tasks={tasks} onAdd={addTask} onToggle={toggleTask} onDelete={deleteTask} onEdit={editTask} members={members} currentUserId={userId ?? ""} />
-          </div>
+        {/* My Tasks */}
+        <div className="flex-1 min-h-[200px]">
+          <MyTasksWidget tasks={tasks} onAdd={addTask} onToggle={toggleTask} onDelete={deleteTask} onEdit={editTask} members={members} currentUserId={userId ?? ""} />
         </div>
-      )}
+      </div>
 
       {/* Card detail modal */}
       {selectedVideoId && (
