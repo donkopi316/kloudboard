@@ -1,35 +1,66 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  PageLayout,
+  PageNavbar,
+  PageContentFullHeight,
+} from "@/components/page-layout";
 
 export default function DriveLoading() {
   return (
-    <div className="h-full w-full flex flex-col overflow-hidden bg-[#fbfbfb]">
-      <header className="shrink-0 h-10 px-8 bg-white flex items-center border-b border-[#E4E7EB]">
-        <div className="flex items-center justify-between gap-6 w-full">
-          <Skeleton className="h-4 w-20 rounded" />
-          <Skeleton className="h-9 w-24 rounded-md" />
-        </div>
-      </header>
-      <div className="flex-1 flex overflow-hidden">
-        <aside className="w-52 shrink-0 border-r border-gray-200/50 p-4 space-y-2">
-          {[...Array(6)].map((_, i) => (
-            <Skeleton key={i} className="h-10 w-full rounded-lg" />
-          ))}
-        </aside>
-        <div className="flex-1 overflow-auto p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <Skeleton className="h-4 w-4 rounded" />
-            <Skeleton className="h-4 w-32 rounded" />
-          </div>
-          <div className="grid grid-cols-4 gap-4">
-            {[...Array(8)].map((_, i) => (
-              <div key={i} className="flex flex-col items-center gap-2">
-                <Skeleton className="h-14 w-14 rounded-lg" />
-                <Skeleton className="h-3 w-20 rounded" />
+    <PageLayout>
+      <PageNavbar title="Drive" />
+      <PageContentFullHeight>
+        <div className="flex h-full overflow-hidden bg-[#fbfbfb]">
+          {/* Sidebar skeleton — matches DriveSidebar w-[340px] */}
+          <aside className="w-[340px] h-full flex-shrink-0 p-3 pr-0 bg-[#fbfbfb] hidden lg:block">
+            <div className="h-full flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+              <div className="p-3 space-y-1">
+                {[...Array(5)].map((_, i) => (
+                  <div key={i} className="flex items-center gap-2.5 px-2 py-2">
+                    <Skeleton className="h-4 w-4 rounded" />
+                    <Skeleton className="h-3.5 flex-1 rounded" style={{ maxWidth: `${70 + i * 10}px` }} />
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+              <div className="border-t border-gray-100 mx-3" />
+              <div className="p-3 space-y-1">
+                <div className="px-2 py-1">
+                  <Skeleton className="h-3 w-16 rounded" />
+                </div>
+                {[...Array(3)].map((_, i) => (
+                  <div key={i} className="flex items-center gap-2.5 px-2 py-2">
+                    <Skeleton className="h-4 w-4 rounded" />
+                    <Skeleton className="h-3.5 rounded" style={{ width: `${60 + i * 20}px` }} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </aside>
+
+          {/* Main content skeleton */}
+          <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
+            <div className="flex-1 overflow-auto p-5">
+              <div className="flex items-center gap-3 mb-5">
+                <Skeleton className="h-8 w-24 rounded-lg" />
+                <Skeleton className="h-8 w-20 rounded-lg" />
+                <div className="ml-auto flex items-center gap-2">
+                  <Skeleton className="h-8 w-8 rounded-lg" />
+                  <Skeleton className="h-8 w-8 rounded-lg" />
+                </div>
+              </div>
+              <div className="space-y-2">
+                {[...Array(6)].map((_, i) => (
+                  <div key={i} className="flex items-center gap-3 px-3 py-3 rounded-lg">
+                    <Skeleton className="h-9 w-9 rounded-lg shrink-0" />
+                    <Skeleton className="h-3.5 flex-1 rounded" style={{ maxWidth: `${120 + i * 30}px` }} />
+                    <Skeleton className="h-3 w-16 rounded ml-auto" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </main>
         </div>
-      </div>
-    </div>
+      </PageContentFullHeight>
+    </PageLayout>
   );
 }
