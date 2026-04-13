@@ -204,73 +204,9 @@ export function DashboardHomeView({
         {/* Admin: Analytics Card */}
         {hasAdminView && (
           <div className="bg-white rounded-xl border border-gray-100 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
-            {socialLoading ? (
-              <div className="px-5 pt-3">
-                <div className="flex items-center gap-2 mb-4">
-                  {[1, 2, 3, 4].map((i) => (
-                    <Skeleton key={i} className="h-7 w-20 rounded-md" />
-                  ))}
-                </div>
-                <Skeleton className="h-[320px] w-full rounded-lg" />
-              </div>
-            ) : !hasConnections ? (
-              <div className="flex flex-col items-center justify-center py-16">
-                <div className="h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center mb-3">
-                  <BarChart3 className="h-6 w-6 text-gray-400" />
-                </div>
-                <p className="text-sm font-medium text-gray-900 mb-1">No channels connected</p>
-                <p className="text-xs text-gray-500 text-center mb-4 max-w-xs">
-                  Connect your social accounts to track performance metrics and audience growth.
-                </p>
-                {onConnectPlatform && (
-                  <Button
-                    size="sm"
-                    className="gap-2 bg-gray-900 hover:bg-gray-800 text-white text-xs"
-                    onClick={onConnectPlatform}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Connect Platform
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <div className="h-[400px]">
-                <PlatformAnalyticsChart
-                  stats={chartStats}
-                  allPlatforms={ALL_PLATFORMS}
-                  connectedPlatforms={connectedPlatforms}
-                  socialConnections={connections}
-                  latestStatsByConnection={stats}
-                  toolbarActions={
-                    <>
-                      {onConnectPlatform && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-7 gap-1.5 text-xs text-gray-500 hover:text-gray-900 hover:bg-gray-100"
-                          onClick={onConnectPlatform}
-                        >
-                          <Settings className="h-3.5 w-3.5" />
-                          Manage
-                        </Button>
-                      )}
-                      <Link
-                        href="/analytics"
-                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
-                      >
-                        View all
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-                      </Link>
-                      <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden />
-                    </>
-                  }
-                />
-              </div>
-            )}
-
             {/* Channel Breakdown */}
             {hasConnections && !socialLoading && connections.length > 0 && (
-              <div className="border-t border-gray-100 bg-gray-50/40">
+              <div className="border-b border-gray-100 bg-gray-50/40">
                 <div className="px-5 pt-3 pb-2 flex items-center gap-2">
                   <h3 className="text-[11px] font-semibold text-gray-500 uppercase tracking-[0.08em]">
                     Channel Breakdown
@@ -372,6 +308,70 @@ export function DashboardHomeView({
                     );
                   })}
                 </div>
+              </div>
+            )}
+
+            {socialLoading ? (
+              <div className="px-5 pt-3">
+                <div className="flex items-center gap-2 mb-4">
+                  {[1, 2, 3, 4].map((i) => (
+                    <Skeleton key={i} className="h-7 w-20 rounded-md" />
+                  ))}
+                </div>
+                <Skeleton className="h-[320px] w-full rounded-lg" />
+              </div>
+            ) : !hasConnections ? (
+              <div className="flex flex-col items-center justify-center py-16">
+                <div className="h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center mb-3">
+                  <BarChart3 className="h-6 w-6 text-gray-400" />
+                </div>
+                <p className="text-sm font-medium text-gray-900 mb-1">No channels connected</p>
+                <p className="text-xs text-gray-500 text-center mb-4 max-w-xs">
+                  Connect your social accounts to track performance metrics and audience growth.
+                </p>
+                {onConnectPlatform && (
+                  <Button
+                    size="sm"
+                    className="gap-2 bg-gray-900 hover:bg-gray-800 text-white text-xs"
+                    onClick={onConnectPlatform}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Connect Platform
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className="h-[400px]">
+                <PlatformAnalyticsChart
+                  stats={chartStats}
+                  allPlatforms={ALL_PLATFORMS}
+                  connectedPlatforms={connectedPlatforms}
+                  socialConnections={connections}
+                  latestStatsByConnection={stats}
+                  toolbarActions={
+                    <>
+                      {onConnectPlatform && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 gap-1.5 text-xs text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                          onClick={onConnectPlatform}
+                        >
+                          <Settings className="h-3.5 w-3.5" />
+                          Manage
+                        </Button>
+                      )}
+                      <Link
+                        href="/analytics"
+                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+                      >
+                        View all
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                      </Link>
+                      <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden />
+                    </>
+                  }
+                />
               </div>
             )}
           </div>
