@@ -11,12 +11,6 @@ const nextConfig: NextConfig = {
   // sees an internal Host (some CloudFront / origin setups).
   async redirects() {
     return [
-      {
-        source: "/",
-        destination: "/dashboard",
-        permanent: true,
-        has: [{ type: "host", value: "app.kloudboard.com" }],
-      },
       // Absorbed routes → new tab locations
       { source: "/tasks", destination: "/board?tab=tasks", permanent: false },
       { source: "/memory", destination: "/kloudie?tab=memory", permanent: false },

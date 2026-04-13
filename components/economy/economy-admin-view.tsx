@@ -1442,7 +1442,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
 
       {/* Payouts + Income + Expenses — dynamic column layout */}
       {visibleColumns > 0 && (
-        <div ref={cardsGridRef} className={`grid grid-cols-1 ${gridColsClass} gap-4 items-stretch`}>
+        <div ref={cardsGridRef} className={`grid grid-cols-1 ${gridColsClass} gap-4`}>
           {/* Payouts */}
           {showPayouts && (
             loading ? (
@@ -1454,7 +1454,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
                 </div>
               </div>
             ) : (
-              <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+              <div className="flex max-h-[420px] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
                 <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-3">
                   <h3 className="flex items-center gap-2.5 text-sm font-semibold">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100">
@@ -1524,7 +1524,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
                     </SelectContent>
                   </Select>
                 </div>
-                <div ref={payoutsContentRef} className="min-h-0 min-w-0 flex-1 overflow-hidden">
+                <div ref={payoutsContentRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
                   {pendingPayouts.length === 0 ? (
                     <div className="flex min-h-[140px] h-full flex-col items-center justify-center px-6 py-10 text-center">
                       <div className="h-12 w-12 rounded-full bg-emerald-50 flex items-center justify-center mb-4">
@@ -1656,7 +1656,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
             loading ? (
               <EconomyIncomeSkeleton />
             ) : (
-              <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+              <div className="flex max-h-[420px] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
                 <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-3">
                   <h3 className="flex items-center gap-2.5 text-sm font-semibold">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100">
@@ -1671,7 +1671,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
                     </Button>
                   )}
                 </div>
-                <div className="min-h-0 min-w-0 flex-1 overflow-hidden px-3 py-1">
+                <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 py-1">
                   {allIncome.length === 0 ? (
                     <div className="flex h-full min-h-[120px] flex-col items-center justify-center text-center py-8">
                       <div className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-2">
@@ -1738,7 +1738,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
             loading ? (
               <EconomyExpensesSkeleton />
             ) : (
-              <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+              <div className="flex max-h-[420px] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
                 <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-3">
                   <h3 className="flex items-center gap-2.5 text-sm font-semibold">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100">
@@ -1753,7 +1753,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
                     </Button>
                   )}
                 </div>
-                <div className="min-h-0 min-w-0 flex-1 overflow-hidden px-3 py-1">
+                <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 py-1">
                   {expenses.length === 0 ? (
                     <div className="flex h-full min-h-[120px] flex-col items-center justify-center text-center py-8">
                       <div className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-2">

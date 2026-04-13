@@ -129,7 +129,10 @@ export const clearPendingRequests = () => {
   pendingRequests.clear();
 };
 
-const backendBaseUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
+// Use relative paths so requests go through the Next.js rewrite proxy (same origin, no CORS).
+// Only fall back to the full backend URL for server-side or when explicitly needed.
+const backendBaseUrl =
+  typeof window !== "undefined" ? "/api" : process.env.NEXT_PUBLIC_BACKEND_URL;
 
 export const normalCall = axios.create({
   baseURL: backendBaseUrl || process.env.NEXT_PUBLIC_BASE_URL,

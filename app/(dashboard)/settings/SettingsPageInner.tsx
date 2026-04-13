@@ -10,7 +10,6 @@ import { useProjectContext } from "@/contexts/project-context";
 import { SettingsLayout } from "@/components/settings/settings-layout";
 import { SettingsSkeleton } from "@/components/skeletons/settings-skeleton";
 import { GeneralSection } from "@/components/settings/general-section";
-import { MembersSection } from "@/components/settings/members-section";
 
 import { BillingSection } from "@/components/settings/billing-section";
 
@@ -94,8 +93,6 @@ function SettingsPageContent() {
             onHasUnsavedChangesChange={setGeneralHasUnsavedChanges}
           />
         );
-      case "members":
-        return can("team_view_members") ? <MembersSection projectId={currentProject.id} isOwner={isOwner} canInviteMembers={isOwner || (permissions?.can_manage_team ?? false)} /> : null;
       case "billing":
         return can("settings_manage_billing") ? <BillingSection projectId={currentProject.id} /> : null;
 

@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import {
-  Users,
   Info,
   CreditCard,
 } from "lucide-react";
@@ -43,12 +42,6 @@ const settingsSections: SettingsSection[] = [
     id: "team",
     label: "TEAM",
     items: [
-      {
-        id: "members",
-        label: "Project Members",
-        icon: Users,
-        requiredPermission: "team_view_members",
-      },
       {
         id: "billing",
         label: "Billing",

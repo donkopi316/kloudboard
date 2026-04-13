@@ -45,10 +45,32 @@ export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const host = hostnameFromRequestHeaders(request.headers);
 
-  // Chat API routes: skip Supabase session refresh.
-  if (pathname.startsWith("/api/projects/") && pathname.includes("/chat/")) {
+  // Shared routes (API, auth, static) are never redirected between domains.
+  if (isSharedRoute(pathname)) {
+    // Chat API routes: skip Supabase session refresh.
+    if (pathname.startsWith("/api/projects/") && pathname.includes("/chat/")) {
+      return NextResponse.next();
+    }
+    return updateSession(request);
+  }
+
+  // --- Domain-based routing ---
+  // Must run BEFORE dashboard fast-path bypass so that app routes on the
+  // marketing host get redirected to the app domain.
+
+  if (isMarketingHost(host)) {
+    // On kloudboard.com (or localhost in dev) — redirect app routes to app domain
+    if (!isMarketingRoute(pathname)) {
+      return NextResponse.redirect(
+        `${APP_DOMAIN}${pathname}${request.nextUrl.search}`,
+        307,
+      );
+    }
+    // Marketing routes don't need session refresh
     return NextResponse.next();
   }
+
+  // --- App host (app.kloudboard.com, app.localhost, internal hosts) ---
 
   // Dashboard sub-routes: skip session refresh — client-side AuthProvider
   // already guards these and redirects to /login when unauthenticated.
@@ -82,15 +104,19 @@ export async function middleware(request: NextRequest) {
     if (isLocal) {
       return NextResponse.next();
     }
+    const sessionResponse = await updateSession(request);
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
-    return NextResponse.redirect(url, 308);
+    const rewrite = NextResponse.rewrite(url);
+    // Preserve any session cookies set by updateSession
+    sessionResponse.cookies.getAll().forEach((c) => rewrite.cookies.set(c));
+    return rewrite;
   }
   // Redirect marketing-only routes to kloudboard.com (production only)
   if (!isLocal && isMarketingRoute(pathname) && !isSharedRoute(pathname)) {
     return NextResponse.redirect(
       `${MARKETING_DOMAIN}${pathname}${request.nextUrl.search}`,
-      308,
+      307,
     );
   }
 

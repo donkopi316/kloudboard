@@ -7,9 +7,12 @@ import { Button } from "@/components/ui/button";
 import { PRICING, PLAN_LIMITS } from "@/lib/pricing";
 import { apiFetch } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
-import { ExternalLink, HardDrive, Sparkles, FolderOpen, Users, UserCheck, Eye, ArrowRight } from "lucide-react";
+import { ExternalLink, ArrowRight } from "lucide-react";
 import { useAccountBilling } from "@/hooks/use-account-billing";
 import { openCustomerPortal } from "@/lib/stripe/checkout";
+import { useStorageQuota } from "@/hooks/use-storage-quota";
+import { formatBytes } from "@/lib/storage/quota";
+import { useProjectContext } from "@/contexts/project-context";
 
 interface BillingSectionProps {
   projectId: string;
@@ -26,6 +29,8 @@ export function BillingSection({ projectId }: BillingSectionProps) {
   const [loading, setLoading] = useState(true);
   const supabase = createClient();
   const router = useRouter();
+  const { projects } = useProjectContext();
+  const { quota: storageQuota } = useStorageQuota(projectId);
 
   const getAuthHeaders = useCallback(async () => {
     try {
@@ -90,26 +95,25 @@ export function BillingSection({ projectId }: BillingSectionProps) {
     ? totalSeats * PLAN_LIMITS.pro.aiTokensPerSeat
     : PLAN_LIMITS.free.aiTokens;
   const projectLimit = isPro ? null : PLAN_LIMITS.free.projects;
+  const projectCount = projects.length;
+
+  // Actual usage values
+  const storageUsedDisplay = storageQuota ? formatBytes(storageQuota.used) : "0 B";
+  const storageLimitDisplay = storageQuota ? formatBytes(storageQuota.limit) : `${storageLimit} GB`;
 
   return (
     <div className="space-y-6">
-      {/* Current Plan Card */}
-      <div className="border border-[#E4E7EB] rounded-xl overflow-hidden">
+      {/* Plan + Price */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden">
         <div className="px-5 py-4 flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-gray-900">
                 {isPro ? "Pro Plan" : "Free Plan"}
               </h3>
-              {isPro ? (
-                <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60">
-                  Active
-                </span>
-              ) : (
-                <span className="text-[10px] font-medium text-gray-600 bg-gray-100 px-2 py-0.5 rounded-full">
-                  Free
-                </span>
-              )}
+              <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">
+                {isPro ? "Active" : "Free"}
+              </span>
             </div>
             <p className="text-xs text-gray-400 mt-0.5">
               {isPro
@@ -117,14 +121,12 @@ export function BillingSection({ projectId }: BillingSectionProps) {
                 : `Up to ${freeSeats} members included`}
             </p>
           </div>
-          <div className="text-right">
-            <div className="flex items-baseline gap-0.5">
-              <span className="text-2xl font-semibold text-gray-900 tabular-nums">${monthlyTotal}</span>
-              <span className="text-sm text-gray-400">/mo</span>
-            </div>
+          <div className="flex items-baseline gap-0.5">
+            <span className="text-2xl font-semibold text-gray-900 tabular-nums">${monthlyTotal}</span>
+            <span className="text-sm text-gray-400">/mo</span>
           </div>
         </div>
-        <div className="border-t border-[#E4E7EB] bg-gray-50/50 px-5 py-3 flex items-center gap-2">
+        <div className="border-t border-gray-200 bg-gray-50/60 px-5 py-3 flex items-center gap-2">
           {isPro ? (
             <>
               <Button
@@ -139,123 +141,79 @@ export function BillingSection({ projectId }: BillingSectionProps) {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-xs gap-1.5 h-8"
+                className="text-xs gap-1.5 h-8 text-gray-500"
                 onClick={() => window.open("/pricing", "_blank")}
               >
-                <ExternalLink className="h-3 w-3" />
                 View pricing
               </Button>
             </>
           ) : (
             <Button
               size="sm"
-              className="h-9 px-4 text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 gap-1.5 shadow-sm"
+              className="h-8 px-4 text-xs font-medium bg-gray-900 text-white hover:bg-gray-800 gap-1.5"
               onClick={() => router.push("/pricing")}
             >
               Upgrade to Pro
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="h-3 w-3" />
             </Button>
           )}
         </div>
       </div>
 
-      {/* Seats Card */}
-      <div className="border border-[#E4E7EB] rounded-xl overflow-hidden">
-        <div className="px-5 py-3.5">
-          <h3 className="text-sm font-semibold text-gray-900">Seats</h3>
+      {/* Seats + Usage — single table */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden">
+        <div className="grid grid-cols-[1fr_auto_auto] gap-4 items-center px-5 py-2.5 bg-gray-50/60 border-b border-gray-200">
+          <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Resource</span>
+          <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider text-right">Used</span>
+          <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider text-right w-20">Limit</span>
         </div>
-        <div className="border-t border-[#E4E7EB]">
-          <div className="flex items-center justify-between px-5 py-3 border-b border-[#E4E7EB]">
-            <div className="flex items-center gap-2.5">
-              <Users className="h-3.5 w-3.5 text-blue-500" />
-              <span className="text-sm text-gray-700">Total seats</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-gray-900 tabular-nums">{totalSeats}</span>
-              {!isPro && (
-                <span className="text-xs text-gray-400">/ {freeSeats} free</span>
-              )}
-            </div>
+        <div className="divide-y divide-gray-100">
+          {/* Seats */}
+          <div className="grid grid-cols-[1fr_auto_auto] gap-4 items-center px-5 py-3">
+            <span className="text-[13px] text-gray-700">Seats</span>
+            <span className="text-[13px] text-gray-500 tabular-nums text-right">{totalSeats}</span>
+            <span className="text-[13px] font-medium text-gray-900 tabular-nums text-right w-20">
+              {isPro ? "Unlimited" : String(freeSeats)}
+            </span>
           </div>
-          {isPro && paidSeats > 0 && (
-            <div className="flex items-center justify-between px-5 py-3 border-b border-[#E4E7EB]">
-              <div className="flex items-center gap-2.5">
-                <UserCheck className="h-3.5 w-3.5 text-emerald-500" />
-                <span className="text-sm text-gray-700">Paid seats</span>
-              </div>
-              <span className="text-sm font-medium text-gray-900 tabular-nums">{paidSeats}</span>
+          {/* Guests */}
+          <div className="grid grid-cols-[1fr_auto_auto] gap-4 items-center px-5 py-3">
+            <div>
+              <span className="text-[13px] text-gray-700">Guests</span>
+              <span className="ml-2 text-[11px] text-gray-400">always free</span>
             </div>
-          )}
-          <div className="flex items-center justify-between px-5 py-3">
-            <div className="flex items-center gap-2.5">
-              <Eye className="h-3.5 w-3.5 text-violet-500" />
-              <span className="text-sm text-gray-700">Guests</span>
-              <span className="text-xs text-gray-400">Always free</span>
-            </div>
-            <span className="text-sm font-medium text-gray-900 tabular-nums">{guests.length}</span>
+            <span className="text-[13px] text-gray-500 tabular-nums text-right">{guests.length}</span>
+            <span className="text-[13px] font-medium text-gray-900 tabular-nums text-right w-20">Unlimited</span>
           </div>
-        </div>
-      </div>
-
-      {/* Usage & Limits Card */}
-      <div className="border border-[#E4E7EB] rounded-xl overflow-hidden">
-        <div className="px-5 py-3.5">
-          <h3 className="text-sm font-semibold text-gray-900">Usage & Limits</h3>
-        </div>
-        <div className="border-t border-[#E4E7EB] px-5 py-4 space-y-4">
           {/* Storage */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="flex items-center gap-2">
-                <HardDrive className="h-3.5 w-3.5 text-blue-500" />
-                <span className="text-sm text-gray-700">Storage</span>
-              </div>
-              <span className="text-xs text-gray-500 tabular-nums">{storageLimit} GB</span>
-            </div>
-            <div className="w-full h-1.5 bg-blue-100 rounded-full">
-              <div className="h-full bg-blue-500 rounded-full" style={{ width: "0%" }} />
-            </div>
-            <p className="text-[11px] text-gray-400 mt-1">
-              {isPro ? `${PLAN_LIMITS.pro.storageGBPerSeat} GB per seat` : `${PLAN_LIMITS.free.storageGB} GB included`}
-            </p>
-          </div>
-
-          {/* AI Credits */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                <span className="text-sm text-gray-700">AI Credits</span>
-              </div>
-              <span className="text-xs text-gray-500 tabular-nums">{aiLimit.toLocaleString()}</span>
-            </div>
-            <div className="w-full h-1.5 bg-amber-100 rounded-full">
-              <div className="h-full bg-amber-500 rounded-full" style={{ width: "0%" }} />
-            </div>
-            <p className="text-[11px] text-gray-400 mt-1">
-              {isPro ? `${PLAN_LIMITS.pro.aiTokensPerSeat.toLocaleString()} per seat` : `${PLAN_LIMITS.free.aiTokens.toLocaleString()} included`}
-            </p>
-          </div>
-
-          {/* Projects */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="flex items-center gap-2">
-                <FolderOpen className="h-3.5 w-3.5 text-emerald-500" />
-                <span className="text-sm text-gray-700">Projects</span>
-              </div>
-              <span className="text-xs text-gray-500 tabular-nums">
-                {projectLimit !== null ? projectLimit : "Unlimited"}
+          <div className="grid grid-cols-[1fr_auto_auto] gap-4 items-center px-5 py-3">
+            <div>
+              <span className="text-[13px] text-gray-700">Storage</span>
+              <span className="ml-2 text-[11px] text-gray-400">
+                {isPro ? `${PLAN_LIMITS.pro.storageGBPerSeat} GB/seat` : "included"}
               </span>
             </div>
-            {projectLimit !== null && (
-              <div className="w-full h-1.5 bg-emerald-100 rounded-full">
-                <div className="h-full bg-emerald-500 rounded-full" style={{ width: "0%" }} />
-              </div>
-            )}
-            <p className="text-[11px] text-gray-400 mt-1">
-              {isPro ? "Unlimited projects" : `${PLAN_LIMITS.free.projects} projects included`}
-            </p>
+            <span className="text-[13px] text-gray-500 tabular-nums text-right">{storageUsedDisplay}</span>
+            <span className="text-[13px] font-medium text-gray-900 tabular-nums text-right w-20">{storageLimitDisplay}</span>
+          </div>
+          {/* AI Credits */}
+          <div className="grid grid-cols-[1fr_auto_auto] gap-4 items-center px-5 py-3">
+            <div>
+              <span className="text-[13px] text-gray-700">AI Credits</span>
+              <span className="ml-2 text-[11px] text-gray-400">
+                {isPro ? `${PLAN_LIMITS.pro.aiTokensPerSeat.toLocaleString()}/seat` : "included"}
+              </span>
+            </div>
+            <span className="text-[13px] text-gray-500 tabular-nums text-right">—</span>
+            <span className="text-[13px] font-medium text-gray-900 tabular-nums text-right w-20">{aiLimit.toLocaleString()}</span>
+          </div>
+          {/* Projects */}
+          <div className="grid grid-cols-[1fr_auto_auto] gap-4 items-center px-5 py-3">
+            <span className="text-[13px] text-gray-700">Projects</span>
+            <span className="text-[13px] text-gray-500 tabular-nums text-right">{projectCount}</span>
+            <span className="text-[13px] font-medium text-gray-900 tabular-nums text-right w-20">
+              {projectLimit !== null ? String(projectLimit) : "Unlimited"}
+            </span>
           </div>
         </div>
       </div>

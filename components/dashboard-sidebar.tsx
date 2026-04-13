@@ -232,7 +232,7 @@ function DashboardSidebarNavLink({
           <span className="flex-1 truncate">{label}</span>
           <NavLinkPendingIndicator />
           {shortcut && (
-            <span className="text-[10px] text-[var(--sidebar-foreground)] font-normal tracking-wide opacity-50">
+            <span className="text-[10px] text-[var(--sidebar-foreground)] font-normal tracking-wide opacity-0 group-hover/sidebar:opacity-50 transition-opacity duration-150">
               {shortcut}
             </span>
           )}
@@ -549,7 +549,7 @@ export function DashboardSidebar({
 
   const isActive = (path: string) => {
     if (path === "/dashboard") {
-      return activePath === "/dashboard";
+      return activePath === "/dashboard" || activePath === "/";
     }
     return activePath.startsWith(path);
   };
@@ -862,7 +862,7 @@ export function DashboardSidebar({
                   >
                     <Search size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
                     <span className="flex-1 text-left truncate">Search</span>
-                    <span className="text-[10px] font-normal opacity-40 tracking-wide">{item.shortcut}</span>
+                    <kbd className="inline-flex items-center gap-[5px] rounded-md bg-white/[0.06] px-1.5 py-[3px] font-semibold leading-none text-gray-300"><span className="text-[12px]">⌘</span><span className="text-[8px]">K</span></kbd>
                   </button>
                 );
               }

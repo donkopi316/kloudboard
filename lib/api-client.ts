@@ -9,6 +9,11 @@ const BACKEND_BASE =
   "http://localhost:5000";
 
 export function getBackendUrl(): string {
+  // On the client, use relative paths so requests go through the Next.js
+  // rewrite proxy (same origin → no CORS issues with app.localhost).
+  if (typeof window !== "undefined") {
+    return "";
+  }
   return BACKEND_BASE.replace(/\/$/, "").replace(/\/api\/?$/, "");
 }
 

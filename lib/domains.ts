@@ -63,19 +63,20 @@ export const MARKETING_ROUTES = [
 
 /**
  * Check if the hostname is the marketing domain (kloudboard.com but NOT app.kloudboard.com).
- * Returns false for localhost / dev environments.
+ * In dev, bare `localhost` (no subdomain) is treated as the marketing host.
  */
 export function isMarketingHost(host: string): boolean {
   const h = normalizeHostname(host);
-  return h === "kloudboard.com" || h === "www.kloudboard.com";
+  return h === "kloudboard.com" || h === "www.kloudboard.com" || h === "localhost";
 }
 
 /**
  * Check if the hostname is the app domain (app.kloudboard.com).
- * Returns false for localhost / dev environments.
+ * In dev, `app.localhost` is treated as the app host.
  */
 export function isAppHost(host: string): boolean {
-  return normalizeHostname(host) === "app.kloudboard.com";
+  const h = normalizeHostname(host);
+  return h === "app.kloudboard.com" || h === "app.localhost";
 }
 
 /** True when the request URL's hostname is the app domain (fallback if proxy headers are wrong). */
