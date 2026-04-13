@@ -435,13 +435,17 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl" aria-describedby="global-search-description">
+      <DialogContent
+        className="p-0 gap-0 max-w-[calc(100vw-2rem)] sm:max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl top-[5%] sm:top-[50%] translate-y-0 sm:translate-y-[-50%]"
+        overlayClassName="bg-black/60 sm:bg-black/50 backdrop-blur-sm sm:backdrop-blur-[6px]"
+        aria-describedby="global-search-description"
+      >
         <DialogTitle className="sr-only">Search</DialogTitle>
         <DialogDescription id="global-search-description" className="sr-only">
           Search pages, projects, files, and videos. Use arrow keys to navigate and Enter to open.
         </DialogDescription>
         {/* Search input */}
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+        <div className="flex items-center gap-3 sm:gap-4 px-3 sm:px-5 py-3 sm:py-4 border-b border-[#E4E7EB]">
           <Search className="h-5 w-5 text-gray-400 shrink-0" />
           <input
             type="text"
@@ -449,19 +453,19 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            className="flex-1 bg-transparent text-lg text-gray-900 placeholder:text-gray-400 focus:outline-none"
+            className="flex-1 bg-transparent text-base sm:text-lg text-gray-900 placeholder:text-gray-400 focus:outline-none"
             autoFocus
           />
         </div>
 
         {/* Results */}
-        <div className="h-[400px] overflow-y-auto">
+        <div className="max-h-[60vh] sm:h-[400px] overflow-y-auto">
           {loading ? (
             <div className="py-3">
               {/* Skeleton for categories */}
               {[1, 2].map((i) => (
                 <div key={i} className="mb-3">
-                  <div className="flex items-center gap-2 px-5 py-2">
+                  <div className="flex items-center gap-2 px-3 sm:px-5 py-2">
                     <Skeleton className="h-4 w-4 rounded" />
                     <Skeleton className="h-3 w-20" />
                   </div>
@@ -480,14 +484,14 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
               ))}
             </div>
           ) : filteredCategories.length === 0 && query ? (
-            <div className="px-5 py-8 text-center">
+            <div className="px-3 sm:px-5 py-8 text-center">
               <p className="text-sm text-gray-500">No results found</p>
             </div>
           ) : (
             <div className="py-2">
               {/* Current page indicator */}
               {currentPage && !query && (
-                <div className="px-5 py-2 mb-2 border-b border-gray-100">
+                <div className="px-3 sm:px-5 py-2 mb-2 border-b border-gray-100">
                   <div className="flex items-center gap-2 text-xs text-gray-400">
                     <MapPin className="h-3 w-3" />
                     <span>Current page:</span>
@@ -504,7 +508,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
                     {/* Category header */}
                     <button
                       onClick={() => toggleCategory(category.id)}
-                      className="w-full flex items-center gap-2 px-5 py-2 hover:bg-gray-50 transition-colors"
+                      className="w-full flex items-center gap-2 px-3 sm:px-5 py-2 hover:bg-gray-50 transition-colors"
                     >
                       <ChevronRight
                         className={cn(
@@ -536,7 +540,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
                                 key={item.id}
                                 onClick={() => handleSelect(item)}
                                 className={cn(
-                                  "w-full flex items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-gray-50",
+                                  "w-full flex items-center gap-3 sm:gap-4 px-3 sm:px-4 py-3 text-left transition-colors hover:bg-gray-50",
                                   isSelected && selectedIndex >= 0 && "bg-gray-100"
                                 )}
                               >
@@ -583,7 +587,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
                               onClick={() => handleSelect(item)}
                               disabled={isInactive}
                               className={cn(
-                                "w-full flex items-center gap-3 px-4 py-2 text-left transition-colors",
+                                "w-full flex items-center gap-3 px-3 sm:px-4 py-2 text-left transition-colors",
                                 isInactive
                                   ? "cursor-not-allowed opacity-60 text-muted-foreground hover:bg-transparent"
                                   : "hover:bg-gray-50",

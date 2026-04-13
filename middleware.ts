@@ -76,7 +76,7 @@ export async function middleware(request: NextRequest) {
       if (isLocal) {
         // Localhost: let it through — no separate app domain to redirect to
         if (isDashboardFastPath(pathname)) {
-          return NextResponse.next();
+          return updateSession(request);
         }
         return updateSession(request);
       }
@@ -91,10 +91,10 @@ export async function middleware(request: NextRequest) {
 
   // --- App host (app.kloudboard.com, app.localhost, internal hosts) ---
 
-  // Dashboard sub-routes: skip session refresh — client-side AuthProvider
-  // already guards these and redirects to /login when unauthenticated.
+  // Dashboard sub-routes: refresh session (keeps tokens alive) but don't
+  // redirect — client-side AuthProvider handles unauthenticated state.
   if (isDashboardFastPath(pathname)) {
-    return NextResponse.next();
+    return updateSession(request);
   }
 
   if (pathname === "/") {

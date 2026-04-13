@@ -841,7 +841,7 @@ export function DashboardSidebar({
                   const searchBtnCompact = (
                     <button
                       key="search"
-                      onClick={() => setSearchOpen(true)}
+                      onClick={() => { setMobileOpen(false); setSearchOpen(true); }}
                       className="w-full flex items-center justify-center h-10 rounded-xl text-[13px] transition-all duration-150 text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] active:bg-white/[0.1]"
                     >
                       <span className="inline-flex size-9 shrink-0 items-center justify-center">
@@ -859,7 +859,7 @@ export function DashboardSidebar({
                 return (
                   <button
                     key="search"
-                    onClick={() => setSearchOpen(true)}
+                    onClick={() => { setMobileOpen(false); setSearchOpen(true); }}
                     className="w-full flex items-center gap-2.5 h-10 rounded-xl px-3 text-[13px] transition-all duration-150 text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] active:bg-white/[0.1]"
                   >
                     <Search size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />

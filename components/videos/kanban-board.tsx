@@ -1356,7 +1356,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               onDragEnd={handleDragEnd}
             >
               <div className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden">
-                <div className="inline-flex h-full pb-4 px-3">
+                <div className="inline-flex h-full pb-4 px-1.5 md:px-3">
                   <SortableContext
                     items={stagesForRender.map((s) => `column::${s.id}`)}
                     strategy={horizontalListSortingStrategy}
@@ -1410,7 +1410,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
                   {/* Quick-add column — Trello-style inline form */}
                   {canManageStages && !previewMode && (
-                    <div className="ml-3 shrink-0 w-[280px] self-start">
+                    <div className="ml-1.5 md:ml-3 shrink-0 w-[240px] md:w-[280px] self-start">
                       {addColumnOpen ? (
                         <div className="rounded-xl bg-gray-100/80 p-2.5">
                           <input

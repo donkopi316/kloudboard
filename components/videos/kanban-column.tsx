@@ -194,8 +194,8 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
 
   if (isColumnDragging) {
     return (
-      <div ref={setNodeRef} style={columnStyle} className="px-3 flex-shrink-0 self-stretch">
-        <div className="flex flex-col w-[340px] rounded-xl px-2.5 py-2.5 bg-blue-50/60 ring-2 ring-blue-400 ring-inset">
+      <div ref={setNodeRef} style={columnStyle} className="px-1.5 md:px-3 flex-shrink-0 self-stretch">
+        <div className="flex flex-col w-[280px] md:w-[340px] rounded-xl px-2.5 py-2.5 bg-blue-50/60 ring-2 ring-blue-400 ring-inset">
           {/* Header */}
           <div className="flex items-center gap-1.5 mb-2.5">
             <span className="text-[13px] font-medium text-blue-600">
@@ -237,7 +237,7 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
   return (
     <div ref={setNodeRef} style={columnStyle} className="px-3 flex-shrink-0 self-stretch">
       <div
-        className={`flex flex-col w-[340px] rounded-xl px-2.5 py-2.5 transition-all duration-150 ${isOver && isDragging && !isDraggedFromThisColumn
+        className={`flex flex-col w-[280px] md:w-[340px] rounded-xl px-2.5 py-2.5 transition-all duration-150 ${isOver && isDragging && !isDraggedFromThisColumn
           ? "bg-gray-100 ring-2 ring-gray-300 ring-inset"
           : "bg-gray-100/80"
           }`}

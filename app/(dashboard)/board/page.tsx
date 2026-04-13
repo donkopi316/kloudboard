@@ -516,7 +516,7 @@ function BoardPageContent() {
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Link href="/board/tracking">
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-500 hover:text-gray-900">
+                    <Button variant="ghost" size="icon" className="hidden sm:flex h-7 w-7 text-gray-500 hover:text-gray-900">
                       <BarChart3 className="h-3.5 w-3.5" />
                     </Button>
                   </Link>
@@ -530,7 +530,7 @@ function BoardPageContent() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-7 w-7 text-gray-500 hover:text-gray-900"
+                    className="hidden sm:flex h-7 w-7 text-gray-500 hover:text-gray-900"
                     onClick={() => setShareBoardTemplateOpen(true)}
                   >
                     <Gift className="h-3.5 w-3.5" />
@@ -546,7 +546,7 @@ function BoardPageContent() {
                 onClick={() => handleCreateVideo()}
               >
                 <Plus className="h-3 w-3" />
-                New Card
+                <span className="hidden sm:inline">New Card</span>
               </Button>
             )}
           </>
