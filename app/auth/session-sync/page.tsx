@@ -34,6 +34,12 @@ function SessionSyncContent() {
         if (!cancelled && session?.access_token && !error) {
           setAccessToken(session.access_token);
 
+          // Track FirstPromoter referral for OAuth signups
+          const justSignedUp = localStorage.getItem("justSignedUp");
+          if (justSignedUp && session.user?.email && typeof window !== "undefined" && (window as any).fpr) {
+            (window as any).fpr("referral", { email: session.user.email });
+          }
+
           // Track affiliate referral if user signed up via a template link
           const refCode = localStorage.getItem("kloudboard_ref");
           if (refCode && session.user?.email) {

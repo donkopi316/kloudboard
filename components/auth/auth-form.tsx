@@ -213,6 +213,9 @@ export function AuthForm() {
 
               if (signUpData?.user && !signUpData?.session) {
                 localStorage.setItem("justSignedUp", "true");
+                if (typeof window !== "undefined" && (window as any).fpr) {
+                  (window as any).fpr("referral", { email });
+                }
                 toast({
                   title: "Check your email",
                   description:
@@ -221,6 +224,9 @@ export function AuthForm() {
                 return;
               } else if (signUpData?.session) {
                 localStorage.setItem("justSignedUp", "true");
+                if (typeof window !== "undefined" && (window as any).fpr) {
+                  (window as any).fpr("referral", { email });
+                }
                 toast({
                   title: "Success",
                   description: "Account created successfully! Redirecting...",
