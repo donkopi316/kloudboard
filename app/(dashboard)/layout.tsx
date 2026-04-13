@@ -272,10 +272,19 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     localStorage.setItem("selectedProjectId", initialProjectId);
   }, [user, projectsLoading, projectsFetching, projectsData, router, queryClient]);
 
-  // Redirect to login if not authenticated
+  // Redirect to login if not authenticated.
+  // Also redirect immediately (without waiting for auth to finish) if there are
+  // no Supabase session cookies — avoids flashing the branded loading screen.
   useEffect(() => {
     if (!authLoading && !user) {
       router.push("/login");
+      return;
+    }
+    if (authLoading && !user) {
+      const hasSessionCookie = document.cookie.split(";").some((c) => c.trim().startsWith("sb-"));
+      if (!hasSessionCookie) {
+        router.push("/login");
+      }
     }
   }, [authLoading, user, router]);
 
@@ -412,7 +421,15 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
   const { isOnline, getUserPresence } = usePresence(currentProjectId, user?.id || "");
 
-  if (authLoading) {
+  if (authLoading || (!authLoading && !user)) {
+    // If no session cookie exists, the user is definitely unauthenticated.
+    // Show a blank screen while the redirect to /login fires (avoids branded loading flash).
+    const hasSessionCookie = typeof document !== "undefined" &&
+      document.cookie.split(";").some((c) => c.trim().startsWith("sb-"));
+    if (!hasSessionCookie) {
+      return <div className="fixed inset-0 bg-white" />;
+    }
+
     return (
       <div className="fixed inset-0 flex items-center justify-center bg-[#fafbfc]">
         <div className="flex flex-col items-center gap-5">
