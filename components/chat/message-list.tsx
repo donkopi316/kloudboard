@@ -442,6 +442,8 @@ function ImageAttachment({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
           onClick={() => setLightboxOpen(false)}
           onKeyDown={(e) => e.key === "Escape" && setLightboxOpen(false)}
+          tabIndex={0}
+          ref={(el) => el?.focus()}
         >
           <button
             onClick={() => setLightboxOpen(false)}
@@ -2343,6 +2345,7 @@ const MessageItem = React.memo(function MessageItem({
             <DropdownMenuContent align="end" className="w-52" onKeyDown={(e) => {
               const key = e.key.toLowerCase();
               if (key === 'c') { e.preventDefault(); navigator.clipboard.writeText(message.content); toast({ title: "Copied to clipboard" }); setMoreMenuOpen(false); }
+              if (key === 'r' && channelCan('chat_start_threads')) { e.preventDefault(); onReplyInThread?.(message); setMoreMenuOpen(false); }
               if (key === 'p' && channelCan('chat_pin_messages')) { e.preventDefault(); handlePinMessage(); setMoreMenuOpen(false); }
               if (key === 't' && !isCreatingTask) { e.preventDefault(); onCreateTask?.(message); setMoreMenuOpen(false); }
               if (key === 'e' && isOwnMessage && !isAttachment) { e.preventDefault(); setIsEditing(true); setMoreMenuOpen(false); }
@@ -2359,6 +2362,15 @@ const MessageItem = React.memo(function MessageItem({
                   C
                 </kbd>
               </DropdownMenuItem>
+              {channelCan('chat_start_threads') && (
+                <DropdownMenuItem onClick={() => onReplyInThread?.(message)}>
+                  <Reply className="h-4 w-4 mr-2 text-gray-400" />
+                  <span className="flex-1">Reply in thread</span>
+                  <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">
+                    R
+                  </kbd>
+                </DropdownMenuItem>
+              )}
               {channelCan("chat_pin_messages") && (
                 <DropdownMenuItem onClick={handlePinMessage} disabled={pinLoading}>
                   <Pin className="h-4 w-4 mr-2 text-gray-400" />
