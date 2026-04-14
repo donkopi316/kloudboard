@@ -1370,8 +1370,9 @@ export function MessageList({
     const cached = bulkReactionsCache.get(cacheKey);
     const now = Date.now();
 
-    // Find message IDs that don't have cached metadata yet
+    // Find message IDs that don't have cached metadata yet (skip optimistic)
     const uncachedMessageIds = orderedMessages.filter((m) => {
+      if (typeof m.id === "string" && m.id.startsWith("opt-")) return false;
       const msgCache = reactionsCache.get(`${channelId}-${m.id}`);
       return !msgCache || now - msgCache.timestamp > CACHE_TTL;
     }).map((m) => m.id);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { apiFetch } from "@/lib/api-client";
@@ -1246,16 +1247,18 @@ export function RoomView({
     (optimisticMessage as any).local_order = getOrAssignLocalOrder(clientId);
 
     pendingOptimisticIdsRef.current.push(tempId);
-    setMessages((prev) => {
-      debugLogMessagesOrder("send:before", prev as ChannelMessageWithUser[]);
-      const next = sortMessages([...prev, optimisticMessage]);
-      debugLogMessagesOrder("send:after", next);
-      return next;
+    // flushSync ensures the optimistic message renders immediately before
+    // the async API call begins — makes sending feel instant.
+    flushSync(() => {
+      setMessages((prev) => {
+        debugLogMessagesOrder("send:before", prev as ChannelMessageWithUser[]);
+        const next = sortMessages([...prev, optimisticMessage]);
+        debugLogMessagesOrder("send:after", next);
+        return next;
+      });
     });
     if (isAtBottom) {
-      queueMicrotask(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
-      });
+      messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
     }
 
     setSendingCount((c) => c + 1);
