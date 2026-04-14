@@ -61,25 +61,14 @@ export async function proxyToBackend(request: NextRequest): Promise<NextResponse
 
   const method = request.method;
   let body: BodyInit | undefined;
-  let isFormData = false;
-  const contentType = request.headers.get("content-type") || "";
   if (method !== "GET" && method !== "HEAD") {
     try {
-      if (contentType.includes("application/json")) {
-        body = await request.text();
-      } else if (contentType.includes("multipart/form-data")) {
-        body = await request.formData();
-        isFormData = true;
-      } else {
-        body = await request.arrayBuffer();
-      }
+      // Pass the raw body as bytes to preserve multipart boundaries and file data.
+      // Parsing formData() and re-serialising can lose file content in some runtimes.
+      body = await request.arrayBuffer();
     } catch {
       body = undefined;
     }
-  }
-  if (isFormData) {
-    headers.delete("content-type");
-    headers.delete("Content-Type");
   }
 
   try {
