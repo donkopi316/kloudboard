@@ -235,7 +235,7 @@ function getInitials(name: string): string {
 }
 
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { ChannelMessageWithUser } from "@/lib/types/chat.types";
 import { ReactionGroup } from "@/lib/types/reactions.types";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -382,6 +382,20 @@ function ImageAttachment({
   const [imageLoaded, setImageLoaded] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  // Keep the previously-loaded URL visible while a new URL loads (prevents blink on reconciliation)
+  const loadedUrlRef = useRef<string | null>(null);
+  const prevUrlRef = useRef<string | null>(imageUrl);
+
+  if (imageUrl !== prevUrlRef.current) {
+    // URL changed (e.g. blob → server URL): keep showing old image until new one loads
+    prevUrlRef.current = imageUrl;
+    if (loadedUrlRef.current) {
+      // We have a previously loaded image — don't reset imageLoaded so it stays visible
+    } else {
+      setImageLoaded(false);
+    }
+    setImageError(false);
+  }
 
   if (isLoading) {
     return (
@@ -393,7 +407,7 @@ function ImageAttachment({
     );
   }
 
-  if (!imageUrl || imageError) {
+  if ((!imageUrl && !loadedUrlRef.current) || imageError) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
         <Paperclip className="h-4 w-4" />
@@ -401,6 +415,9 @@ function ImageAttachment({
       </div>
     );
   }
+
+  // Show the last successfully loaded URL while a new one is loading
+  const displayUrl = imageLoaded ? imageUrl : (loadedUrlRef.current || imageUrl);
 
   return (
     <>
@@ -410,21 +427,37 @@ function ImageAttachment({
           onClick={() => setLightboxOpen(true)}
         >
           <div className="relative max-w-sm">
-            {!imageLoaded && (
+            {!imageLoaded && !loadedUrlRef.current && (
               <div className="w-64 h-48 rounded-lg overflow-hidden">
                 <Skeleton className="w-full h-full" />
               </div>
             )}
             <img
-              src={imageUrl}
+              src={displayUrl!}
               alt={fileName}
               className={cn(
                 "max-w-sm max-h-64 rounded-lg cursor-pointer",
-                !imageLoaded && "absolute opacity-0 pointer-events-none",
+                !imageLoaded && !loadedUrlRef.current && "absolute opacity-0 pointer-events-none",
               )}
-              onLoad={() => setImageLoaded(true)}
+              onLoad={() => {
+                setImageLoaded(true);
+                loadedUrlRef.current = imageUrl;
+              }}
               onError={() => setImageError(true)}
             />
+            {/* Preload new URL in background when it differs from what's displayed */}
+            {imageUrl && imageUrl !== displayUrl && (
+              <img
+                src={imageUrl}
+                alt=""
+                className="absolute opacity-0 pointer-events-none w-0 h-0"
+                onLoad={() => {
+                  loadedUrlRef.current = imageUrl;
+                  setImageLoaded(true);
+                }}
+                onError={() => setImageError(true)}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -441,7 +474,7 @@ function ImageAttachment({
             <X className="h-5 w-5 text-white" />
           </button>
           <img
-            src={imageUrl}
+            src={displayUrl!}
             alt={fileName}
             className="max-w-[90vw] max-h-[90vh] rounded-lg shadow-2xl"
             onClick={(e) => e.stopPropagation()}
