@@ -79,7 +79,7 @@ export function useBoardTemplates() {
       try {
         const res = await apiFetch(`/api/board-templates/${boardId}/use`, {
           method: "POST",
-          body: JSON.stringify({ project_id: projectId, name }),
+          body: JSON.stringify({ project_id: projectId, board_name: name }),
         });
         if (res.ok) {
           const data = await res.json();
