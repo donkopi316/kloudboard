@@ -1336,8 +1336,13 @@ export function MessageList({
     // Build URL map from inline attachments on each message
     const inlineUrls: Record<string, string> = {};
     for (const msg of attachmentMessages) {
-      // Voice messages: skip inline URL — they need presigned URLs from fetchChannelAttachments
+      // Voice messages: proxy through Next.js API route to avoid B2 auth/CORS issues
       if (msg.type === "voice" || msg.content?.startsWith("🎙️")) {
+        const voiceRawUrl = msg.voice_metadata?.url
+          || (Array.isArray(msg.attachments) && msg.attachments.length > 0 ? msg.attachments[0] : undefined);
+        if (voiceRawUrl) {
+          inlineUrls[msg.id] = `/api/chat/proxy-attachment?projectId=${encodeURIComponent(projectId)}&url=${encodeURIComponent(voiceRawUrl)}`;
+        }
         continue;
       }
       if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
