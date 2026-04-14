@@ -1189,6 +1189,8 @@ interface MessageListProps {
   /** Temporarily emphasize a row (e.g. after search / inbox jump). */
   highlightMessageId?: string | null;
   onCreateDM?: (userId: string) => void;
+  /** Fired by the parent when a realtime thread reply arrives so we can update the indicator. */
+  latestThreadReply?: { parentId: string; replierName?: string; repliedAt: string } | null;
 }
 
 export function MessageList({
@@ -1211,6 +1213,7 @@ export function MessageList({
   lastReadAt,
   highlightMessageId = null,
   onCreateDM,
+  latestThreadReply = null,
 }: MessageListProps) {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [bulkReactions, setBulkReactions] = useState<
@@ -1230,6 +1233,23 @@ export function MessageList({
   );
   const [pinnedMessages, setPinnedMessages] = useState<any[]>([]);
   const [showPinnedBanner, setShowPinnedBanner] = useState(false);
+
+  // Update thread indicator in real-time when a reply arrives via realtime
+  useEffect(() => {
+    if (!latestThreadReply) return;
+    const { parentId, replierName, repliedAt } = latestThreadReply;
+    setBulkThreads((prev) => {
+      const existing = prev[parentId];
+      return {
+        ...prev,
+        [parentId]: {
+          reply_count: (existing?.reply_count ?? 0) + 1,
+          last_reply_at: repliedAt,
+          last_replier_name: replierName || existing?.last_replier_name,
+        },
+      };
+    });
+  }, [latestThreadReply]);
 
   const orderedMessages = useMemo(() => {
     const withOrder = [...messages];

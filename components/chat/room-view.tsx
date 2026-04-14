@@ -95,6 +95,7 @@ export function RoomView({
   const [channelFetchNonce, setChannelFetchNonce] = useState(0);
   const [sendingCount, setSendingCount] = useState(0);
   const [threadMessage, setThreadMessage] = useState<ChannelMessageWithUser | null>(null);
+  const [latestThreadReply, setLatestThreadReply] = useState<{ parentId: string; replierName?: string; repliedAt: string } | null>(null);
   const [creatingTaskForMessageId, setCreatingTaskForMessageId] = useState<string | null>(null);
   const [confirmedTask, setConfirmedTask] = useState<CreatedTaskData | null>(null);
   const [typingUsers, setTypingUsers] = useState<Array<{ name: string; id: string }>>([]);
@@ -859,6 +860,14 @@ export function RoomView({
       }
 
       if (newMessage.parent_id) {
+        // Update thread indicator on parent message in real-time
+        const sender = resolveSender(newMessage.user_id);
+        setLatestThreadReply({
+          parentId: newMessage.parent_id,
+          replierName: sender.user_name || undefined,
+          repliedAt: newMessage.created_at,
+        });
+
         // Thread reply: play sound when chat_audio_replies is on (no main-feed toast)
         if (newMessage.user_id !== userId) {
           const currentUserMembership = channel.members?.find((m: { user_id?: string }) => m.user_id === userId);
@@ -2038,6 +2047,7 @@ export function RoomView({
               lastReadAt={lastReadAtRef.current}
               highlightMessageId={highlightMessageId}
               onCreateDM={onCreateDM}
+              latestThreadReply={latestThreadReply}
             />
           </div>
           {newMessageCount > 0 && !isAtBottom && (
