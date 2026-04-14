@@ -75,6 +75,8 @@ import { AvatarImage as ProfileAvatarImage } from "@/components/ui/avatar-image"
 import { useRouteTransition } from "@/contexts/route-transition-context";
 import { useSidebar } from "@/contexts/sidebar-context";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { SidebarContextMenu } from "@/components/sidebar-context-menu";
+import { SidebarQuickActions } from "@/components/sidebar-quick-actions";
 
 /** Must render as a descendant of `<Link>` (Next.js useLinkStatus). Fixed 16×16 slot to avoid layout shift. */
 function NavLinkPendingIndicator() {
@@ -253,14 +255,16 @@ function DashboardSidebarNavLink({
 
   if (compact) {
     return (
-      <Tooltip delayDuration={300}>
-        <TooltipTrigger asChild>{link}</TooltipTrigger>
-        <TooltipContent side="right">{label}</TooltipContent>
-      </Tooltip>
+      <SidebarContextMenu navLabel={label}>
+        <Tooltip delayDuration={300}>
+          <TooltipTrigger asChild>{link}</TooltipTrigger>
+          <TooltipContent side="right">{label}</TooltipContent>
+        </Tooltip>
+      </SidebarContextMenu>
     );
   }
 
-  return link;
+  return <SidebarContextMenu navLabel={label}>{link}</SidebarContextMenu>;
 }
 
 function FeedbackForm({ onClose }: { onClose: () => void }) {
@@ -1273,6 +1277,9 @@ export function DashboardSidebar({
 
       {/* Discord Modal */}
       <DiscordModal open={showDiscordModal} onClose={() => setShowDiscordModal(false)} />
+
+      {/* Quick-action modals triggered by right-click context menu on nav items */}
+      {currentProjectId && <SidebarQuickActions currentProjectId={currentProjectId} />}
     </>
   );
 }
