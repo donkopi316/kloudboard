@@ -18,6 +18,7 @@ import {
 import { useActiveChatChannel } from "@/contexts/active-chat-channel-context";
 import type { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
+import { usePathname } from "next/navigation";
 
 /**
  * Listens for chat_inbox INSERTs and shows a toast when the current user
@@ -88,6 +89,9 @@ export function ChatInboxToastListener() {
   const { activeChatChannelId } = useActiveChatChannel();
   const activeChatChannelIdRef = useRef<string | null>(null);
   activeChatChannelIdRef.current = activeChatChannelId;
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
   const preferencesRef = useRef<NotificationPreferences | null>(null);
   const { data: preferences } = useNotificationPreferences(user?.id ?? null);
   preferencesRef.current = preferences ?? null;
@@ -116,14 +120,17 @@ export function ChatInboxToastListener() {
           const type = (row.type as string) || "message";
           if (!messageId || !channelId) return;
 
-          // Only skip toast when the user is currently viewing this channel (use ref so we always have latest)
+          // Skip when the user is currently viewing this channel
           if (channelId === activeChatChannelIdRef.current) return;
 
-          // Play sound immediately using cached preferences (no await) so it fires when message is received.
-          // Helpers handle null prefs (brand-new users) by defaulting to ON.
+          // When the user is on the chat page, suppress sounds and in-app toasts
+          // — they can already see the channel list updating
+          const isOnChatPage = pathnameRef.current === "/chat";
+
           const inboxType = toInboxItemType(type);
           const cachedPrefs = preferencesRef.current;
           if (
+            !isOnChatPage &&
             hasAnyChatSoundEnabled(cachedPrefs) &&
             shouldPlayInboxSound(inboxType, cachedPrefs)
           ) {
@@ -158,7 +165,7 @@ export function ChatInboxToastListener() {
                   : "You have a new message in another channel";
               if (showNative) {
                 showChatBrowserNotification(fallbackTitle, fallbackDesc);
-              } else {
+              } else if (!isOnChatPage) {
                 toast({ title: fallbackTitle, description: fallbackDesc });
               }
               return;
@@ -193,7 +200,7 @@ export function ChatInboxToastListener() {
 
             if (showNative) {
               showChatBrowserNotification(title, description);
-            } else {
+            } else if (!isOnChatPage) {
               toast({ title, description });
             }
           } catch {
@@ -204,7 +211,7 @@ export function ChatInboxToastListener() {
                 : "You have a new message in another channel";
             if (showNative) {
               showChatBrowserNotification(fallbackTitle, fallbackDesc);
-            } else {
+            } else if (!isOnChatPage) {
               toast({ title: fallbackTitle, description: fallbackDesc });
             }
           }
