@@ -442,8 +442,8 @@ export default function TemplatesPage() {
                               className="h-7 text-xs gap-1.5 text-gray-500"
                               onClick={() => setUseTemplateModal({ id: template.id, name: template.name })}
                             >
-                              <Copy className="h-3 w-3" />
-                              Duplicate
+                              <LayoutTemplate className="h-3 w-3" />
+                              Use
                             </Button>
                             <div className="ml-auto">
                               <Button
