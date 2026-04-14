@@ -19,7 +19,6 @@ import { RenameModal } from "@/components/drive/rename-modal";
 import { FilePreviewModal } from "@/components/drive/file-preview-modal";
 // ReviewViewer now at dedicated route: /projects/[projectId]/drive/review/[fileId]
 import { isDriveFileReviewable, isOfficeDocument, resolveDriveFileMimeType } from "@/lib/utils/file-types";
-import { FolderPermissionsDialog } from "@/components/drive/folder-permissions-dialog";
 import { StorageDetailsPopover } from "@/components/drive/storage-details-popover";
 import { StorageLimitBanner, StorageBlockedModal } from "@/components/storage";
 import {
@@ -119,7 +118,6 @@ function ProjectDrivePageInner() {
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
   // Review now lives at /projects/[projectId]/drive/review/[fileId]
   const [renameFile, setRenameFile] = useState<DriveFile | null>(null);
-  const [shareFolder, setShareFolder] = useState<DriveFile | null>(null);
   const [moveFile, setMoveFile] = useState<DriveFile | null>(null);
   // Seed from React Query cache (prefetched in layout) to avoid skeleton flash
   const { data: prefetchedDrive } = useDriveFiles(projectId);
@@ -139,7 +137,6 @@ function ProjectDrivePageInner() {
   const effectiveCanManageFolders = canManageFolders && levelAllowsEdit(shareCap);
   const effectiveCanDuplicate = canManageFolders && levelAllowsUpload(shareCap);
   const effectiveCanDeleteFiles = canDeleteFiles && levelAllowsDelete(shareCap);
-  const effectiveCanShareFolder = canShareFiles && levelAllowsManage(shareCap);
   const effectiveCanShareReviewLink = canShareFiles && levelAllowsManage(shareCap);
   const effectiveCanStar = levelAllowsEdit(shareCap);
   const [loading, setLoading] = useState(() => {
@@ -346,11 +343,6 @@ function ProjectDrivePageInner() {
       const params = new URLSearchParams();
       if (activeSection === "trash") {
         params.set("trashed", "true");
-      } else if (activeSection === "shared") {
-        params.set("shared", "true");
-        if (currentFolder) {
-          params.set("parent_id", currentFolder);
-        }
       } else if (activeSection === "starred") {
         params.set("starred", "true");
       } else if (activeSection === "kloudboard-uploads") {
@@ -429,13 +421,7 @@ function ProjectDrivePageInner() {
       });
 
       setFiles(filesList);
-      if (
-        filesList.length > 0 ||
-        activeSection !== "shared" ||
-        !currentFolder
-      ) {
-        setCachedDriveFiles(cacheKey, filesList);
-      }
+      setCachedDriveFiles(cacheKey, filesList);
 
       if (filesList.length > 0) {
         console.log('[Drive] Files list updated, total files:', filesList.length);
@@ -484,10 +470,7 @@ function ProjectDrivePageInner() {
       folderId: currentFolder,
       search: "",
     });
-    // Avoid hydrating stale empty lists for nested Shared folders (listing moved to Next API).
-    const skipCacheHydrate =
-      activeSection === "shared" && currentFolder != null;
-    const cached = skipCacheHydrate ? null : getCachedDriveFiles(cacheKey);
+    const cached = getCachedDriveFiles(cacheKey);
     const hasCachedData = cached !== null;
     if (hasCachedData) {
       setFiles(cached);
@@ -1067,37 +1050,6 @@ function ProjectDrivePageInner() {
     }
   };
 
-  const handleUnshare = async (folder: DriveFile) => {
-    if (folder.type !== "folder") return;
-    try {
-      const permRes = await apiFetch(
-        `/api/projects/${projectId}/drive/folders/${folder.id}/permissions`
-      );
-      if (!permRes.ok) throw new Error("Failed to load permissions");
-      const { permissions = [] } = await permRes.json();
-      for (const p of permissions) {
-        const params = new URLSearchParams();
-        params.set("permissionId", p.id);
-        await apiFetch(
-          `/api/projects/${projectId}/drive/folders/${folder.id}/permissions?${params}`,
-          { method: "DELETE" }
-        );
-      }
-      setFiles((prev) =>
-        prev.map((f) => (f.id === folder.id ? { ...f, shared: false } : f))
-      );
-      fetchFiles(false);
-      toast({ title: "Folder unshared" });
-    } catch (error) {
-      console.error("Error unsharing folder:", error);
-      toast({
-        title: "Error",
-        description: "Failed to unshare folder",
-        variant: "destructive",
-      });
-    }
-  };
-
   const handleDownloadSelected = () => {
     const selectedFiles = files.filter(
       (f) => selectedItems.has(f.id) && f.type === "file"
@@ -1106,24 +1058,6 @@ function ProjectDrivePageInner() {
   };
 
   const handleDeleteSelected = () => {
-    if (activeSection === "shared") {
-      const toUnshare = filteredFiles.filter(
-        (f) => selectedItems.has(f.id) && f.type === "folder"
-      );
-      const fileIds = filteredFiles.filter(
-        (f) => selectedItems.has(f.id) && f.type !== "folder"
-      ).map((f) => f.id);
-      toUnshare.forEach((folder) => handleUnshare(folder));
-      if (fileIds.length > 0) {
-        toast({
-          title: "Files in Shared",
-          description:
-            "To remove files from Shared, unshare the folder they're in or move them to a non-shared folder.",
-        });
-      }
-      setSelectedItems(new Set());
-      return;
-    }
     if (activeSection === "trash") {
       setPendingPermanentDeleteIds(Array.from(selectedItems));
       setPermanentDeleteDialogOpen(true);
@@ -1288,7 +1222,7 @@ function ProjectDrivePageInner() {
         }
       );
       if (!response.ok) throw new Error("Failed to move file");
-      const destName = folderIndex === -1 ? "My Storage" : folderPath[folderIndex]?.name ?? "folder";
+      const destName = folderIndex === -1 ? "Drive" : folderPath[folderIndex]?.name ?? "folder";
       toast({ title: "Moved", description: `${movedFile?.name ?? "File"} moved to ${destName}` });
     } catch (error) {
       console.error("Error moving file:", error);
@@ -1432,12 +1366,6 @@ function ProjectDrivePageInner() {
       case 'starred':
         return sortedFiles.filter(f => f.starred && !f.trashed);
 
-      case 'shared':
-        if (currentFolder) {
-          return sortedFiles.filter((f) => !f.trashed);
-        }
-        return sortedFiles.filter((f) => f.shared && !f.trashed);
-
       case 'trash':
         return sortedFiles.filter(f => f.trashed);
 
@@ -1497,7 +1425,7 @@ function ProjectDrivePageInner() {
         <PageNavbar
           title={
             <div className="flex items-center gap-1">
-              {(activeSection === 'my-drive' || activeSection === 'shared') &&
+              {activeSection === 'my-drive' &&
               folderPath.length > 0 ? (
                 <>
                   <button
@@ -1534,7 +1462,7 @@ function ProjectDrivePageInner() {
                         Drop here
                       </span>
                     ) : (
-                      activeSection === "shared" ? "Shared" : "Drive"
+                      "Drive"
                     )}
                   </button>
                   {folderPath.map((folder, index) => (
@@ -1586,7 +1514,7 @@ function ProjectDrivePageInner() {
                 </>
               ) : (
                 <span>
-                  {activeSection === "shared" ? "Shared" : "Drive"}
+                  {"Drive"}
                 </span>
               )}
             </div>
@@ -1698,13 +1626,9 @@ function ProjectDrivePageInner() {
                   activeSection === "trash" ? handleRestoreSelected : undefined
                 }
                 onDeleteSelected={
-                  activeSection === "shared"
-                    ? effectiveCanShareFolder || effectiveCanDeleteFiles
-                      ? handleDeleteSelected
-                      : undefined
-                    : effectiveCanDeleteFiles
-                      ? handleDeleteSelected
-                      : undefined
+                  effectiveCanDeleteFiles
+                    ? handleDeleteSelected
+                    : undefined
                 }
                 folderPath={folderPath}
                 onNavigateToFolder={handleNavigateToFolder}
@@ -1760,26 +1684,10 @@ function ProjectDrivePageInner() {
                   onDownload={canDownloadFiles ? handleDownload : undefined}
                   onRename={effectiveCanManageFolders ? (file) => setRenameFile(file) : undefined}
                   onDelete={
-                    activeSection === "shared"
-                      ? effectiveCanShareFolder || effectiveCanDeleteFiles
-                        ? (file) => {
-                          if (file.type === "folder") {
-                            if (effectiveCanShareFolder) handleUnshare(file);
-                          } else if (effectiveCanDeleteFiles) {
-                            toast({
-                              title: "Remove file from Shared",
-                              description:
-                                "To remove a file from Shared, unshare its folder or move the file to a non-shared folder.",
-                            });
-                          }
-                        }
-                        : undefined
-                      : effectiveCanDeleteFiles
-                        ? (file) => handleDelete([file.id])
-                        : undefined
+                    effectiveCanDeleteFiles
+                      ? (file) => handleDelete([file.id])
+                      : undefined
                   }
-                  onShare={effectiveCanShareFolder ? (file) => setShareFolder(file) : undefined}
-                  onUnshare={effectiveCanShareFolder ? handleUnshare : undefined}
                   onMove={effectiveCanManageFolders ? (file) => setMoveFile(file) : undefined}
                   onDuplicate={effectiveCanDuplicate ? handleDuplicate : undefined}
                   onStar={effectiveCanStar ? handleStar : undefined}
@@ -1866,19 +1774,9 @@ function ProjectDrivePageInner() {
             open={!!previewFile}
             onOpenChange={(open: boolean) => !open && setPreviewFile(null)}
             onDelete={
-              activeSection === "shared"
-                ? effectiveCanDeleteFiles
-                  ? () => {
-                    toast({
-                      title: "Remove file from Shared",
-                      description:
-                        "To remove a file from Shared, unshare its folder or move the file to a non-shared folder.",
-                    });
-                  }
-                  : undefined
-                : effectiveCanDeleteFiles
-                  ? (file) => handleDelete([file.id])
-                  : undefined
+              effectiveCanDeleteFiles
+                ? (file) => handleDelete([file.id])
+                : undefined
             }
           />
         )}
@@ -1902,22 +1800,6 @@ function ProjectDrivePageInner() {
               toast({ title: "Coming soon", description: "Storage upgrades will be available in a future update." });
             }}
             onManageFiles={() => setStorageBlockedOpen(false)}
-          />
-        )}
-
-        {shareFolder && (
-          <FolderPermissionsDialog
-            open={!!shareFolder}
-            onOpenChange={(open) => {
-              if (!open) {
-                setShareFolder(null);
-                fetchFiles(false);
-              }
-            }}
-            projectId={projectId}
-            folderId={shareFolder.id}
-            folderName={shareFolder.name}
-            onPermissionAdded={() => fetchFiles(false)}
           />
         )}
 

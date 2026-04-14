@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { FolderTree, Clock, Users, Star, Trash2, Upload, File, FileText, FileImage, FileVideo, FileAudio, FolderInput, Search } from "lucide-react";
+import { FolderTree, Clock, Star, Trash2, Upload, File, FileText, FileImage, FileVideo, FileAudio, FolderInput, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DriveFile } from "@/lib/types/drive.types";
 
-export type DriveSection = 'my-drive' | 'kloudboard-uploads' | 'starred' | 'shared' | 'trash';
+export type DriveSection = 'my-drive' | 'kloudboard-uploads' | 'starred' | 'trash';
 
 interface RecentFile {
   id: string;
@@ -114,7 +114,7 @@ export function DriveSidebar({
             {/* Main Storage Sections */}
             <div className="mb-3">
               <div className="px-2 py-1.5">
-                <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Your Files</span>
+                <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Project Drive</span>
               </div>
               <div className="space-y-px">
                 <button
@@ -138,10 +138,10 @@ export function DriveSidebar({
                       "text-[13px] block leading-tight",
                       dragOverSection === 'my-drive' ? "font-medium text-primary" : activeSection === 'my-drive' ? "font-medium text-gray-900" : "text-gray-700"
                     )}>
-                      {dragOverSection === 'my-drive' ? "Move here" : "My Storage"}
+                      {dragOverSection === 'my-drive' ? "Move here" : "All Files"}
                     </span>
                     <span className={cn("text-[11px] block leading-tight mt-0.5", dragOverSection === 'my-drive' ? "text-primary/60" : activeSection === 'my-drive' ? "text-gray-500" : "text-gray-400")}>
-                      {dragOverSection === 'my-drive' ? "Drop to move to root" : "Organized file structure"}
+                      {dragOverSection === 'my-drive' ? "Drop to move to root" : "Shared with your team"}
                     </span>
                   </div>
                 </button>
@@ -198,24 +198,6 @@ export function DriveSidebar({
                     activeSection === 'starred' ? "font-medium text-gray-900" : "text-gray-700"
                   )}>
                     Starred
-                  </span>
-                </button>
-
-                <button
-                  onClick={() => onSectionChange('shared')}
-                  className={cn(
-                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-75",
-                    activeSection === 'shared'
-                      ? "bg-gray-100"
-                      : "hover:bg-gray-50"
-                  )}
-                >
-                  <Users size={16} className={cn("flex-shrink-0", activeSection === 'shared' ? "text-gray-700" : "text-gray-400")} />
-                  <span className={cn(
-                    "text-[13px]",
-                    activeSection === 'shared' ? "font-medium text-gray-900" : "text-gray-700"
-                  )}>
-                    Shared
                   </span>
                 </button>
 

@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, Share2, FolderInput, Copy, Link2 } from "lucide-react";
+import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, FolderInput, Copy, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -113,8 +113,6 @@ interface FileCardProps {
   onMove?: () => void;
   onDuplicate?: () => void;
   onDelete?: () => void;
-  onShare?: () => void;
-  onUnshare?: () => void;
   onStar?: () => void;
   /** Called when a file is dropped onto this folder card */
   onDropMove?: (draggedFileId: string) => void;
@@ -122,7 +120,7 @@ interface FileCardProps {
   allowShareReviewLink?: boolean;
 }
 
-export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId, onReview, onDownload, onRename, onMove, onDuplicate, onDelete, onShare, onUnshare, onStar, onDropMove, allowDrag = true, allowShareReviewLink = true }: FileCardProps) {
+export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId, onReview, onDownload, onRename, onMove, onDuplicate, onDelete, onStar, onDropMove, allowDrag = true, allowShareReviewLink = true }: FileCardProps) {
   const [imageError, setImageError] = useState(false);
   const [isInView, setIsInView] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -439,17 +437,6 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
                 Share review link
               </DropdownMenuItem>
             )}
-            {file.type === "folder" && (file.shared && onUnshare ? (
-              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onUnshare(); }}>
-                <Share2 className="h-4 w-4 mr-2" />
-                Unshare
-              </DropdownMenuItem>
-            ) : !file.shared && onShare ? (
-              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onShare(); }}>
-                <Share2 className="h-4 w-4 mr-2" />
-                Share
-              </DropdownMenuItem>
-            ) : null)}
             {onDelete && (
               <>
                 <DropdownMenuItem

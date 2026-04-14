@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef } from "react";
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Folder, File, FileText, FileVideo, FileAudio, FileImage, FileSpreadsheet, FileCode, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FolderInput, Share2, Link2Off, Eye, Copy, Link2 } from "lucide-react";
+import { Folder, File, FileText, FileVideo, FileAudio, FileImage, FileSpreadsheet, FileCode, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FolderInput, Eye, Copy, Link2 } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,8 +52,6 @@ interface DriveListViewProps {
   onDownload?: (file: DriveFile) => void;
   onRename?: (file: DriveFile) => void;
   onDelete?: (file: DriveFile) => void;
-  onShare?: (file: DriveFile) => void;
-  onUnshare?: (file: DriveFile) => void;
   onMove?: (file: DriveFile) => void;
   onDuplicate?: (file: DriveFile) => void;
   onStar?: (file: DriveFile) => void;
@@ -77,8 +75,6 @@ export function DriveListView({
   onDownload,
   onRename,
   onDelete,
-  onShare,
-  onUnshare,
   onMove,
   onDuplicate,
   onStar,
@@ -324,17 +320,6 @@ export function DriveListView({
                         Duplicate
                       </DropdownMenuItem>
                     )}
-                    {file.type === "folder" && (file.shared && onUnshare ? (
-                      <DropdownMenuItem onClick={() => onUnshare(file)}>
-                        <Link2Off className="h-4 w-4 mr-2" />
-                        Unshare
-                      </DropdownMenuItem>
-                    ) : !file.shared && onShare ? (
-                      <DropdownMenuItem onClick={() => onShare(file)}>
-                        <Share2 className="h-4 w-4 mr-2" />
-                        Share
-                      </DropdownMenuItem>
-                    ) : null)}
                     <DropdownMenuSeparator />
                     {onDelete && (
                       <DropdownMenuItem

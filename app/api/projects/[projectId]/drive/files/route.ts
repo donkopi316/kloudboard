@@ -339,29 +339,21 @@ export async function GET(request: NextRequest, context: RouteContext) {
       `)
       .eq("project_id", projectId);
 
-    // Owners see all project files; non-owners see only their own uploads
-    // (except when browsing inside a folder, which is shared).
-    const ownerOnly = !access.isOwner;
-
+    // Project drive is shared — all members see all files.
     if (trashedOnly) {
       query = query.eq("trashed", true);
-      if (ownerOnly) query = query.eq("uploaded_by", user.id);
     } else {
       query = query.eq("trashed", false);
       if (allFilesOnly) {
         query = query.neq("type", "folder");
-        if (ownerOnly) query = query.eq("uploaded_by", user.id);
       } else if (starredOnly) {
         query = query.eq("starred", true).neq("type", "folder");
-        if (ownerOnly) query = query.eq("uploaded_by", user.id);
       } else if (searchQuery && searchQuery.trim()) {
         query = query.ilike("name", `%${searchQuery.trim()}%`).limit(80);
-        if (ownerOnly) query = query.eq("uploaded_by", user.id);
       } else if (normalizedParentId) {
         query = query.eq("parent_id", normalizedParentId);
       } else {
         query = query.is("parent_id", null);
-        if (ownerOnly) query = query.eq("uploaded_by", user.id);
       }
     }
 

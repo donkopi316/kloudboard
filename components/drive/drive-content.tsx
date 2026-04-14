@@ -27,8 +27,6 @@ interface DriveContentProps {
   onDownload?: (file: DriveFile) => void;
   onRename?: (file: DriveFile) => void;
   onDelete?: (file: DriveFile) => void;
-  onShare?: (file: DriveFile) => void;
-  onUnshare?: (file: DriveFile) => void;
   onMove?: (file: DriveFile) => void;
   onDuplicate?: (file: DriveFile) => void;
   onStar?: (file: DriveFile) => void;
@@ -177,8 +175,6 @@ export function DriveContent({
   onDownload,
   onRename,
   onDelete,
-  onShare,
-  onUnshare,
   onMove,
   onDuplicate,
   onStar,
@@ -274,8 +270,6 @@ export function DriveContent({
           onDownload={onDownload}
           onRename={onRename}
           onDelete={onDelete}
-          onShare={onShare}
-          onUnshare={onUnshare}
           onMove={onMove}
           onDuplicate={onDuplicate}
           onStar={onStar}
@@ -296,8 +290,6 @@ export function DriveContent({
           onDownload={onDownload}
           onRename={onRename}
           onDelete={onDelete}
-          onShare={onShare}
-          onUnshare={onUnshare}
           onMove={onMove}
           onDuplicate={onDuplicate}
           onStar={onStar}

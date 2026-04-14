@@ -227,11 +227,6 @@ function DrivePageContent() {
 
       if (activeSection === "trash") {
         params.set("trashed", "true");
-      } else if (activeSection === "shared") {
-        params.set("shared", "true");
-        if (currentFolder) {
-          params.set("parent_id", currentFolder);
-        }
       } else if (activeSection === "kloudboard-uploads") {
         params.set("all_files", "true");
       } else if (activeSection === "starred") {
@@ -273,8 +268,6 @@ function DrivePageContent() {
         modifiedAt: new Date(file.updated_at),
         modifiedBy: "You",
         owner: "You",
-        // Preserve backend "shared" flag so Shared section works
-        shared: file.shared === true,
       }));
 
       console.log('[Drive] Mapped files:', mappedFiles.length, 'files');
@@ -624,12 +617,6 @@ function DrivePageContent() {
     switch (activeSection) {
       case 'starred':
         return sortedFiles.filter(f => f.starred && !f.trashed);
-
-      case 'shared':
-        if (currentFolder) {
-          return sortedFiles.filter(f => !f.trashed);
-        }
-        return sortedFiles.filter(f => f.shared && !f.trashed);
 
       case 'trash':
         return sortedFiles.filter(f => f.trashed);

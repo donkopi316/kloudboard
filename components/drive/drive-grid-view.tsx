@@ -3,7 +3,7 @@
 import { useState, useRef, useCallback } from "react";
 import { DriveFile } from "@/lib/types/drive.types";
 import { FileCard } from "./file-card";
-import { Folder, MoreVertical, Star, Users, ExternalLink, Pencil, Trash2, Share2, FolderInput, Copy } from "lucide-react";
+import { Folder, MoreVertical, Star, Users, ExternalLink, Pencil, Trash2, FolderInput, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -24,8 +24,6 @@ interface DriveGridViewProps {
   onDownload?: (file: DriveFile) => void;
   onRename?: (file: DriveFile) => void;
   onDelete?: (file: DriveFile) => void;
-  onShare?: (file: DriveFile) => void;
-  onUnshare?: (file: DriveFile) => void;
   onMove?: (file: DriveFile) => void;
   onDuplicate?: (file: DriveFile) => void;
   onStar?: (file: DriveFile) => void;
@@ -45,8 +43,6 @@ function FolderRow({
   onOpen,
   onRename,
   onDelete,
-  onShare,
-  onUnshare,
   onMove,
   onDuplicate,
   onStar,
@@ -59,8 +55,6 @@ function FolderRow({
   onOpen: () => void;
   onRename?: () => void;
   onDelete?: () => void;
-  onShare?: () => void;
-  onUnshare?: () => void;
   onMove?: () => void;
   onDuplicate?: () => void;
   onStar?: () => void;
@@ -180,16 +174,6 @@ function FolderRow({
                   <Copy className="h-4 w-4 mr-2" /> Duplicate
                 </DropdownMenuItem>
               )}
-              {!file.shared && onShare && (
-                <DropdownMenuItem onClick={() => onShare()}>
-                  <Share2 className="h-4 w-4 mr-2" /> Share
-                </DropdownMenuItem>
-              )}
-              {file.shared && onUnshare && (
-                <DropdownMenuItem onClick={() => onUnshare()}>
-                  <Share2 className="h-4 w-4 mr-2" /> Unshare
-                </DropdownMenuItem>
-              )}
               {onDelete && (
                 <DropdownMenuItem className="text-[#ef4444] focus:text-[#ef4444] focus:bg-[#FEF2F2]" onClick={() => onDelete()}>
                   <Trash2 className="h-4 w-4 mr-2 text-[#ef4444]" /> Delete
@@ -214,8 +198,6 @@ export function DriveGridView({
   onDownload,
   onRename,
   onDelete,
-  onShare,
-  onUnshare,
   onMove,
   onDuplicate,
   onStar,
@@ -245,8 +227,6 @@ export function DriveGridView({
                 onDuplicate={onDuplicate ? () => onDuplicate(file) : undefined}
                 onStar={onStar ? () => onStar(file) : undefined}
                 onDelete={onDelete ? () => onDelete(file) : undefined}
-                onShare={!file.shared && onShare ? () => onShare(file) : undefined}
-                onUnshare={file.shared && onUnshare ? () => onUnshare(file) : undefined}
                 onDropMove={onDropMove ? (draggedFileId) => onDropMove(draggedFileId, file.id) : undefined}
                 allowDrag={allowFileDrag}
               />

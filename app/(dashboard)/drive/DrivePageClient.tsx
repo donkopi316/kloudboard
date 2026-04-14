@@ -8,7 +8,6 @@ import { useProjectUploads, useUploadContext } from "@/contexts/upload-context";
 import { MAX_FILE_SIZE_BYTES, isFileTooLarge, formatMaxFileSize } from "@/lib/file-upload";
 import { CreateFolderModal } from "@/components/drive/create-folder-modal";
 import { FilePreviewModal } from "@/components/drive/file-preview-modal";
-import { FolderPermissionsDialog } from "@/components/drive/folder-permissions-dialog";
 import { RenameModal } from "@/components/drive/rename-modal";
 import { MoveFileModal } from "@/components/drive/move-file-modal";
 import { ReviewViewer } from "@/components/drive/review-viewer";
@@ -68,7 +67,6 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
     useState(false);
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
   const [reviewFile, setReviewFile] = useState<DriveFile | null>(null);
-  const [shareFolder, setShareFolder] = useState<DriveFile | null>(null);
   const [renameFile, setRenameFile] = useState<DriveFile | null>(null);
   const [moveFile, setMoveFile] = useState<DriveFile | null>(null);
   const [files, setFiles] = useState<DriveFile[]>([]);
@@ -156,38 +154,7 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
     setSelectedItems(new Set());
   };
 
-  const handleUnshare = async (folder: DriveFile) => {
-    if (folder.type !== "folder") return;
-    const pid = currentProjectId || getProjectId();
-    if (!pid) return;
-    try {
-      const permRes = await apiFetch(
-        `/api/projects/${pid}/drive/folders/${folder.id}/permissions`
-      );
-      if (!permRes.ok) throw new Error("Failed to load permissions");
-      const { permissions = [] } = await permRes.json();
-      for (const p of permissions) {
-        const params = new URLSearchParams();
-        params.set("permissionId", p.id);
-        await apiFetch(
-          `/api/projects/${pid}/drive/folders/${folder.id}/permissions?${params}`,
-          { method: "DELETE" }
-        );
-      }
-      setFiles((prev) =>
-        prev.map((f) => (f.id === folder.id ? { ...f, shared: false } : f))
-      );
-      fetchFiles();
-      toast({ title: "Folder unshared" });
-    } catch (error) {
-      console.error("Error unsharing folder:", error);
-      toast({
-        title: "Error",
-        description: "Failed to unshare folder",
-        variant: "destructive",
-      });
-    }
-  };
+
 
   const fetchFileWithUrl = useCallback(
     async (pid: string, fileId: string): Promise<DriveFile | null> => {
@@ -327,7 +294,6 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { recentFiles, addRecent } = useDriveRecentFiles(currentProjectId);
   const { can, isOwner } = useProjectPermissionsContext();
-  const canShareFiles = !!currentProjectId && can("drive_share_files");
   const canUpload = !!currentProjectId && can("drive_upload_files");
   const canCreateFolder = !!currentProjectId && can("drive_create_folders");
   const canDeleteFiles = !!currentProjectId && can("drive_delete_files");
@@ -339,8 +305,7 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
   const effectiveCanManageFolders = canManageFolders && levelAllowsEdit(shareCap);
   const effectiveCanDuplicate = canManageFolders && levelAllowsUpload(shareCap);
   const effectiveCanDeleteFiles = canDeleteFiles && levelAllowsDelete(shareCap);
-  const effectiveCanShareFolder = canShareFiles && levelAllowsManage(shareCap);
-  const effectiveCanShareReviewLink = canShareFiles && levelAllowsManage(shareCap);
+  const effectiveCanShareReviewLink = !!currentProjectId && can("drive_share_files") && levelAllowsManage(shareCap);
   const effectiveCanStar = levelAllowsEdit(shareCap);
 
   const handleDirectUpload = useCallback(() => {
@@ -436,11 +401,6 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
 
       if (activeSection === "trash") {
         params.set("trashed", "true");
-      } else if (activeSection === "shared") {
-        params.set("shared", "true");
-        if (currentFolder) {
-          params.set("parent_id", currentFolder);
-        }
       } else if (activeSection === "kloudboard-uploads") {
         params.set("all_files", "true");
       } else if (activeSection === "starred") {
@@ -495,7 +455,6 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
           modifiedAt: new Date(file.updated_at),
           modifiedBy: "You",
           owner: "You",
-          shared: file.shared === true,
         }),
       );
 
@@ -503,19 +462,6 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
         "[Drive] Mapped files:",
         mappedFiles.length,
         "files",
-      );
-      console.table(
-        mappedFiles.map((f) => ({
-          id: f.id,
-          name: f.name,
-          type: f.type,
-          size: f.size,
-          mimeType: f.mimeType,
-          parent_id: f.parent_id,
-          starred: f.starred,
-          shared: f.shared,
-          trashed: f.trashed,
-        })),
       );
       setFiles(mappedFiles);
       const validLevels: DriveFolderPermissionLevel[] = [
@@ -531,13 +477,7 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
           ? (fp as DriveFolderPermissionLevel)
           : null,
       );
-      if (
-        mappedFiles.length > 0 ||
-        activeSection !== "shared" ||
-        !currentFolder
-      ) {
-        setCachedDriveFiles(cacheKey, mappedFiles);
-      }
+      setCachedDriveFiles(cacheKey, mappedFiles);
     } catch (error) {
       console.error("[Drive] Error fetching files:", error);
       setFiles([]);
@@ -566,9 +506,7 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
       folderId: currentFolder,
       search: debouncedSearch.trim() || "",
     });
-    const skipCacheHydrate =
-      activeSection === "shared" && currentFolder != null;
-    const cached = skipCacheHydrate ? null : getCachedDriveFiles(cacheKey);
+    const cached = getCachedDriveFiles(cacheKey);
     if (cached) {
       setFiles(cached);
       // Only clear loading when we have cached content; if cache is empty, keep loading
@@ -871,12 +809,6 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
       case "starred":
         return sortedFiles.filter((f) => f.starred && !f.trashed);
 
-      case "shared":
-        if (currentFolder) {
-          return sortedFiles.filter((f) => !f.trashed);
-        }
-        return sortedFiles.filter((f) => f.shared && !f.trashed);
-
       case "trash":
         return sortedFiles.filter((f) => f.trashed);
 
@@ -1050,8 +982,6 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
                       ? handleStar
                       : undefined
                   }
-                  onShare={effectiveCanShareFolder ? (file) => setShareFolder(file) : undefined}
-                  onUnshare={effectiveCanShareFolder ? handleUnshare : undefined}
                   onDuplicate={effectiveCanDuplicate ? handleDuplicate : undefined}
                   allowShareReviewLink={effectiveCanShareReviewLink}
                   allowFileDrag={effectiveCanManageFolders}
@@ -1087,22 +1017,6 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
           parentId={currentFolder}
           onFolderCreated={fetchFiles}
         />
-
-        {shareFolder && currentProjectId && (
-          <FolderPermissionsDialog
-            open={!!shareFolder}
-            onOpenChange={(open) => {
-              if (!open) {
-                setShareFolder(null);
-                fetchFiles();
-              }
-            }}
-            projectId={currentProjectId}
-            folderId={shareFolder.id}
-            folderName={shareFolder.name}
-            onPermissionAdded={() => fetchFiles()}
-          />
-        )}
 
         {renameFile && (
           <RenameModal

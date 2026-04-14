@@ -19,7 +19,6 @@ function mapRawFile(file: any): DriveFile {
     ...file,
     mimeType: file.mime_type,
     modifiedAt: new Date(file.updated_at),
-    shared: file.shared === true,
   };
 }
 
@@ -81,7 +80,6 @@ export function useInvalidateDriveFiles() {
 const SECTION_PARAMS: Record<string, Record<string, string>> = {
   "kloudboard-uploads": { all_files: "true" },
   starred: { starred: "true" },
-  shared: { shared: "true" },
   trash: { trashed: "true" },
 };
 
@@ -99,7 +97,6 @@ export function usePrefetchDriveSections(projectId: string | null | undefined) {
     const sections: DriveSection[] = [
       "kloudboard-uploads",
       "starred",
-      "shared",
       "trash",
     ];
 

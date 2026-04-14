@@ -1,6 +1,6 @@
 "use client";
 
-import { FolderTree, Upload, FolderPlus, Star, Users, Trash2 } from "lucide-react";
+import { FolderTree, Upload, FolderPlus, Star, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DriveSection } from "./drive-sidebar";
 
@@ -18,7 +18,6 @@ function EmptyStateContent({ children }: { children: React.ReactNode }) {
   );
 }
 
-// QA: Invitees see folder shares under Shared (sidebar), not Starred or an empty My Drive root.
 export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: EmptyStateProps) {
   if (section === 'starred') {
     return (
@@ -30,24 +29,6 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
           </h3>
           <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
             Star important files to access them quickly. Click the star icon on any file to add it here.
-            Folders or files shared with you by teammates are listed under{" "}
-            <span className="font-medium text-foreground">Shared</span> in the sidebar, not here.
-          </p>
-        </EmptyStateContent>
-      </div>
-    );
-  }
-
-  if (section === 'shared') {
-    return (
-      <div className="flex h-full items-center justify-center p-8">
-        <EmptyStateContent>
-          <Users className="h-10 w-10 text-muted-foreground mb-5" />
-          <h3 className="mb-2 text-lg font-semibold text-foreground">
-            No shared files
-          </h3>
-          <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
-            Files shared with you or by you will appear here. Share a folder to collaborate with your team.
           </p>
         </EmptyStateContent>
       </div>
@@ -105,10 +86,9 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
           Organize your files
         </h3>
         <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
-          Create folders to build your own file structure.
-          Upload files directly into folders to keep everything organized.
-          Content others share with you appears under{" "}
-          <span className="font-medium text-foreground">Shared</span> in the sidebar.
+          Create folders to organize your project files.
+          Upload files directly into folders to keep everything tidy.
+          All project members can see and access these files.
         </p>
         <div className="flex items-center justify-center gap-3">
           {onCreateFolder && (
