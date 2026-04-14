@@ -651,7 +651,7 @@ function MessageContent({
   const isVoiceMessage = messageType === "voice" || voiceContentMatch;
 
   if (isVoiceMessage) {
-    const voiceUrl = voiceMetadata?.url || attachmentUrls[messageId] || rawAttachments?.[0];
+    const voiceUrl = attachmentUrls[messageId] || voiceMetadata?.url || rawAttachments?.[0];
     const voiceDuration = voiceMetadata?.duration
       ?? (voiceContentMatch ? parseInt(voiceContentMatch[1]) * 60 + parseInt(voiceContentMatch[2]) : 0);
 
@@ -1336,14 +1336,9 @@ export function MessageList({
     // Build URL map from inline attachments on each message
     const inlineUrls: Record<string, string> = {};
     for (const msg of attachmentMessages) {
-      // Voice messages: prefer voice_metadata URL, then attachments array
+      // Voice messages: skip inline URL — they need presigned URLs from fetchChannelAttachments
       if (msg.type === "voice" || msg.content?.startsWith("🎙️")) {
-        const voiceUrl = msg.voice_metadata?.url
-          || (Array.isArray(msg.attachments) && msg.attachments.length > 0 ? msg.attachments[0] : undefined);
-        if (voiceUrl) {
-          inlineUrls[msg.id] = voiceUrl;
-          continue;
-        }
+        continue;
       }
       if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
         inlineUrls[msg.id] = msg.attachments[0];
