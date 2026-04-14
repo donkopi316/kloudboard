@@ -276,6 +276,13 @@ import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
 import { AddToBoardModal } from "@/components/chat/add-to-board-modal";
 import { ReviewViewer } from "@/components/drive/review-viewer";
 import {
+  ContextMenu,
+  ContextMenuTrigger,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+} from "@/components/ui/context-menu";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -1998,6 +2005,8 @@ const MessageItem = React.memo(function MessageItem({
   }
 
   return (
+    <ContextMenu>
+    <ContextMenuTrigger asChild>
     <div
       className={cn(
         "group relative -mx-2 px-2 rounded-md transition-colors",
@@ -2345,7 +2354,6 @@ const MessageItem = React.memo(function MessageItem({
             <DropdownMenuContent align="end" className="w-52" onKeyDown={(e) => {
               const key = e.key.toLowerCase();
               if (key === 'c') { e.preventDefault(); navigator.clipboard.writeText(message.content); toast({ title: "Copied to clipboard" }); setMoreMenuOpen(false); }
-              if (key === 'r' && channelCan('chat_start_threads')) { e.preventDefault(); onReplyInThread?.(message); setMoreMenuOpen(false); }
               if (key === 'p' && channelCan('chat_pin_messages')) { e.preventDefault(); handlePinMessage(); setMoreMenuOpen(false); }
               if (key === 't' && !isCreatingTask) { e.preventDefault(); onCreateTask?.(message); setMoreMenuOpen(false); }
               if (key === 'e' && isOwnMessage && !isAttachment) { e.preventDefault(); setIsEditing(true); setMoreMenuOpen(false); }
@@ -2362,15 +2370,6 @@ const MessageItem = React.memo(function MessageItem({
                   C
                 </kbd>
               </DropdownMenuItem>
-              {channelCan('chat_start_threads') && (
-                <DropdownMenuItem onClick={() => onReplyInThread?.(message)}>
-                  <Reply className="h-4 w-4 mr-2 text-gray-400" />
-                  <span className="flex-1">Reply in thread</span>
-                  <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">
-                    R
-                  </kbd>
-                </DropdownMenuItem>
-              )}
               {channelCan("chat_pin_messages") && (
                 <DropdownMenuItem onClick={handlePinMessage} disabled={pinLoading}>
                   <Pin className="h-4 w-4 mr-2 text-gray-400" />
@@ -2527,7 +2526,121 @@ const MessageItem = React.memo(function MessageItem({
           />
         )
       }
-    </div >
+    </div>
+    </ContextMenuTrigger>
+    <ContextMenuContent
+      className="min-w-[200px] rounded-xl border border-gray-200 bg-white p-1 shadow-lg"
+      style={{ background: "#fff", color: "#111827" }}
+    >
+      <ContextMenuItem
+        className="text-gray-700 hover:bg-gray-100 focus:bg-gray-100"
+        style={{ color: "#374151", background: "transparent" }}
+        onClick={() => {
+          navigator.clipboard.writeText(message.content);
+          toast({ title: "Copied to clipboard" });
+        }}
+      >
+        <Copy className="h-4 w-4 mr-2 text-gray-400" />
+        Copy text
+        <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">C</kbd>
+      </ContextMenuItem>
+      {channelCan('chat_start_threads') && (
+        <ContextMenuItem
+          className="text-gray-700 hover:bg-gray-100 focus:bg-gray-100"
+          style={{ color: "#374151", background: "transparent" }}
+          onClick={() => onReplyInThread?.(message)}
+        >
+          <Reply className="h-4 w-4 mr-2 text-gray-400" />
+          Reply in thread
+          <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">R</kbd>
+        </ContextMenuItem>
+      )}
+      {channelCan("chat_pin_messages") && (
+        <ContextMenuItem
+          className="text-gray-700 hover:bg-gray-100 focus:bg-gray-100"
+          style={{ color: "#374151", background: "transparent" }}
+          onClick={handlePinMessage}
+          disabled={pinLoading}
+        >
+          <Pin className="h-4 w-4 mr-2 text-gray-400" />
+          {isPinned ? "Unpin message" : "Pin message"}
+        </ContextMenuItem>
+      )}
+      <ContextMenuItem
+        className="text-gray-700 hover:bg-gray-100 focus:bg-gray-100"
+        style={{ color: "#374151", background: "transparent" }}
+        onClick={() => onCreateTask?.(message)}
+        disabled={isCreatingTask}
+      >
+        <ListTodo className="h-4 w-4 mr-2 text-gray-400" />
+        <span className="flex-1 flex items-center gap-1.5">
+          {isCreatingTask ? "Creating task..." : <><span>Create task</span><span className="text-[9px] font-semibold text-gray-400 bg-gray-100 rounded px-1 py-px leading-tight">AI</span></>}
+        </span>
+        {!isCreatingTask && <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">T</kbd>}
+      </ContextMenuItem>
+      {isAttachment && (
+        <>
+          {isReviewableAttachment && attachmentUrl && (
+            <ContextMenuItem
+              className="text-gray-700 hover:bg-gray-100 focus:bg-gray-100"
+              style={{ color: "#374151", background: "transparent" }}
+              onClick={() => setShowImageReview(true)}
+            >
+              <MessageSquarePlus className="h-4 w-4 mr-2 text-gray-400" />
+              Review {isImageAttachment ? "Image" : "Video"}
+            </ContextMenuItem>
+          )}
+          {attachmentUrl && (
+            <>
+              <ContextMenuItem
+                className="text-gray-700 hover:bg-gray-100 focus:bg-gray-100"
+                style={{ color: "#374151", background: "transparent" }}
+                onClick={() => setShowSaveToDrive(true)}
+                disabled={savedToDrive}
+              >
+                {savedToDrive ? <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" /> : <FolderOpen className="h-4 w-4 mr-2 text-gray-400" />}
+                {savedToDrive ? "Saved to Drive" : "Save to Drive"}
+              </ContextMenuItem>
+              <ContextMenuItem
+                className="text-gray-700 hover:bg-gray-100 focus:bg-gray-100"
+                style={{ color: "#374151", background: "transparent" }}
+                onClick={() => setShowAddToBoard(true)}
+                disabled={!!addedToBoard}
+              >
+                {addedToBoard ? <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" /> : <LayoutGrid className="h-4 w-4 mr-2 text-gray-400" />}
+                {addedToBoard ? `Added to ${addedToBoard}` : "Add to Board"}
+              </ContextMenuItem>
+            </>
+          )}
+        </>
+      )}
+      {isOwnMessage && (
+        <>
+          <ContextMenuSeparator className="bg-gray-200" style={{ background: "#e5e7eb" }} />
+          {!isAttachment && (
+            <ContextMenuItem
+              className="text-gray-700 hover:bg-gray-100 focus:bg-gray-100"
+              style={{ color: "#374151", background: "transparent" }}
+              onClick={() => setIsEditing(true)}
+            >
+              <Edit2 className="h-4 w-4 mr-2 text-gray-400" />
+              Edit message
+            </ContextMenuItem>
+          )}
+          {channelCan("chat_delete_own_messages") && (
+            <ContextMenuItem
+              className="text-red-600 hover:bg-red-50 focus:bg-red-50"
+              style={{ color: "#dc2626", background: "transparent" }}
+              onClick={() => onDelete(message.id)}
+            >
+              <Trash2 className="h-4 w-4 mr-2" />
+              Delete message
+            </ContextMenuItem>
+          )}
+        </>
+      )}
+    </ContextMenuContent>
+    </ContextMenu>
   );
 }, (prev, next) => {
   return (
