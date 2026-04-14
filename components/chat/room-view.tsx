@@ -995,16 +995,12 @@ export function RoomView({
       });
 
       if (newMessage.user_id === userId) {
-        // For own messages we already scrolled when adding the optimistic entry.
-        // Just clear the new message counter without forcing another scroll that
-        // can briefly move the message out of view.
         setNewMessageCount(0);
       } else {
-        if (isAtBottom) {
+        setNewMessageCount(0);
+        queueMicrotask(() => {
           messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
-        } else {
-          setNewMessageCount(prev => prev + 1);
-        }
+        });
       }
 
       if (newMessage.user_id !== userId) {

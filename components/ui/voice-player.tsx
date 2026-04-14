@@ -56,19 +56,26 @@ export function VoicePlayer({
     const audio = new Audio(src);
     audioRef.current = audio;
 
-    audio.addEventListener("loadedmetadata", () => {
+    const updateDuration = () => {
       if (audio.duration && isFinite(audio.duration)) {
         setTotalDuration(audio.duration);
       }
-    });
+    };
+
+    audio.addEventListener("loadedmetadata", updateDuration);
+    audio.addEventListener("durationchange", updateDuration);
 
     audio.addEventListener("timeupdate", () => {
       setCurrentTime(audio.currentTime);
+      // webm files may not report duration until playback — update if we get it
+      updateDuration();
     });
 
     audio.addEventListener("ended", () => {
       setIsPlaying(false);
       setCurrentTime(0);
+      // On ended, duration is guaranteed to be known
+      updateDuration();
     });
 
     return () => {
