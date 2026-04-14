@@ -1356,7 +1356,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               onDragEnd={handleDragEnd}
             >
               <div className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden">
-                <div className="inline-flex h-full pb-4 px-1.5 md:px-3">
+                <div className="inline-flex h-full pb-4 pl-0 pr-1.5 md:pr-3 gap-x-1.5 md:gap-x-3">
                   <SortableContext
                     items={stagesForRender.map((s) => `column::${s.id}`)}
                     strategy={horizontalListSortingStrategy}
@@ -1410,7 +1410,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
                   {/* Completed/Archive Section - styled like a regular column */}
                   {canCompleteVideo && (
-                    <div className="px-1.5 md:px-3 shrink-0 self-start">
+                    <div className="shrink-0 self-start">
                       <div className="flex flex-col w-[280px] md:w-[340px] rounded-xl px-2.5 py-2.5 bg-gray-100/80">
                         {/* Header — matches regular column header style */}
                         <div className="flex items-center gap-2 px-1 mb-2">

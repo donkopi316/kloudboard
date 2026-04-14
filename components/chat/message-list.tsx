@@ -317,6 +317,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
 import { parseMarkdown } from "@/lib/chat/markdown-parser";
+import { resolveMentionSpanFromRoster } from "@/lib/chat/mentions";
 import {
   chatJumboEmojiClassName,
   isSingleEmojiOnlyMessage,
@@ -785,17 +786,15 @@ function MessageContent({
 
   let mentionIdx = 0;
   const formattedContent = parseMarkdown(content, projectId, onCardClick, {
+    resolveMentionSpan: (s) => resolveMentionSpanFromRoster(s, teamMembers),
     renderMention: (mentionText: string) => {
       const idx = mentionIdx++;
       const lower = mentionText.toLowerCase();
       const member =
+        teamMembers.find((m) => m.full_name?.toLowerCase() === lower) ||
+        teamMembers.find((m) => m.email?.toLowerCase() === lower) ||
         teamMembers.find(
-          (m) => m.full_name?.toLowerCase() === lower,
-        ) ||
-        teamMembers.find(
-          (m) =>
-            m.full_name?.toLowerCase().startsWith(lower) ||
-            m.email?.split("@")[0]?.toLowerCase() === lower,
+          (m) => m.email?.split("@")[0]?.toLowerCase() === lower,
         );
 
       const display =

@@ -16,8 +16,12 @@ export function MentionChip({ label }: MentionChipProps) {
   );
 }
 
-interface MarkdownParseOptions {
+export interface MarkdownParseOptions {
   renderMention?: (mentionText: string) => React.ReactNode;
+  /** When set, @ spans are resolved here first; unknown mentions fall back to a single token. */
+  resolveMentionSpan?: (
+    textStartingWithAt: string,
+  ) => { consumed: number; label: string } | null;
 }
 
 function CardReference({
@@ -105,20 +109,27 @@ export function parseInlineMarkdown(
       continue;
     }
 
-    // Match @mentions that may contain multiple words, stopping before punctuation
-    // or another special character. This allows full names like "John Smith Jr".
-    const mentionMatch = remaining.match(
-      /^@([A-Za-z0-9._-]+(?:\s+[A-Za-z0-9._-]+)*)/,
-    );
-    if (mentionMatch) {
-      const mentionText = mentionMatch[1];
-      const rendered =
-        options?.renderMention?.(mentionText) ??
-        (
-          <MentionChip key={key++} label={mentionText} />
-        );
-      parts.push(rendered);
-      remaining = remaining.slice(mentionMatch[0].length);
+    if (remaining.startsWith("@")) {
+      const resolved = options?.resolveMentionSpan?.(remaining) ?? null;
+      const fallback = remaining.match(/^@([^\s@]+)/);
+      const span =
+        resolved ??
+        (fallback
+          ? { consumed: fallback[0].length, label: fallback[1] }
+          : null);
+      if (span) {
+        const mentionText = span.label;
+        const rendered =
+          options?.renderMention?.(mentionText) ??
+          (
+            <MentionChip key={key++} label={mentionText} />
+          );
+        parts.push(rendered);
+        remaining = remaining.slice(span.consumed);
+        continue;
+      }
+      parts.push("@");
+      remaining = remaining.slice(1);
       continue;
     }
 

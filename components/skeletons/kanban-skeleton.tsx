@@ -31,9 +31,9 @@ export function KanbanSkeleton() {
 
   return (
     <div className="flex-1 min-h-full flex">
-      <div className="inline-flex gap-0 min-h-full pb-4 px-3">
+      <div className="inline-flex gap-x-1.5 md:gap-x-3 min-h-full pb-4 pl-0 pr-1.5 md:pr-3">
         {columns.map((col, i) => (
-          <div key={i} className="px-3 flex-shrink-0 self-stretch">
+          <div key={i} className="px-0 flex-shrink-0 self-stretch">
             <div className="flex flex-col w-[340px] rounded-xl px-2.5 py-2.5 bg-gray-100/80"
             >
               {/* Column header */}

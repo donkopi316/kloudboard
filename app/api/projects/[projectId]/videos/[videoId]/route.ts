@@ -222,6 +222,22 @@ export async function PATCH(
     if (body.status !== undefined) updatePayload.status = body.status;
     if (body.kanban_stage_id !== undefined) updatePayload.kanban_stage_id = body.kanban_stage_id;
     if (body.order_index !== undefined) updatePayload.order_index = body.order_index;
+    if (body.title !== undefined) {
+      const raw = body.title;
+      const trimmed =
+        typeof raw === "string"
+          ? raw.trim()
+          : raw === null || raw === ""
+            ? ""
+            : String(raw).trim();
+      if (!trimmed) {
+        return NextResponse.json(
+          { error: "Title cannot be empty" },
+          { status: 400 }
+        );
+      }
+      updatePayload.title = trimmed;
+    }
     if (body.description !== undefined) {
       const raw = body.description;
       updatePayload.description =

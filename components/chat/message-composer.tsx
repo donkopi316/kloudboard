@@ -42,6 +42,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { parseMarkdown } from "@/lib/chat/markdown-parser";
+import { resolveMentionSpanFromRoster } from "@/lib/chat/mentions";
 import { GifPicker, GifResult } from "@/components/chat/gif-picker";
 import { VoiceRecorderWidget } from "@/components/ui/voice-recorder-widget";
 import { apiFetch } from "@/lib/api-client";
@@ -804,7 +805,10 @@ export function MessageComposer({
           <div className="px-3 py-2 border-t border-[#E4E7EB] bg-gray-50/50">
             <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-1">Preview</p>
             <div className="text-[14px] leading-[1.46] text-gray-700">
-              {parseMarkdown(message, projectId)}
+              {parseMarkdown(message, projectId, undefined, {
+                resolveMentionSpan: (s) =>
+                  resolveMentionSpanFromRoster(s, teamMembers),
+              })}
             </div>
           </div>
         )}
