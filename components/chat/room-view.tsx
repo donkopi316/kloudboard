@@ -1703,6 +1703,119 @@ export function RoomView({
     }
   };
 
+  const handleSendAttachments = (files: File[]) => {
+    if (!channel || files.length === 0) return;
+    stopTyping();
+
+    const currentUser = resolveSender(userId);
+
+    for (const file of files) {
+      const clientId = crypto.randomUUID();
+      const tempId = `opt-att-${clientId}`;
+      const now = new Date().toISOString();
+      const fileName = file.name || "file";
+      const content = `📎 ${fileName}`;
+      const blobUrl = URL.createObjectURL(file);
+
+      const optimisticMessage: ChannelMessageWithUser = {
+        id: tempId,
+        channel_id: channel.id,
+        user_id: userId,
+        content,
+        parent_id: null,
+        is_edited: false,
+        is_deleted: false,
+        created_at: now,
+        updated_at: now,
+        attachments: [blobUrl],
+        user_name: currentUserName,
+        user_email: currentUser.user_email,
+        user_role: currentUser.user_role,
+        user_avatar_url: currentUser.user_avatar_url,
+        client_id: clientId,
+        type: "attachment",
+      };
+      (optimisticMessage as any).local_order = getOrAssignLocalOrder(clientId);
+
+      pendingOptimisticIdsRef.current.push(tempId);
+      setMessages((prev) => sortMessages([...prev, optimisticMessage]));
+      if (isAtBottom) {
+        queueMicrotask(() => {
+          messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+        });
+      }
+
+      // Upload in background
+      setSendingCount((c) => c + 1);
+      (async () => {
+        try {
+          const formData = new FormData();
+          formData.append("file", file);
+
+          const uploadRes = await apiFetch(
+            `/api/projects/${projectId}/chat/channels/${channel.id}/attachments`,
+            { method: "POST", body: formData },
+          );
+
+          if (!uploadRes.ok) {
+            throw new Error("Upload failed");
+          }
+
+          const uploadData = await uploadRes.json().catch(() => null);
+          const created = uploadData?.data ?? uploadData?.message ?? uploadData?.result ?? (uploadData?.id && uploadData?.content ? uploadData : null);
+
+          if (created?.id) {
+            const key = (created as any).client_id ?? created.id;
+            const localOrder = getOrAssignLocalOrder(key);
+            const enriched: ChannelMessageWithUser = {
+              ...optimisticMessage,
+              ...created,
+              id: created.id,
+              channel_id: created.channel_id ?? channel.id,
+              user_id: created.user_id ?? userId,
+              content: created.content ?? content,
+              attachments: Array.isArray(created.attachments) && created.attachments.length
+                ? created.attachments
+                : optimisticMessage.attachments,
+              created_at: created.created_at ?? now,
+              updated_at: created.updated_at ?? created.created_at ?? now,
+              user_name: currentUserName,
+              user_email: currentUser.user_email,
+              user_role: currentUser.user_role,
+              user_avatar_url: currentUser.user_avatar_url,
+              local_order: localOrder,
+            };
+
+            pendingOptimisticIdsRef.current = pendingOptimisticIdsRef.current.filter((id) => id !== tempId);
+            setMessages((prev) => {
+              const idx = prev.findIndex((m) => m.id === tempId || m.client_id === enriched.client_id);
+              if (idx >= 0) {
+                const updated = [...prev];
+                const existing = updated[idx] as any;
+                updated[idx] = { ...existing, ...enriched, local_order: existing.local_order } as ChannelMessageWithUser;
+                return sortMessages(updated);
+              }
+              return sortMessages([...prev.filter((m) => m.id !== tempId), enriched]);
+            });
+          }
+
+          URL.revokeObjectURL(blobUrl);
+        } catch (error) {
+          console.error("Attachment upload error:", error);
+          // Mark the optimistic message as failed but keep it visible
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === tempId ? { ...m, content: `📎 ${fileName} (failed)` } : m,
+            ),
+          );
+          toast({ title: "Upload failed", description: `Could not upload ${fileName}`, variant: "destructive" });
+        } finally {
+          setSendingCount((c) => Math.max(0, c - 1));
+        }
+      })();
+    }
+  };
+
   const handleEditMessage = async (messageId: string, content: string) => {
     const trimmed = content.trim();
     try {
@@ -1916,6 +2029,7 @@ export function RoomView({
           <MessageComposer
             onSendMessage={handleSendMessage}
             onSendGif={handleSendGif}
+            onSendAttachments={handleSendAttachments}
             onSendVoice={handleSendVoice}
             onTyping={handleTyping}
             sending={sendingCount > 0}

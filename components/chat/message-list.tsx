@@ -704,13 +704,14 @@ function MessageContent({
   if (isAttachment) {
     const fileName = content.replace("📎 ", "");
     const isImage = /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(fileName);
-    const directUrl = attachmentUrls[messageId] || null;
+    const directUrl = attachmentUrls[messageId] || rawAttachments?.[0] || null;
 
     if (isImage) {
-      // Prefer the proxied URL (handles private B2 + CORS) for our own
-      // storage-backed attachments. For external providers like Giphy we
-      // bypass the proxy and use the CDN URL directly.
+      // Local blob URLs (optimistic messages) and external CDN URLs bypass the proxy.
+      // Only B2 storage URLs need the proxy for CORS/auth.
+      const isBlob = !!directUrl && directUrl.startsWith("blob:");
       const useProxy =
+        !isBlob &&
         !!directUrl &&
         /backblazeb2\.com/i.test(directUrl);
 
@@ -731,7 +732,7 @@ function MessageContent({
       );
     }
 
-    const fileUrl = attachmentUrls[messageId];
+    const fileUrl = attachmentUrls[messageId] || rawAttachments?.[0];
     return (
       <div className="flex items-center gap-2 p-3 bg-muted/50 rounded-lg border border-border max-w-sm">
         <FileText className="h-8 w-8 text-primary shrink-0" />

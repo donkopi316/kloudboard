@@ -170,6 +170,8 @@ interface MessageComposerProps {
     id?: string;
     title?: string | null;
   }) => void;
+  /** Handler for sending image/file attachments. Each file is sent as a separate message. */
+  onSendAttachments?: (files: File[]) => void;
   /** Handler for sending a voice message. Receives the audio blob and duration. */
   onSendVoice?: (blob: Blob, duration: number) => Promise<void> | void;
   onTyping?: () => void;
@@ -184,6 +186,7 @@ interface MessageComposerProps {
 export function MessageComposer({
   onSendMessage,
   onSendGif,
+  onSendAttachments,
   onSendVoice,
   onTyping,
   sending,
@@ -232,52 +235,9 @@ export function MessageComposer({
     // Allow sending multiple messages quickly; only block while files are uploading.
     if (uploading) return;
 
-    if (hasFiles) {
-      setUploading(true);
-      try {
-        for (const file of pendingFiles) {
-          const formData = new FormData();
-          formData.append("file", file);
-
-          const response = await apiFetch(
-            `/api/projects/${projectId}/chat/channels/${channel.id}/attachments`,
-            {
-              method: "POST",
-              body: formData,
-            }
-          );
-
-          if (!response.ok) {
-            let message = `Failed to upload ${file.name}`;
-            try {
-              const error = await response.json();
-              if (error?.error || error?.message) {
-                message = error.error || error.message;
-              }
-            } catch {
-              // ignore JSON parse errors
-            }
-            throw new Error(message);
-          }
-        }
-
-        clearPendingFiles();
-
-        toast({
-          title: "Files uploaded",
-          description: `${pendingFiles.length} file(s) shared`,
-        });
-      } catch (error) {
-        console.error("Upload error:", error);
-        toast({
-          title: "Upload failed",
-          description: error instanceof Error ? error.message : "Failed to upload files",
-          variant: "destructive",
-        });
-        setUploading(false);
-        return;
-      }
-      setUploading(false);
+    if (hasFiles && onSendAttachments) {
+      onSendAttachments([...pendingFiles]);
+      clearPendingFiles();
     }
 
     if (hasMessage) {
