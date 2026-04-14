@@ -32,6 +32,14 @@ import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
 import { format, startOfMonth, endOfMonth, subMonths, subDays, startOfQuarter, startOfYear } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
+import {
+  TITLE_PAYMENT_FAILED,
+  TITLE_APPROVE_PAYOUT_FAILED,
+  TITLE_APPROVE_PAYOUTS_FAILED,
+  TITLE_SIGN_IN,
+  MSG_SIGN_IN_PAYOUT,
+  describePayoutFailure,
+} from "@/lib/payout-errors";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
@@ -678,7 +686,7 @@ function PayoutsPageInner() {
         const { data: { session } } = await supabaseRef.current.auth.getSession();
         const token = session?.access_token;
         if (!token) {
-          toast({ title: "Unable to approve payout", description: "You must be signed in to approve payouts.", variant: "destructive" });
+          toast({ title: TITLE_SIGN_IN, description: MSG_SIGN_IN_PAYOUT, variant: "destructive" });
           return;
         }
         const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
@@ -695,14 +703,18 @@ function PayoutsPageInner() {
           },
         );
         if (!res.ok) {
-          let description = "Failed to approve payout.";
+          let apiMsg = "";
           try {
             const errBody = await res.json();
-            description = errBody?.message ?? errBody?.error ?? description;
+            apiMsg = errBody?.message ?? errBody?.error ?? "";
           } catch {
             // ignore
           }
-          toast({ title: "Unable to approve payout", description, variant: "destructive" });
+          toast({
+            title: TITLE_APPROVE_PAYOUT_FAILED,
+            description: describePayoutFailure(apiMsg, "We couldn't approve this payout. Please try again."),
+            variant: "destructive",
+          });
           return;
         }
         toast({ title: "Approved", description: `Approved ${name}'s payout` });
@@ -778,7 +790,7 @@ function PayoutsPageInner() {
       const { data: { session } } = await supabaseRef.current.auth.getSession();
       const token = session?.access_token;
       if (!token) {
-        toast({ title: "Error", description: "Not signed in.", variant: "destructive" });
+        toast({ title: TITLE_SIGN_IN, description: MSG_SIGN_IN_PAYOUT, variant: "destructive" });
         return;
       }
       const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
@@ -799,7 +811,8 @@ function PayoutsPageInner() {
       );
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message ?? err.error ?? "Failed to process payment");
+        const apiMsg = err.message ?? err.error ?? "";
+        throw new Error(describePayoutFailure(apiMsg, "We couldn't process this payment. Please try again."));
       }
       updateStatus(
         payMethodTarget.id,
@@ -810,8 +823,8 @@ function PayoutsPageInner() {
       );
       setPayMethodTarget(null);
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Payment failed";
-      toast({ title: "Payment failed", description: message, variant: "destructive" });
+      const message = e instanceof Error ? e.message : "Something went wrong. Please try again.";
+      toast({ title: TITLE_PAYMENT_FAILED, description: message, variant: "destructive" });
     }
   };
 
@@ -821,7 +834,7 @@ function PayoutsPageInner() {
       const { data: { session } } = await supabaseRef.current.auth.getSession();
       const token = session?.access_token;
       if (!token) {
-        toast({ title: "Error", description: "Not signed in.", variant: "destructive" });
+        toast({ title: TITLE_SIGN_IN, description: MSG_SIGN_IN_PAYOUT, variant: "destructive" });
         return;
       }
       const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
@@ -842,7 +855,8 @@ function PayoutsPageInner() {
       );
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message ?? err.error ?? "Card payment failed");
+        const apiMsg = err.message ?? err.error ?? "";
+        throw new Error(describePayoutFailure(apiMsg, "We couldn't process the card payment. Please try again."));
       }
       updateStatus(
         payMethodTarget.id,
@@ -853,8 +867,8 @@ function PayoutsPageInner() {
       );
       setPayMethodTarget(null);
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Card payment failed";
-      toast({ title: "Payment failed", description: message, variant: "destructive" });
+      const message = e instanceof Error ? e.message : "Something went wrong. Please try again.";
+      toast({ title: TITLE_PAYMENT_FAILED, description: message, variant: "destructive" });
     }
   };
 
@@ -959,7 +973,7 @@ function PayoutsPageInner() {
         const { data: { session } } = await supabaseRef.current.auth.getSession();
         const token = session?.access_token;
         if (!token) {
-          toast({ title: "Unable to approve payouts", description: "You must be signed in to approve payouts.", variant: "destructive" });
+          toast({ title: TITLE_SIGN_IN, description: MSG_SIGN_IN_PAYOUT, variant: "destructive" });
           return;
         }
         const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
@@ -976,14 +990,18 @@ function PayoutsPageInner() {
           },
         );
         if (!res.ok) {
-          let description = "Failed to approve payouts.";
+          let apiMsg = "";
           try {
             const errBody = await res.json();
-            description = errBody?.message ?? errBody?.error ?? description;
+            apiMsg = errBody?.message ?? errBody?.error ?? "";
           } catch {
             // ignore
           }
-          toast({ title: "Unable to approve payouts", description, variant: "destructive" });
+          toast({
+            title: TITLE_APPROVE_PAYOUTS_FAILED,
+            description: describePayoutFailure(apiMsg, "We couldn't approve these payouts. Please try again."),
+            variant: "destructive",
+          });
           return;
         }
         toast({ title: `Approved ${items.length} payout${items.length > 1 ? "s" : ""}` });

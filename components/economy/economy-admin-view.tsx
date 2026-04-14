@@ -27,6 +27,15 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import {
+  TITLE_PAYMENT_FAILED,
+  TITLE_APPROVE_PAYOUT_FAILED,
+  TITLE_APPROVE_PAYOUTS_FAILED,
+  TITLE_DENY_FAILED,
+  TITLE_SIGN_IN,
+  MSG_SIGN_IN_PAYOUT,
+  describePayoutFailure,
+} from "@/lib/payout-errors";
+import {
   clipboardWritePngAndHtmlPromise,
   dataUrlToPlainPngBlob,
   htmlClipboardBlobForPngDataUrl,
@@ -842,8 +851,8 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
           const token = sessionResult.session?.access_token;
           if (!token) {
             toast({
-              title: "Unable to approve payout",
-              description: "You must be signed in to approve payouts.",
+              title: TITLE_SIGN_IN,
+              description: MSG_SIGN_IN_PAYOUT,
               variant: "destructive",
             });
             return;
@@ -862,16 +871,16 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
             },
           );
           if (!res.ok) {
-            let description = "Failed to approve payout.";
+            let apiMsg = "";
             try {
               const errBody = await res.json();
-              description = errBody?.message || errBody?.error || description;
+              apiMsg = errBody?.message || errBody?.error || "";
             } catch {
               // ignore
             }
             toast({
-              title: "Unable to approve payout",
-              description,
+              title: TITLE_APPROVE_PAYOUT_FAILED,
+              description: describePayoutFailure(apiMsg, "We couldn't approve this payout. Please try again."),
               variant: "destructive",
             });
             return;
@@ -884,8 +893,8 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
         } catch (err) {
           console.error("Error approving payout:", err);
           toast({
-            title: "Unable to approve payout",
-            description: "An unexpected error occurred while approving the payout.",
+            title: TITLE_APPROVE_PAYOUT_FAILED,
+            description: "Something went wrong. Please try again.",
             variant: "destructive",
           });
         }
@@ -912,23 +921,23 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
       });
       if (res.status === 401) {
         toast({
-          title: "Unable to deny payout",
-          description: "You must be signed in to deny payouts.",
+          title: TITLE_SIGN_IN,
+          description: MSG_SIGN_IN_PAYOUT,
           variant: "destructive",
         });
         return;
       }
       if (!res.ok) {
-        let description = "Failed to deny payout.";
+        let apiMsg = "";
         try {
           const errBody = await res.json();
-          description = errBody?.message || errBody?.error || description;
+          apiMsg = errBody?.message || errBody?.error || "";
         } catch {
           // ignore
         }
         toast({
-          title: "Unable to deny payout",
-          description,
+          title: TITLE_DENY_FAILED,
+          description: describePayoutFailure(apiMsg, "We couldn't update this payout. Please try again."),
           variant: "destructive",
         });
         return;
@@ -996,8 +1005,8 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
           const token = sessionResult.session?.access_token;
           if (!token) {
             toast({
-              title: "Unable to approve payouts",
-              description: "You must be signed in to approve payouts.",
+              title: TITLE_SIGN_IN,
+              description: MSG_SIGN_IN_PAYOUT,
               variant: "destructive",
             });
             return;
@@ -1016,16 +1025,16 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
             },
           );
           if (!res.ok) {
-            let description = "Failed to approve payouts.";
+            let apiMsg = "";
             try {
               const errBody = await res.json();
-              description = errBody?.message || errBody?.error || description;
+              apiMsg = errBody?.message || errBody?.error || "";
             } catch {
               // ignore
             }
             toast({
-              title: "Unable to approve payouts",
-              description,
+              title: TITLE_APPROVE_PAYOUTS_FAILED,
+              description: describePayoutFailure(apiMsg, "We couldn't approve these payouts. Please try again."),
               variant: "destructive",
             });
             return;
@@ -1039,8 +1048,8 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
         } catch (err) {
           console.error("Error approving payouts:", err);
           toast({
-            title: "Unable to approve payouts",
-            description: "An unexpected error occurred while approving payouts.",
+            title: TITLE_APPROVE_PAYOUTS_FAILED,
+            description: "Something went wrong. Please try again.",
             variant: "destructive",
           });
         }
@@ -1054,8 +1063,8 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
       const token = sessionResult.session?.access_token;
       if (!token) {
         toast({
-          title: "Unable to pay out",
-          description: "You must be signed in to execute payouts.",
+          title: TITLE_SIGN_IN,
+          description: MSG_SIGN_IN_PAYOUT,
           variant: "destructive",
         });
         return;
@@ -1075,16 +1084,16 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
       );
       let data: any = null;
       if (!res.ok) {
-        let description = "Failed to start payout.";
+        let apiMsg = "";
         try {
           const errBody = await res.json();
-          description = errBody?.message || errBody?.error || description;
+          apiMsg = errBody?.message || errBody?.error || "";
         } catch {
           // ignore
         }
         toast({
-          title: "Unable to pay out",
-          description,
+          title: TITLE_PAYMENT_FAILED,
+          description: describePayoutFailure(apiMsg, "We couldn't start this payment. Please try again."),
           variant: "destructive",
         });
         return;
@@ -1104,8 +1113,8 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
     } catch (err) {
       console.error("Error executing payout:", err);
       toast({
-        title: "Unable to pay out",
-        description: "An unexpected error occurred while starting the payout.",
+        title: TITLE_PAYMENT_FAILED,
+        description: "Something went wrong. Please try again.",
         variant: "destructive",
       });
     }
@@ -1116,7 +1125,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
       const { data: sessionResult } = await supabase.auth.getSession();
       const token = sessionResult.session?.access_token;
       if (!token) {
-        toast({ title: "Unable to pay out", description: "You must be signed in.", variant: "destructive" });
+        toast({ title: TITLE_SIGN_IN, description: MSG_SIGN_IN_PAYOUT, variant: "destructive" });
         return;
       }
       const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
@@ -1130,9 +1139,16 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
         },
       );
       if (!res.ok) {
-        let description = "Failed to process card payout.";
-        try { const errBody = await res.json(); description = errBody?.message || errBody?.error || description; } catch { }
-        toast({ title: "Unable to pay out", description, variant: "destructive" });
+        let apiMsg = "";
+        try {
+          const errBody = await res.json();
+          apiMsg = errBody?.message || errBody?.error || "";
+        } catch { /* ignore */ }
+        toast({
+          title: TITLE_PAYMENT_FAILED,
+          description: describePayoutFailure(apiMsg, "We couldn't process the card payment. Please try again."),
+          variant: "destructive",
+        });
         return;
       }
       const payout = pendingPayouts.find(p => p.id === payoutId);
@@ -1143,7 +1159,7 @@ export function EconomyAdminView({ projectId, can, highlightPayoutLineId }: Econ
       await loadPendingPayouts();
     } catch (err) {
       console.error("Error executing card payout:", err);
-      toast({ title: "Unable to pay out", description: "An unexpected error occurred.", variant: "destructive" });
+      toast({ title: TITLE_PAYMENT_FAILED, description: "Something went wrong. Please try again.", variant: "destructive" });
     }
   };
 
