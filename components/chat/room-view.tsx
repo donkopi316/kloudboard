@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { apiFetch } from "@/lib/api-client";
@@ -1247,18 +1246,16 @@ export function RoomView({
     (optimisticMessage as any).local_order = getOrAssignLocalOrder(clientId);
 
     pendingOptimisticIdsRef.current.push(tempId);
-    // flushSync ensures the optimistic message renders immediately before
-    // the async API call begins — makes sending feel instant.
-    flushSync(() => {
-      setMessages((prev) => {
-        debugLogMessagesOrder("send:before", prev as ChannelMessageWithUser[]);
-        const next = sortMessages([...prev, optimisticMessage]);
-        debugLogMessagesOrder("send:after", next);
-        return next;
-      });
+    setMessages((prev) => {
+      debugLogMessagesOrder("send:before", prev as ChannelMessageWithUser[]);
+      const next = sortMessages([...prev, optimisticMessage]);
+      debugLogMessagesOrder("send:after", next);
+      return next;
     });
     if (isAtBottom) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+      queueMicrotask(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+      });
     }
 
     setSendingCount((c) => c + 1);
@@ -1861,7 +1858,7 @@ export function RoomView({
     }
   };
 
-  const handleEditMessage = async (messageId: string, content: string) => {
+  const handleEditMessage = useCallback(async (messageId: string, content: string) => {
     const trimmed = content.trim();
     try {
       const { error } = await supabase
@@ -1896,19 +1893,19 @@ export function RoomView({
         variant: "destructive",
       });
     }
-  };
+  }, [supabase, userId, toast]);
 
-  const handleDeleteMessage = async (messageId: string) => {
-    const removedMessage = messages.find((m) => m.id === messageId);
-    if (!removedMessage) return;
-
-    // Optimistic update: remove message from UI immediately for instant feedback
-    setMessages((prev) => prev.filter((m) => m.id !== messageId));
+  const handleDeleteMessage = useCallback(async (messageId: string) => {
+    let removedMessage: ChannelMessageWithUser | undefined;
+    setMessages((prev) => {
+      removedMessage = prev.find((m) => m.id === messageId);
+      return removedMessage ? prev.filter((m) => m.id !== messageId) : prev;
+    });
 
     const revert = () => {
-      setMessages((prev) =>
-        sortMessages([...prev, removedMessage])
-      );
+      if (removedMessage) {
+        setMessages((prev) => sortMessages([...prev, removedMessage!]));
+      }
     };
 
     try {
@@ -1946,7 +1943,7 @@ export function RoomView({
         variant: "destructive",
       });
     }
-  };
+  }, [supabase, userId, sortMessages, toast]);
 
   const messageListTeamMembers = useMemo(
     () =>

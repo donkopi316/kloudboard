@@ -1193,7 +1193,7 @@ interface MessageListProps {
   latestThreadReply?: { parentId: string; replierName?: string; repliedAt: string } | null;
 }
 
-export function MessageList({
+export const MessageList = React.memo(function MessageList({
   messages,
   loading,
   userId,
@@ -1653,7 +1653,7 @@ export function MessageList({
       {messagesEndRef && <div ref={messagesEndRef} />}
     </div>
   );
-}
+});
 
 interface MessageItemProps {
   message: ChannelMessageWithUser;
