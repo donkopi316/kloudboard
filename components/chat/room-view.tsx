@@ -1595,14 +1595,14 @@ export function RoomView({
     let attachmentUrl: string | undefined;
     try {
       const uploadRes = await apiFetch(
-        `/api/projects/${projectId}/chat/channels/${channel.id}/attachments`,
+        `/api/projects/${projectId}/chat/channels/${channel.id}/attachments?upload_only=true`,
         { method: "POST", body: formData },
       );
       if (uploadRes.ok) {
         const uploadData = await uploadRes.json().catch(() => null);
-        // Try every common response shape
         attachmentUrl =
           uploadData?.url ||
+          uploadData?.attachments?.[0] ||
           uploadData?.attachment?.url ||
           uploadData?.file_url ||
           uploadData?.data?.url ||
