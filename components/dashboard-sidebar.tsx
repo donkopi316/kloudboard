@@ -705,9 +705,9 @@ export function DashboardSidebar({
           {projects.length === 0 ? (
             <div className={cn(
               "w-full flex items-center",
-              panelCompact ? "h-9 justify-center px-0" : "gap-2.5 px-3 py-2",
+              panelCompact ? "h-9 justify-center px-0" : "gap-2 px-2.5 py-2",
             )}>
-              <Skeleton className="h-7 w-7 rounded-lg shrink-0 bg-[var(--sidebar-accent)]" />
+              <Skeleton className="h-6 w-6 rounded-md shrink-0 bg-[var(--sidebar-accent)]" />
               {!panelCompact && <Skeleton className="h-3.5 flex-1 bg-[var(--sidebar-accent)]" />}
             </div>
           ) : (
@@ -717,29 +717,29 @@ export function DashboardSidebar({
                   suppressHydrationWarning
                   title={panelCompact ? (currentProject?.name || "Select Workspace") : undefined}
                   className={cn(
-                    "flex items-center gap-2.5 rounded-lg hover:bg-[var(--sidebar-accent)] active:bg-[var(--sidebar-accent)] transition-colors duration-150 cursor-pointer group",
-                    panelCompact ? "h-9 w-full justify-center px-0 py-0" : "w-full px-3 py-2",
+                    "flex items-center gap-2 rounded-lg hover:bg-[var(--sidebar-accent)] active:bg-[var(--sidebar-accent)] transition-colors duration-150 cursor-pointer group",
+                    panelCompact ? "h-9 w-full justify-center px-0 py-0" : "w-full px-2.5 py-2",
                   )}
                 >
                   {currentProject?.logo_url ? (
-                    <Avatar className="h-7 w-7 rounded-lg shrink-0">
+                    <Avatar className="h-6 w-6 rounded-md shrink-0">
                       <AvatarImage
                         src={currentProject.logo_url}
                         alt={currentProject.name}
                         className="object-contain"
                       />
-                      <AvatarFallback className="rounded-lg bg-[var(--sidebar-accent)] text-[var(--sidebar-foreground)] text-[10px] font-semibold">
+                      <AvatarFallback className="rounded-md bg-[var(--sidebar-accent)] text-[var(--sidebar-foreground)] text-[10px] font-semibold">
                         {getInitials(currentProject.name)}
                       </AvatarFallback>
                     </Avatar>
                   ) : (
-                    <Avatar className="h-7 w-7 rounded-lg shrink-0">
+                    <Avatar className="h-6 w-6 rounded-md shrink-0">
                       <AvatarImage
                         src="/icon-512x512.png"
                         alt={currentProject?.name || "kloudboard"}
                         className="object-contain"
                       />
-                      <AvatarFallback className="rounded-lg bg-[var(--sidebar-accent)] text-[var(--sidebar-foreground)] text-[10px] font-semibold">
+                      <AvatarFallback className="rounded-md bg-[var(--sidebar-accent)] text-[var(--sidebar-foreground)] text-[10px] font-semibold">
                         {currentProject ? getInitials(currentProject.name) : "?"}
                       </AvatarFallback>
                     </Avatar>
