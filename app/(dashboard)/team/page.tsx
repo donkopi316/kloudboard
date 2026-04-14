@@ -6,14 +6,14 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Loader2, UserPlus, Crown, Trash2, Clock, X, MoreHorizontal, SlidersHorizontal, Users, User, Mail, ArrowRight } from "lucide-react";
+import { Loader2, UserPlus, Crown, Trash2, Clock, X, MoreHorizontal, SlidersHorizontal, Users, User, Mail, ArrowRight, Send } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { useProjectContext } from "@/contexts/project-context";
 import { useAuth } from "@/contexts/auth-context";
-import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
+import { PageLayout, PageNavbar } from "@/components/page-layout";
 import { TeamSkeleton } from "@/components/skeletons/team-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -23,18 +23,30 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from "@/components/ui/alert-dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useTeamData, useInvalidateTeamMembers } from "@/hooks/use-team-members";
+import { useTeamData, useInvalidateTeamMembers, useAddPendingInvitation, useRemovePendingInvitation } from "@/hooks/use-team-members";
 import { apiFetch } from "@/lib/api-client";
 
 export default function TeamPage() {
   const { projectId: currentProjectId } = useProjectContext();
   const { data: teamData, isLoading: teamLoading } = useTeamData(currentProjectId || null);
   const invalidateTeam = useInvalidateTeamMembers();
+  const addPendingInvitation = useAddPendingInvitation();
+  const removePendingInvitation = useRemovePendingInvitation();
   const members = teamData?.members ?? [];
   const invitations = teamData?.invitations ?? [];
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -43,6 +55,7 @@ export default function TeamPage() {
   const [roleTemplates, setRoleTemplates] = useState<any[]>([]);
   const [rolesLoading, setRolesLoading] = useState(false);
   const [deletingRoleId, setDeletingRoleId] = useState<string | null>(null);
+  const [deleteTemplateConfirm, setDeleteTemplateConfirm] = useState<string | null>(null);
   const router = useRouter();
   const { toast } = useToast();
   const { user: authUser, loading: authLoading } = useAuth();
@@ -83,8 +96,38 @@ export default function TeamPage() {
     }
   }
 
+  async function handleResendInvitation(invitationId: string) {
+    setActionLoading(`resend-${invitationId}`);
+    try {
+      const response = await apiFetch(
+        `/api/projects/${currentProjectId}/invitations/${invitationId}/resend`,
+        {
+          method: "POST",
+          credentials: "include",
+        },
+      );
+
+      if (response.ok) {
+        toast({ title: "Invitation resent", description: "Expiration reset to 7 days" });
+        invalidateTeam(currentProjectId);
+      } else {
+        const error = await response.json().catch(() => null);
+        toast({ title: error?.error || "Failed to resend invitation", variant: "destructive" });
+      }
+    } catch (error) {
+      toast({ title: "Failed to resend invitation", variant: "destructive" });
+    } finally {
+      setActionLoading(null);
+    }
+  }
+
   async function handleCancelInvitation(invitationId: string) {
-    setActionLoading(invitationId);
+    // Optimistically remove from UI immediately
+    if (currentProjectId) {
+      removePendingInvitation(currentProjectId, invitationId);
+    }
+    toast({ title: "Invitation cancelled" });
+
     try {
       const response = await apiFetch(
         `/api/projects/${currentProjectId}/invitations/${invitationId}`,
@@ -94,17 +137,15 @@ export default function TeamPage() {
         },
       );
 
-      if (response.ok) {
-        toast({ title: "Invitation cancelled" });
-        invalidateTeam(currentProjectId);
-      } else {
+      if (!response.ok) {
         const error = await response.json().catch(() => null);
         toast({ title: error?.error || "Failed to cancel invitation", variant: "destructive" });
+        // Re-fetch to restore correct state
+        invalidateTeam(currentProjectId);
       }
     } catch (error) {
       toast({ title: "Failed to cancel invitation", variant: "destructive" });
-    } finally {
-      setActionLoading(null);
+      invalidateTeam(currentProjectId);
     }
   }
 
@@ -130,7 +171,7 @@ export default function TeamPage() {
   }, [currentProjectId]);
 
   async function handleDeleteTemplate(templateName: string) {
-    if (!confirm(`Delete template "${templateName}"?`)) return;
+    setDeleteTemplateConfirm(null);
     setDeletingRoleId(templateName);
     try {
       const res = await apiFetch(`/api/projects/${currentProjectId}/permissions/${encodeURIComponent(templateName)}`, {
@@ -182,9 +223,9 @@ export default function TeamPage() {
     return (
       <PageLayout>
         <PageNavbar title="Team" />
-        <PageContent>
+        <div className="flex-1 overflow-auto px-4 md:px-6 pt-3 pb-4">
           <TeamSkeleton />
-        </PageContent>
+        </div>
       </PageLayout>
     );
   }
@@ -193,7 +234,7 @@ export default function TeamPage() {
     return (
       <PageLayout>
         <PageNavbar title="Team" />
-        <PageContent className="flex items-center justify-center">
+        <div className="flex-1 overflow-auto px-4 md:px-6 pt-3 pb-4 flex items-center justify-center">
           <div className="text-center">
             <h2 className="text-xl font-semibold mb-2">No Project Selected</h2>
             <p className="text-muted-foreground mb-4">Select or create a project to manage your team.</p>
@@ -201,7 +242,7 @@ export default function TeamPage() {
               Create Project
             </Button>
           </div>
-        </PageContent>
+        </div>
       </PageLayout>
     );
   }
@@ -210,18 +251,19 @@ export default function TeamPage() {
     return (
       <PageLayout>
         <PageNavbar title="Team" />
-        <PageContent className="flex items-center justify-center">
+        <div className="flex-1 overflow-auto px-4 md:px-6 pt-3 pb-4 flex items-center justify-center">
           <div className="text-center">
             <h2 className="text-xl font-semibold mb-2">Access Denied</h2>
             <p className="text-muted-foreground">You don&apos;t have permission to view this team.</p>
           </div>
-        </PageContent>
+        </div>
       </PageLayout>
     );
   }
 
   const canManageTeam = permissions.can_manage_team || isOwner;
   const seatLimit = FREE_WORKSPACE_SEAT_LIMIT;
+  const totalSeatCount = members.length;
   const billableSeatCount = members.filter((m) => !m.is_owner).length;
   const billablePendingInvites = invitations.filter(
     (invitation) => invitation.status === "pending",
@@ -237,7 +279,7 @@ export default function TeamPage() {
   return (
     <PageLayout>
       <PageNavbar title="Team" />
-      <PageContent>
+      <div className="flex-1 overflow-auto px-4 md:px-6 pt-3 pb-4">
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
           {/* Main column */}
           <div className="lg:col-span-3 space-y-4">
@@ -307,17 +349,32 @@ export default function TeamPage() {
                         Expires {getExpiresIn(invitation.expires_at)}
                       </span>
                       {canManageTeam && (
-                        <button
-                          onClick={() => handleCancelInvitation(invitation.id)}
-                          disabled={actionLoading === invitation.id}
-                          className="shrink-0 p-1 rounded text-gray-300 hover:text-red-500 transition-colors"
-                        >
-                          {actionLoading === invitation.id ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <X className="h-3.5 w-3.5" />
-                          )}
-                        </button>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            onClick={() => handleResendInvitation(invitation.id)}
+                            disabled={actionLoading === `resend-${invitation.id}`}
+                            className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium text-amber-700 hover:bg-amber-100/80 transition-colors disabled:opacity-50"
+                          >
+                            {actionLoading === `resend-${invitation.id}` ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Send className="h-3 w-3" />
+                            )}
+                            Resend
+                          </button>
+                          <button
+                            onClick={() => handleCancelInvitation(invitation.id)}
+                            disabled={actionLoading === invitation.id}
+                            className="p-1 rounded text-gray-300 hover:text-red-500 transition-colors"
+                            title="Cancel invitation"
+                          >
+                            {actionLoading === invitation.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <X className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
                       )}
                     </div>
                   ))}
@@ -445,14 +502,14 @@ export default function TeamPage() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[13px] font-semibold text-gray-900">
-                    {billableSeatCount} / {seatLimit}
+                    {totalSeatCount} / {seatLimit}
                   </span>
                   <span className="text-[11px] text-gray-400">seats used</span>
                 </div>
                 <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-gray-900 rounded-full transition-all duration-300"
-                    style={{ width: `${Math.min((billableSeatCount / seatLimit) * 100, 100)}%` }}
+                    style={{ width: `${Math.min((totalSeatCount / seatLimit) * 100, 100)}%` }}
                   />
                 </div>
                 <div className="pt-2 space-y-2">
@@ -494,7 +551,7 @@ export default function TeamPage() {
             )}
           </div>
         </div>
-      </PageContent>
+      </div>
 
       {/* Permission Templates Dialog */}
       <Dialog open={showRolesDialog} onOpenChange={setShowRolesDialog}>
@@ -555,7 +612,7 @@ export default function TeamPage() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8"
-                          onClick={() => handleDeleteTemplate(template.role)}
+                          onClick={() => setDeleteTemplateConfirm(template.role)}
                           disabled={deletingRoleId === template.role}
                         >
                           {deletingRoleId === template.role ? (
@@ -586,7 +643,11 @@ export default function TeamPage() {
       {canManageTeam && (
         <InviteMemberDialog
           projectId={currentProjectId}
-          onInviteSent={() => invalidateTeam(currentProjectId)}
+          onInviteSent={(invitation?: any) => {
+            if (invitation && currentProjectId) {
+              addPendingInvitation(currentProjectId, invitation);
+            }
+          }}
           open={inviteDialogOpen}
           onOpenChange={setInviteDialogOpen}
           maxSeatsReached={isSeatLimitReached}
@@ -594,6 +655,36 @@ export default function TeamPage() {
           {...({ seatReservedByPendingInvite: isSeatReservedByPendingInvite } as any)}
         />
       )}
+
+      {/* Delete template confirmation */}
+      <AlertDialog open={!!deleteTemplateConfirm} onOpenChange={(open) => !open && setDeleteTemplateConfirm(null)}>
+        <AlertDialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+          <AlertDialogHeader className="p-0">
+            <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+              <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+                <Trash2 className="h-4 w-4 text-red-600" />
+              </div>
+              <div className="flex-1">
+                <AlertDialogTitle className="text-lg font-semibold text-gray-900">
+                  Delete template
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-sm text-gray-500">
+                  Are you sure you want to delete &ldquo;{deleteTemplateConfirm}&rdquo;? This action cannot be undone.
+                </AlertDialogDescription>
+              </div>
+            </div>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 sm:space-x-0">
+            <AlertDialogCancel className="mt-0">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deleteTemplateConfirm && handleDeleteTemplate(deleteTemplateConfirm)}
+              className="bg-red-600 text-white hover:bg-red-700"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </PageLayout>
   );
 }

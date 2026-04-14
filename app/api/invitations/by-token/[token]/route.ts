@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-const backendBase =
-  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
+const backendBase = (
+  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000"
+).replace(/\/+$/, "").replace(/\/api\/?$/, "");
 
 /**
  * Public proxy to backend GET invitation by token (no auth).

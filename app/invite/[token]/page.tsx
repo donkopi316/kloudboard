@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import nextDynamic from "next/dynamic";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { apiFetch, getBackendUrl } from "@/lib/api-client";
+import { apiFetch } from "@/lib/api-client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Loader2, CheckCircle, XCircle } from "lucide-react";
@@ -169,8 +169,7 @@ export default function InvitationPage({ params }: PageProps) {
 
   async function loadInvitation(inviteToken: string): Promise<typeof invitation> {
     try {
-      const base = getBackendUrl();
-      const url = `${base}/api/invitations/by-token/${encodeURIComponent(inviteToken)}`;
+      const url = `/api/invitations/by-token/${encodeURIComponent(inviteToken)}`;
       const response = await fetch(url, { method: "GET", headers: { "Content-Type": "application/json" } });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {

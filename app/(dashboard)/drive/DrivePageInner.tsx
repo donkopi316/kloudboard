@@ -1,8 +1,10 @@
 "use client";
 
 import { Suspense, useState, useEffect, useCallback, useRef } from "react";
-import { Search } from "lucide-react";
+import { Search, SlidersHorizontal } from "lucide-react";
 import { DriveSidebar, DriveSection } from "@/components/drive/drive-sidebar";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
 import { DriveContent } from "@/components/drive/drive-content";
 import { DriveContentSkeleton } from "@/components/skeletons/drive-skeleton";
 import { useProjectUploads, useUploadContext } from "@/contexts/upload-context";
@@ -64,6 +66,7 @@ function DrivePageContent() {
   const [storageBlockedOpen, setStorageBlockedOpen] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [activeSection, setActiveSection] = useState<DriveSection>('my-drive');
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
@@ -97,6 +100,7 @@ function DrivePageContent() {
     setFolderPath([]);
     setSearchQuery("");
     setSelectedItems(new Set());
+    setMobileSidebarOpen(false);
   };
 
   const handleOpenFolder = (folder: DriveFile) => {
@@ -653,47 +657,76 @@ function DrivePageContent() {
     <PageLayout>
       <PageNavbar
         title={
-          <div className="flex items-center gap-1">
-            {activeSection === 'my-drive' && folderPath.length > 0 ? (
-              <>
-                <button
-                  onClick={() => handleNavigateToFolder(-1)}
-                  className="text-gray-400 hover:text-gray-600 transition-colors"
-                >
-                  Drive
-                </button>
-                {folderPath.map((folder, index) => (
-                  <span key={folder.id} className="flex items-center gap-1">
-                    <span className="text-gray-300 mx-0.5">/</span>
-                    {index === folderPath.length - 1 ? (
-                      <span>{folder.name}</span>
-                    ) : (
-                      <button
-                        onClick={() => handleNavigateToFolder(index)}
-                        className="text-gray-400 hover:text-gray-600 transition-colors"
-                      >
-                        {folder.name}
-                      </button>
-                    )}
-                  </span>
-                ))}
-              </>
-            ) : (
-              <span>Drive</span>
-            )}
-          </div>
+          activeSection === 'my-drive' && folderPath.length > 0 ? (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => handleNavigateToFolder(-1)}
+                className="text-[13px] text-gray-500 hover:text-gray-700 transition-colors"
+              >
+                Drive
+              </button>
+              {folderPath.map((folder, index) => (
+                <div key={folder.id} className="flex items-center gap-2">
+                  <span className="text-gray-300">/</span>
+                  {index === folderPath.length - 1 ? (
+                    <span className="text-[13px] font-semibold text-gray-900">
+                      {folder.name}
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => handleNavigateToFolder(index)}
+                      className="text-[13px] text-gray-500 hover:text-gray-700 transition-colors"
+                    >
+                      {folder.name}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            "Drive"
+          )
+        }
+        actions={
+          <Button
+            variant="ghost"
+            size="icon"
+            className="lg:hidden h-8 w-8"
+            onClick={() => setMobileSidebarOpen(true)}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+          </Button>
         }
       />
 
       <PageContentFullHeight>
         <div className="flex h-full overflow-hidden bg-[#fbfbfb]">
-          <DriveSidebar
-            activeSection={activeSection}
-            onSectionChange={handleSectionChange}
-            recentFiles={recentFiles}
-            onOpenRecentFile={handleOpenRecentFile}
-            onDropToTrash={effectiveCanDeleteFiles ? handleTrashDrop : undefined}
-          />
+          {/* Desktop sidebar */}
+          <div className="hidden lg:block">
+            <DriveSidebar
+              activeSection={activeSection}
+              onSectionChange={handleSectionChange}
+              recentFiles={recentFiles}
+              onOpenRecentFile={handleOpenRecentFile}
+              onDropToTrash={effectiveCanDeleteFiles ? handleTrashDrop : undefined}
+            />
+          </div>
+
+          {/* Mobile sidebar sheet */}
+          <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
+            <SheetContent side="left" className="p-0 w-[340px]">
+              <DriveSidebar
+                activeSection={activeSection}
+                onSectionChange={handleSectionChange}
+                recentFiles={recentFiles}
+                onOpenRecentFile={(fileId) => {
+                  setMobileSidebarOpen(false);
+                  handleOpenRecentFile(fileId);
+                }}
+                onDropToTrash={effectiveCanDeleteFiles ? handleTrashDrop : undefined}
+              />
+            </SheetContent>
+          </Sheet>
 
           <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
             {quota && !bannerDismissed && warningLevel !== "ok" && (

@@ -596,6 +596,35 @@ export function PermissionEditor({
     }
   };
 
+  const toggleAllPermissions = (enabled: boolean) => {
+    const updates: PartialPermissions = {};
+    PAGES.forEach(page => {
+      if (!isLocked(page.accessKey)) {
+        updates[page.accessKey] = enabled;
+      }
+      page.permissions.forEach(item => {
+        if (!isLocked(item.key)) {
+          updates[item.key] = enabled;
+        }
+      });
+    });
+
+    if (onBulkChange) {
+      onBulkChange(updates);
+    } else {
+      Object.entries(updates).forEach(([key, value]) => {
+        onChange(key as PermissionKey, value);
+      });
+    }
+  };
+
+  const allPermissionsEnabled = PAGES.every(page => {
+    if (!isLocked(page.accessKey) && !permissions[page.accessKey]) return false;
+    return page.permissions.every(item =>
+      isLocked(item.key) || permissions[item.key] === true
+    );
+  });
+
   const toggleAllInSection = (page: PageConfig, section: 'viewing' | 'actions', enabled: boolean) => {
     const updates: PartialPermissions = {};
     page.permissions
@@ -617,6 +646,16 @@ export function PermissionEditor({
 
   return (
     <div className="space-y-2">
+      <div className="flex items-center justify-end gap-2 text-[11px]">
+        <button
+          type="button"
+          onClick={() => toggleAllPermissions(!allPermissionsEnabled)}
+          disabled={disabled}
+          className="text-gray-500 hover:text-gray-900 hover:underline font-medium"
+        >
+          {allPermissionsEnabled ? "Deselect all" : "Select all"}
+        </button>
+      </div>
       {PAGES.map(page => {
         const stats = getPageStats(page);
         const isExpanded = expandedPage === page.id;

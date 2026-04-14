@@ -18,7 +18,7 @@ function isMarketingRoute(pathname: string): boolean {
 const DASHBOARD_FAST_PATHS = [
   "/chat", "/board", "/economy", "/calendar", "/settings",
   "/drive", "/dashboard", "/kloudie", "/account", "/payouts",
-  "/projects", "/templates",
+  "/projects", "/templates", "/team",
 ];
 
 function isDashboardFastPath(pathname: string): boolean {
@@ -64,21 +64,22 @@ export async function middleware(request: NextRequest) {
     // Affiliate referral links: redirect to app signup so the FP tracking script captures the click.
     const via = request.nextUrl.searchParams.get("via") || request.nextUrl.searchParams.get("fpr");
     if (via && pathname === "/") {
+      const port = request.nextUrl.port ? `:${request.nextUrl.port}` : "";
       const signupUrl = isLocal
-        ? `${request.nextUrl.origin}/login?via=${encodeURIComponent(via)}`
+        ? `${request.nextUrl.protocol}//app.localhost${port}/login?via=${encodeURIComponent(via)}`
         : `${APP_DOMAIN}/login?via=${encodeURIComponent(via)}`;
       return NextResponse.redirect(signupUrl, 307);
     }
 
     // On kloudboard.com (or localhost in dev) — redirect app routes to app domain.
-    // On localhost, skip the redirect (same host) and just let dashboard fast-path handle it.
     if (!isMarketingRoute(pathname)) {
       if (isLocal) {
-        // Localhost: let it through — no separate app domain to redirect to
-        if (isDashboardFastPath(pathname)) {
-          return updateSession(request);
-        }
-        return updateSession(request);
+        // Localhost: redirect to app.localhost so marketing and app are separated
+        const port = request.nextUrl.port ? `:${request.nextUrl.port}` : "";
+        return NextResponse.redirect(
+          `${request.nextUrl.protocol}//app.localhost${port}${pathname}${request.nextUrl.search}`,
+          307,
+        );
       }
       return NextResponse.redirect(
         `${APP_DOMAIN}${pathname}${request.nextUrl.search}`,
@@ -106,8 +107,17 @@ export async function middleware(request: NextRequest) {
     return rewrite;
   }
 
-  // Redirect marketing-only routes to kloudboard.com
+  // Redirect marketing-only routes to kloudboard.com (or localhost in dev)
   if (isMarketingRoute(pathname)) {
+    const appHost = hostnameFromRequestHeaders(request.headers);
+    const isLocalApp = appHost === "app.localhost";
+    if (isLocalApp) {
+      const port = request.nextUrl.port ? `:${request.nextUrl.port}` : "";
+      return NextResponse.redirect(
+        `${request.nextUrl.protocol}//localhost${port}${pathname}${request.nextUrl.search}`,
+        307,
+      );
+    }
     return NextResponse.redirect(
       `${MARKETING_DOMAIN}${pathname}${request.nextUrl.search}`,
       307,

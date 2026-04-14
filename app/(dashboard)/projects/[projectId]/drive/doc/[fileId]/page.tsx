@@ -38,7 +38,6 @@ import {
   Check,
   UserPlus,
 } from "lucide-react";
-import Link from "next/link";
 import Image from "next/image";
 import { DocEditorSkeleton } from "@/components/skeletons/doc-editor-skeleton";
 import { Button } from "@/components/ui/button";
@@ -88,7 +87,7 @@ export default function DocumentPage() {
   const params = useParams();
   const router = useRouter();
   const { toast } = useToast();
-  const { mode, setMode } = useSidebar();
+  const { mode, setMode, setMobileOpen } = useSidebar();
 
   const projectId = params.projectId as string;
   const fileId = params.fileId as string;
@@ -702,29 +701,34 @@ export default function DocumentPage() {
   return (
     <div className="h-full w-full flex flex-col overflow-hidden bg-white">
       {/* Header */}
-      <header className="flex-shrink-0 bg-white border-b border-[#E4E7EB]">
-        <div className="h-12 px-3 flex items-center">
+      <header className="flex-shrink-0 bg-white border-b border-gray-100">
+        <div className="h-12 px-3 md:px-4 flex items-center">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            {/* Menu toggle */}
-            <button
-              onClick={() => setMode(mode === "hidden" ? "expanded" : "hidden")}
-              className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-colors shrink-0"
-              title={mode === "hidden" ? "Show sidebar" : "Hide sidebar"}
+            {/* Hamburger — mobile: opens sidebar sheet, desktop: expands sidebar */}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 shrink-0"
+              onClick={() => {
+                if (window.innerWidth < 1024) {
+                  setMobileOpen(true);
+                } else {
+                  setMode(mode === "hidden" ? "expanded" : "hidden");
+                }
+              }}
             >
-              <Menu className="h-4 w-4 text-gray-500" />
-            </button>
+              <Menu className="h-4 w-4" />
+            </Button>
 
             {/* Breadcrumb — Drive > DocName (editable) */}
-            <nav className="flex items-center gap-2 text-sm min-w-0">
-              <Link
-                href={`/projects/${projectId}/drive`}
-                className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
+            <nav className="flex items-center gap-2 text-[13px] min-w-0">
+              <button
+                onClick={() => navigateWithGuard(`/projects/${projectId}/drive`)}
+                className="text-gray-500 hover:text-gray-700 transition-colors shrink-0"
               >
                 Drive
-              </Link>
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0 text-muted-foreground">
-                <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+              </button>
+              <span className="text-gray-300 shrink-0">/</span>
               {isEditing && isDocumentOwner ? (
                 <Input
                   value={documentName}
@@ -737,13 +741,13 @@ export default function DocumentPage() {
                       setIsEditing(false);
                     }
                   }}
-                  className="h-7 w-56 text-sm font-medium px-1.5 py-0 border-gray-300 focus:border-gray-400"
+                  className="h-7 w-40 md:w-56 text-[13px] font-semibold px-1.5 py-0 border-gray-300 focus:border-gray-400"
                   autoFocus
                 />
               ) : (
                 <span
                   className={cn(
-                    "text-foreground font-medium truncate max-w-sm block",
+                    "text-gray-900 font-semibold truncate max-w-[120px] md:max-w-sm block",
                     isDocumentOwner && "cursor-pointer hover:bg-gray-100 px-1.5 -mx-0.5 rounded transition-colors"
                   )}
                   onClick={() => isDocumentOwner && setIsEditing(true)}
@@ -757,12 +761,12 @@ export default function DocumentPage() {
             </nav>
 
             {/* Save indicator */}
-            <span className="text-gray-300 select-none shrink-0">·</span>
-            {saveIndicator}
+            <span className="hidden md:inline text-gray-300 select-none shrink-0">·</span>
+            <span className="hidden md:inline">{saveIndicator}</span>
           </div>
 
           {/* Right side actions */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1 md:gap-2 shrink-0">
             {/* Share link bar */}
             <div className="hidden md:flex items-center h-8 rounded-lg border border-[#E4E7EB] overflow-hidden shrink-0">
               <div className="flex items-center gap-1.5 px-2.5 h-full min-w-0 max-w-[260px]">
@@ -821,7 +825,7 @@ export default function DocumentPage() {
                 onClick={() => setShareModalOpen(true)}
               >
                 <Share2 className="h-3.5 w-3.5" />
-                Share
+                <span className="hidden sm:inline">Share</span>
               </Button>
             )}
 

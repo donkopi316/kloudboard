@@ -62,7 +62,7 @@ export const FREE_WORKSPACE_SEAT_LIMIT = 5;
 interface InviteMemberDialogProps {
   projectId: string;
   projectName?: string;
-  onInviteSent: () => void;
+  onInviteSent: (invitation?: any) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /** When true, invitations are disabled because the workspace seat limit is reached. */
@@ -103,6 +103,7 @@ export function InviteMemberDialog({
   const [channels, setChannels] = useState<{ id: string; name: string; type: string }[]>([]);
   const [channelPermissions, setChannelPermissions] = useState<Record<string, Record<string, boolean>>>({});
   const [showUnsavedWarning, setShowUnsavedWarning] = useState(false);
+  const [inlineError, setInlineError] = useState<string | null>(null);
 
   // Guest drive & DM state
   const [driveItems, setDriveItems] = useState<{ id: string; name: string; type: "file" | "folder" | "doc"; mime_type?: string; parent_id?: string | null }[]>([]);
@@ -417,25 +418,45 @@ export function InviteMemberDialog({
   }, [templateName, permissions, userType, projectId, toast, loadTemplates]);
 
   const handleInvite = useCallback(async () => {
+    setInlineError(null);
     if (!email) {
-      toast({
-        title: "Error",
-        description: "Please enter an email address",
-        variant: "destructive",
-      });
+      setInlineError("Please enter an email address.");
       return;
     }
 
     setLoading(true);
     try {
-      // Enforce free plan seat limit (Pro = unlimited)
-      if (userType === 'member' && !isPro) {
-        const teamRes = await fetch(`/api/projects/${projectId}/team`, {
-          headers: await getAuthHeaders(),
-        });
-        if (teamRes.ok) {
-          const teamData = await teamRes.json();
-          const memberCount = (teamData.members || []).filter(
+      // Check if email is already a member or has a pending invitation
+      const teamRes = await fetch(`/api/projects/${projectId}/team`, {
+        headers: await getAuthHeaders(),
+      });
+      if (teamRes.ok) {
+        const teamData = await teamRes.json();
+        const existingMembers = teamData.members || teamData?.data?.members || [];
+        const existingInvitations = teamData.invitations || teamData?.data?.invitations || [];
+        const normalizedEmail = email.trim().toLowerCase();
+
+        const isAlreadyMember = existingMembers.some(
+          (m: any) => m.email?.toLowerCase() === normalizedEmail
+        );
+        if (isAlreadyMember) {
+          setInlineError("This person is already a member of this project.");
+          setLoading(false);
+          return;
+        }
+
+        const hasPendingInvite = existingInvitations.some(
+          (inv: any) => inv.email?.toLowerCase() === normalizedEmail && inv.status === "pending"
+        );
+        if (hasPendingInvite) {
+          setInlineError("This person already has a pending invitation.");
+          setLoading(false);
+          return;
+        }
+
+        // Enforce free plan seat limit (Pro = unlimited)
+        if (userType === 'member' && !isPro) {
+          const memberCount = existingMembers.filter(
             (m: any) => m.role_tier !== 'guest'
           ).length;
           if (memberCount >= PLAN_LIMITS.free.seats) {
@@ -465,16 +486,12 @@ export function InviteMemberDialog({
         (dbPermissions as any).channel_permissions = channelPermissions;
       }
 
-      const rawBase =
-        process.env.NEXT_PUBLIC_BACKEND_URL ||
-        process.env.NEXT_PUBLIC_BASE_URL ||
-        "http://localhost:5000";
-      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-      const url = `${base}/api/projects/${projectId}/team/invite`;
-
-      const response = await fetch(url, {
+      const response = await apiFetch(`/api/projects/${projectId}/team/invite`, {
         method: "POST",
-        headers: await getAuthHeaders(),
+        headers: {
+          "Content-Type": "application/json",
+          ...(await getAuthHeaders()),
+        },
         body: JSON.stringify({
           email,
           user_type: userType,
@@ -523,7 +540,7 @@ export function InviteMemberDialog({
         setBoardAccessMode("assigned");
         setGuestLabelIds(new Set());
         setOpen(false);
-        onInviteSent();
+        onInviteSent(data.invitation);
       } else {
         toast({
           title: "Error",
@@ -565,6 +582,7 @@ export function InviteMemberDialog({
 
   function handleDiscardChanges() {
     setShowUnsavedWarning(false);
+    setInlineError(null);
     setEmail("");
     setUserType('member');
     setPermissions(getDefaultPermissions('member'));
@@ -626,9 +644,13 @@ export function InviteMemberDialog({
                 type="email"
                 placeholder="member@example.com"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => { setEmail(e.target.value); setInlineError(null); }}
                 disabled={loading}
+                aria-invalid={!!inlineError}
               />
+              {inlineError && (
+                <p className="text-[12px] text-red-500 mt-1">{inlineError}</p>
+              )}
             </div>
 
             {/* Template */}

@@ -3,8 +3,9 @@ import { getPostHogClient } from "@/lib/posthog-server";
 
 export const dynamic = "force-dynamic";
 
-const backendBase =
-  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
+const backendBase = (
+  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000"
+).replace(/\/+$/, "").replace(/\/api\/?$/, "");
 
 export async function POST(
   request: NextRequest,

@@ -787,8 +787,8 @@ export function DocumentEditor({
       />
       {/* Toolbar wrapper for correct JSX structure */}
       {!readOnly && (
-      <div className="bg-[#f8f9fa] px-3 py-1.5">
-        <div className="bg-white rounded-full px-2.5 py-0.5 flex flex-wrap items-center gap-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] border border-black/[0.06]">
+      <div className="bg-[#f8f9fa] px-2 md:px-3 py-1.5 overflow-x-auto">
+        <div className="bg-white rounded-full px-2.5 py-0.5 flex items-center gap-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] border border-black/[0.06] min-w-max md:min-w-0 md:flex-wrap">
           <ToolbarButton
             onClick={() => editor.chain().focus().undo().run()}
             disabled={!editor.can().undo()}
@@ -1161,13 +1161,13 @@ export function DocumentEditor({
         className="flex-1 overflow-auto bg-[#f8f9fa] print:p-0 print:bg-white relative"
       >
         <div className="flex min-h-full">
-          {/* Left panel (document tabs) — sticky in left gutter */}
+          {/* Left panel (document tabs) — sticky in left gutter, hidden on mobile */}
           {leftPanel && (
-            <div className="sticky top-0 self-start shrink-0 pt-4 pl-2 print:hidden">
+            <div className="hidden md:block sticky top-0 self-start shrink-0 pt-4 pl-2 print:hidden">
               {leftPanel}
             </div>
           )}
-          <div className={cn("flex-1 py-12 transition-all duration-300 ease-in-out", leftPanel ? "px-4" : "px-6")}>
+          <div className={cn("flex-1 py-6 md:py-12 px-3 md:px-4 transition-all duration-300 ease-in-out", leftPanel ? "md:px-4" : "md:px-6")}>
             <div className="max-w-204 mx-auto bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.04),0_1px_4px_rgba(0,0,0,0.06),0_4px_16px_rgba(0,0,0,0.04)] rounded-lg min-h-264 print:shadow-none print:border-0 relative overflow-visible">
               <EditorContent editor={editor} />
               {documentId && currentUserId && (
@@ -1191,16 +1191,19 @@ export function DocumentEditor({
                   currentUserId={currentUserId as string}
                 />
               )}
-              {/* Side actions (AI, Comment, Emoji) — floating right of page */}
-              {editor && <EditorSideActions editor={editor} />}
+              {/* Side actions (AI, Comment, Emoji) — floating right of page, hidden on mobile */}
+              <div className="hidden md:block">
+                {editor && <EditorSideActions editor={editor} />}
+              </div>
               {/* Emoji reaction indicators — floating right of page */}
               {editor && !rightPanelOpen && <EmojiReactionIndicators editor={editor} />}
             </div>
           </div>
-          {/* Right panel (comments) — animated column */}
+          {/* Right panel (comments) — animated column on desktop, overlay on mobile */}
           <div
             className={cn(
               "shrink-0 transition-all duration-300 ease-in-out overflow-hidden print:hidden",
+              "hidden md:block",
               rightPanelOpen ? "w-[360px] opacity-100" : "w-0 opacity-0"
             )}
           >
@@ -1210,6 +1213,14 @@ export function DocumentEditor({
               </div>
             </div>
           </div>
+          {/* Mobile comments panel — fixed overlay */}
+          {rightPanelOpen && (
+            <div className="md:hidden fixed inset-0 z-40 bg-white print:hidden">
+              <div className="h-full overflow-auto pt-2 px-3">
+                {rightPanel}
+              </div>
+            </div>
+          )}
         </div>
       </div>
       <BubbleMenu

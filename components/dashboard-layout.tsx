@@ -187,6 +187,7 @@ function DashboardLayoutInner({
   const { isOpen: aiOpen, toggle, close, suppressLayoutAiPanel } = useAiPanel();
   const pathname = usePathname();
   const isOnKloudie = pathname === "/kloudie";
+  const isOnDocEditor = /\/drive\/doc\//.test(pathname);
   const showMainAiPanel = aiOpen && !isOnKloudie && !suppressLayoutAiPanel;
 
   // Auto-close panel when navigating to /kloudie
@@ -218,7 +219,7 @@ function DashboardLayoutInner({
       </div>
 
       <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-none md:rounded-xl bg-[#fafbfc] shadow-none md:shadow-lg md:shadow-black/5 transition-[margin] duration-300">
-        {mode === "hidden" && (
+        {mode === "hidden" && !isOnDocEditor && (
           <button
             type="button"
             aria-label="Expand sidebar"

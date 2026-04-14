@@ -103,9 +103,9 @@ const nextConfig: NextConfig = {
       ],
       fallback: [
         {
-          // Exclude: member-permissions, stages, and permissions (list + by-role PATCH)
+          // Exclude: member-permissions, stages, permissions, and invitations (proxied by Next.js API routes)
           source:
-            "/api/:path((?!projects\\/[^/]+\\/member-permissions(?:$|\\/))(?!projects\\/[^/]+\\/stages$)(?!projects\\/[^/]+\\/permissions(?:$|\\/)).*)",
+            "/api/:path((?!projects\\/[^/]+\\/member-permissions(?:$|\\/))(?!projects\\/[^/]+\\/stages$)(?!projects\\/[^/]+\\/permissions(?:$|\\/))(?!invitations\\/).*)",
           destination: `${base}/api/:path`,
         },
       ],

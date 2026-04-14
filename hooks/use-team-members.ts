@@ -46,11 +46,15 @@ interface TeamData {
 }
 
 async function fetchTeamData(projectId: string): Promise<TeamData> {
-  const data = await fetchTeamRaw(projectId);
-  return {
-    members: data?.members ?? data?.data?.members ?? [],
-    invitations: data?.invitations ?? data?.data?.invitations ?? [],
-  };
+  const teamData = await fetchTeamRaw(projectId);
+
+  const members = teamData?.members ?? teamData?.data?.members ?? [];
+  const invitations =
+    teamData?.invitations ??
+    teamData?.data?.invitations ??
+    [];
+
+  return { members, invitations };
 }
 
 export function useTeamMembers(projectId: string | undefined | null) {
@@ -83,6 +87,63 @@ export function useInvalidateTeamMembers() {
         : [TEAM_DATA_KEY];
       void queryClient.invalidateQueries({ queryKey: membersKey });
       return queryClient.invalidateQueries({ queryKey: dataKey });
+    },
+    [queryClient],
+  );
+}
+
+/** Optimistically add a pending invitation to the cached team data. */
+export function useAddPendingInvitation() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (projectId: string, invitation: ProjectInvitation) => {
+      // Cancel any in-flight refetches so they don't overwrite the optimistic update
+      queryClient.cancelQueries({ queryKey: [TEAM_DATA_KEY, projectId] });
+      queryClient.setQueryData<TeamData>(
+        [TEAM_DATA_KEY, projectId],
+        (prev) => {
+          if (!prev) return { members: [], invitations: [invitation] };
+          const exists = prev.invitations.some((i) => i.id === invitation.id);
+          if (exists) return prev;
+          return { ...prev, invitations: [...prev.invitations, invitation] };
+        },
+      );
+      // Prevent automatic refetch from overwriting the optimistic data for 30s
+      // (gives backend time to process the invitation creation)
+      queryClient.setQueryDefaults([TEAM_DATA_KEY, projectId], {
+        staleTime: 30_000,
+      });
+      setTimeout(() => {
+        queryClient.setQueryDefaults([TEAM_DATA_KEY, projectId], {});
+      }, 30_000);
+    },
+    [queryClient],
+  );
+}
+
+/** Optimistically remove a pending invitation from the cached team data. */
+export function useRemovePendingInvitation() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (projectId: string, invitationId: string) => {
+      queryClient.cancelQueries({ queryKey: [TEAM_DATA_KEY, projectId] });
+      queryClient.setQueryData<TeamData>(
+        [TEAM_DATA_KEY, projectId],
+        (prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            invitations: prev.invitations.filter((i) => i.id !== invitationId),
+          };
+        },
+      );
+      // Prevent automatic refetch from restoring the deleted invitation for 30s
+      queryClient.setQueryDefaults([TEAM_DATA_KEY, projectId], {
+        staleTime: 30_000,
+      });
+      setTimeout(() => {
+        queryClient.setQueryDefaults([TEAM_DATA_KEY, projectId], {});
+      }, 30_000);
     },
     [queryClient],
   );

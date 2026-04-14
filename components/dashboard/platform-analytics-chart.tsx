@@ -572,11 +572,80 @@ export function PlatformAnalyticsChart({
     return latestMs;
   }, [stats, selectedPlatforms]);
 
-  // Headline value: sum of latest data point across platforms
+  // Headline value: for additive metrics (revenue, videos, engagements) sum ALL buckets
+  // in the period; for snapshot metrics (followers) use the latest bucket value.
   const { headlineValue, percentChange } = useMemo(() => {
     if (!hasData || chartData.length === 0) return { headlineValue: 0, percentChange: null };
 
-    // Find latest bucket with data (scan from end)
+    const isAdditive = metric === "revenue" || metric === "videos" || metric === "engagements";
+
+    if (isAdditive) {
+      // Sum all buckets for the period total
+      let totalSum = 0;
+      let hasAny = false;
+      chartData.forEach((point) => {
+        platforms.forEach((p) => {
+          const v = point[p];
+          if (v !== null && v !== undefined && v !== 0) { totalSum += v; hasAny = true; }
+        });
+      });
+
+      // For percent change, compare first half vs second half of the period
+      const midpoint = Math.floor(chartData.length / 2);
+      let firstHalf = 0, secondHalf = 0;
+      let hasFirst = false, hasSecond = false;
+      chartData.forEach((point, i) => {
+        platforms.forEach((p) => {
+          const v = point[p];
+          if (v !== null && v !== undefined) {
+            if (i < midpoint) { firstHalf += v; hasFirst = true; }
+            else { secondHalf += v; hasSecond = true; }
+          }
+        });
+      });
+
+      const pct = hasFirst && hasSecond && firstHalf > 0
+        ? ((secondHalf - firstHalf) / firstHalf) * 100
+        : null;
+
+      return { headlineValue: totalSum, percentChange: pct };
+    }
+
+    // Snapshot metrics (followers): use the cumulative totals from the
+    // latest channel stats snapshot, not from chart buckets (which are daily deltas).
+    let snapshotTotal = 0;
+    let hasSnapshot = false;
+    if (metric === "followers" && latestStatsByConnection && socialConnections) {
+      for (const conn of socialConnections) {
+        if (!selectedPlatforms.has(conn.platform)) continue;
+        const snap = latestStatsByConnection[conn.id];
+        if (!snap) continue;
+        snapshotTotal += snap.subscribers_count || 0;
+        hasSnapshot = true;
+      }
+    }
+
+    if (hasSnapshot && snapshotTotal > 0) {
+      // Percent change: compare earliest chart bucket to latest for trend
+      let latestBucket = 0, earliestBucket = 0;
+      let latestFound = false, earliestFound = false;
+      for (let i = chartData.length - 1; i >= 0; i--) {
+        let sum = 0; let hasVal = false;
+        platforms.forEach((p) => { const v = chartData[i][p]; if (v !== null && v !== undefined) { sum += v; hasVal = true; } });
+        if (hasVal) { latestBucket = sum; latestFound = true; break; }
+      }
+      for (let i = 0; i < chartData.length; i++) {
+        let sum = 0; let hasVal = false;
+        platforms.forEach((p) => { const v = chartData[i][p]; if (v !== null && v !== undefined) { sum += v; hasVal = true; } });
+        if (hasVal) { earliestBucket = sum; earliestFound = true; break; }
+      }
+      const pct = latestFound && earliestFound && earliestBucket > 0
+        ? ((latestBucket - earliestBucket) / earliestBucket) * 100
+        : null;
+      return { headlineValue: snapshotTotal, percentChange: pct };
+    }
+
+    // Fallback: latest bucket value
     let latestSum = 0;
     let latestFound = false;
     for (let i = chartData.length - 1; i >= 0; i--) {
@@ -589,25 +658,8 @@ export function PlatformAnalyticsChart({
       if (hasVal) { latestSum = sum; latestFound = true; break; }
     }
 
-    // Find earliest bucket with data (scan from start)
-    let earliestSum = 0;
-    let earliestFound = false;
-    for (let i = 0; i < chartData.length; i++) {
-      let sum = 0;
-      let hasVal = false;
-      platforms.forEach((p) => {
-        const v = chartData[i][p];
-        if (v !== null && v !== undefined) { sum += v; hasVal = true; }
-      });
-      if (hasVal) { earliestSum = sum; earliestFound = true; break; }
-    }
-
-    const pct = latestFound && earliestFound && earliestSum > 0
-      ? ((latestSum - earliestSum) / earliestSum) * 100
-      : null;
-
-    return { headlineValue: latestSum, percentChange: pct };
-  }, [chartData, hasData, platforms]);
+    return { headlineValue: latestSum, percentChange: null };
+  }, [chartData, hasData, platforms, metric, latestStatsByConnection, socialConnections, selectedPlatforms]);
 
   const formatValue = (value: number) => {
     if (value === null || value === undefined) return "-";
