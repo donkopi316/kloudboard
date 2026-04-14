@@ -1,9 +1,14 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { apiFetch } from "@/lib/api-client";
 import type { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
+import {
+  PROJECT_TEAM_QUERY_KEY,
+  type ProjectTeamResponse,
+  type FullProjectTeamMember,
+} from "@/hooks/use-project-team";
 
 export interface TeamMember {
   id: string;
@@ -55,6 +60,72 @@ async function fetchTeamData(projectId: string): Promise<TeamData> {
     [];
 
   return { members, invitations };
+}
+
+export type SavedMemberRow = {
+  id: string;
+  user_id?: string;
+  role?: string | null;
+  role_tier?: string | null;
+  permissions?: unknown;
+};
+
+function displayTierFromRow(
+  isOwner: boolean | undefined,
+  rowTier: string | null | undefined,
+  existingTier: string | null | undefined
+): "owner" | "guest" | "member" {
+  if (isOwner) return "owner";
+  return String(rowTier ?? existingTier ?? "member").toLowerCase() === "guest" ? "guest" : "member";
+}
+
+/** Updates team caches from PATCH response so UI matches saved permissions without refetching. */
+export function applySavedMemberRowToTeamCaches(
+  queryClient: QueryClient,
+  projectId: string,
+  row: SavedMemberRow
+): void {
+  const match = (m: { id?: string; user_id?: string }) =>
+    m.id === row.id || (row.user_id != null && m.user_id === row.user_id);
+
+  queryClient.setQueryData<TeamData>([TEAM_DATA_KEY, projectId], (prev) => {
+    if (!prev) return prev;
+    return {
+      ...prev,
+      members: prev.members.map((m) => {
+        if (!match(m)) return m;
+        const tier = displayTierFromRow(m.is_owner, row.role_tier, m.role_tier) as ProjectMember["role_tier"];
+        const next: ProjectMember = {
+          ...m,
+          role_tier: tier,
+          ...(row.role != null && String(row.role).trim() !== "" ? { role: String(row.role) } : {}),
+        };
+        if (row.permissions != null && typeof row.permissions === "object") {
+          (next as ProjectMember & { permissions?: Record<string, unknown> }).permissions =
+            row.permissions as Record<string, unknown>;
+        }
+        return next;
+      }),
+    };
+  });
+
+  queryClient.setQueryData<ProjectTeamResponse>([PROJECT_TEAM_QUERY_KEY, projectId], (prev) => {
+    if (!prev?.members?.length) return prev;
+    return {
+      ...prev,
+      members: prev.members.map((m: FullProjectTeamMember) => {
+        if (!match(m)) return m;
+        return {
+          ...m,
+          role_tier: displayTierFromRow(!!m.is_owner, row.role_tier, m.role_tier),
+          ...(row.role != null && String(row.role).trim() !== "" ? { role: row.role } : {}),
+          ...(row.permissions != null && typeof row.permissions === "object"
+            ? { permissions: row.permissions as Record<string, unknown> }
+            : {}),
+        };
+      }),
+    };
+  });
 }
 
 export function useTeamMembers(projectId: string | undefined | null) {

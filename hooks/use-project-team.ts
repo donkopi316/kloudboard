@@ -3,6 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 
+export const PROJECT_TEAM_QUERY_KEY = "project-team";
+
 export interface ProjectTeamMember {
   user_id: string;
   email: string;
@@ -24,7 +26,7 @@ export interface FullProjectTeamMember {
   joined_at?: string | null;
 }
 
-interface ProjectTeamResponse {
+export interface ProjectTeamResponse {
   members: FullProjectTeamMember[];
   invitations?: unknown[];
 }
@@ -52,7 +54,7 @@ export function useProjectTeam(
   options?: { enabled?: boolean }
 ) {
   return useQuery<ProjectTeamResponse, Error, ProjectTeamMember[]>({
-    queryKey: ["project-team", projectId],
+    queryKey: [PROJECT_TEAM_QUERY_KEY, projectId],
     enabled: Boolean(projectId) && options?.enabled !== false,
     staleTime: 5 * 60 * 1000,
     queryFn: () => fetchProjectTeam(projectId),
@@ -71,7 +73,7 @@ export function useProjectTeamFull(
   options?: { enabled?: boolean }
 ) {
   return useQuery<ProjectTeamResponse, Error, FullProjectTeamMember[]>({
-    queryKey: ["project-team", projectId],
+    queryKey: [PROJECT_TEAM_QUERY_KEY, projectId],
     enabled: Boolean(projectId) && options?.enabled !== false,
     staleTime: 5 * 60 * 1000,
     queryFn: () => fetchProjectTeam(projectId),
@@ -84,7 +86,7 @@ export function useProjectTeamWithInvitations(
   options?: { enabled?: boolean }
 ) {
   return useQuery<ProjectTeamResponse>({
-    queryKey: ["project-team", projectId],
+    queryKey: [PROJECT_TEAM_QUERY_KEY, projectId],
     enabled: Boolean(projectId) && options?.enabled !== false,
     staleTime: 5 * 60 * 1000,
     queryFn: () => fetchProjectTeam(projectId),

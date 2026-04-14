@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -34,8 +35,12 @@ import {
 import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-permissions";
 import { RoleTier, Permissions, PermissionKey, PartialPermissions } from "@/lib/permissions";
 import { getDefaultPermissions, sanitizeEconomyPermissions } from "@/lib/permissions/defaults";
+import {
+  applySavedMemberRowToTeamCaches,
+  type SavedMemberRow,
+} from "@/hooks/use-team-members";
 import { fromDbPermissions } from "@/lib/permissions/legacy-compat";
-import { apiFetch, getAuthHeaders } from "@/lib/api-client";
+import { apiFetch, getAuthHeaders, getJsonAuthHeaders } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { getDisplayName, getUserInitials } from "@/lib/utils/user";
@@ -254,6 +259,7 @@ export function MemberEditDialog({
   const [originalGuestLabelIds, setOriginalGuestLabelIds] = useState<Set<string>>(new Set());
 
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const supabase = createClient();
 
   // Track the member ID we last initialized for, to avoid re-running on every render
@@ -707,7 +713,7 @@ export function MemberEditDialog({
 
     setSaving(true);
     try {
-      const headers = await getAuthHeaders();
+      const headers = await getJsonAuthHeaders();
 
       const rawPermissions = memberPermissions;
       const permissionsToSave = sanitizeEconomyPermissions(rawPermissions);
@@ -725,6 +731,11 @@ export function MemberEditDialog({
       if (!response.ok) {
         const error = await response.json();
         throw new Error(error.error || "Failed to update member");
+      }
+
+      const patchResult = (await response.json()) as { data?: SavedMemberRow };
+      if (patchResult.data) {
+        applySavedMemberRowToTeamCaches(queryClient, projectId, patchResult.data);
       }
 
       const primaryConfig: PayoutConfig = payoutRules.length > 0
@@ -761,6 +772,18 @@ export function MemberEditDialog({
         const errBody = await payoutRes.json().catch(() => ({}));
         throw new Error(errBody.message || errBody.error || "Failed to save payout config");
       }
+
+      setOriginalTier(memberTier);
+      setOriginalPermissions({ ...memberPermissions });
+      setOriginalChannelPermissions(
+        JSON.parse(JSON.stringify(channelPermissions)) as typeof channelPermissions
+      );
+      setOriginalPayoutRules(JSON.parse(JSON.stringify(payoutRules)) as PayoutRule[]);
+      setOriginalGuestFileIds(new Set(guestFileIds));
+      setOriginalDmAccessMode(dmAccessMode);
+      setOriginalDmAllowedMemberIds(new Set(dmAllowedMemberIds));
+      setOriginalBoardAccessMode(boardAccessMode);
+      setOriginalGuestLabelIds(new Set(guestLabelIds));
 
       toast({
         title: "Member updated",

@@ -697,7 +697,6 @@ export default function TeamPage() {
           onOpenChange={(open) => !open && setEditingMember(null)}
           onSaved={() => {
             setEditingMember(null);
-            invalidateTeam(currentProjectId);
           }}
           members={members}
           currentUserId={authUser?.id ?? null}

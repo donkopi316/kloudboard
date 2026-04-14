@@ -524,7 +524,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
         member={editingMember}
         open={!!editingMember}
         onOpenChange={(open) => !open && setEditingMember(null)}
-        onSaved={() => { setEditingMember(null); loadTeamData(); }}
+        onSaved={() => { setEditingMember(null); }}
         members={members}
         currentUserId={currentUserId}
       />

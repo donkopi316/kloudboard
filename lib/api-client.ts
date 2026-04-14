@@ -30,6 +30,15 @@ export async function getAuthHeaders(): Promise<Record<string, string>> {
   return {};
 }
 
+/** For raw `fetch` with a JSON body (Nest expects `Content-Type: application/json`). */
+export async function getJsonAuthHeaders(): Promise<Record<string, string>> {
+  const base = await getAuthHeaders();
+  return {
+    "Content-Type": "application/json",
+    ...base,
+  };
+}
+
 /**
  * Paths handled by Next.js API routes (not proxied to backend). Use same-origin
  * so the request hits this app and avoids 404 when backend doesn't have the route.
