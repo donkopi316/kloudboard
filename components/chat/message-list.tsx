@@ -373,15 +373,20 @@ async function fetchChannelAttachments(
 function ImageAttachment({
   fileName,
   imageUrl,
+  fallbackUrl,
 }: {
   fileName: string;
   imageUrl: string;
+  fallbackUrl?: string;
 }) {
+  const [useFallback, setUseFallback] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   // Track which URL we last successfully loaded so we can keep showing it
   // while a new URL (e.g. after reconciliation) loads in the background.
   const loadedUrlRef = useRef<string | null>(null);
+
+  const activeUrl = useFallback && fallbackUrl ? fallbackUrl : imageUrl;
 
   if (imageError && !loadedUrlRef.current) {
     return (
@@ -392,7 +397,7 @@ function ImageAttachment({
     );
   }
 
-  const displayUrl = loadedUrlRef.current || imageUrl;
+  const displayUrl = loadedUrlRef.current || activeUrl;
 
   return (
     <>
@@ -407,18 +412,24 @@ function ImageAttachment({
               alt={fileName}
               className="max-w-sm max-h-64 rounded-lg cursor-pointer"
               onLoad={() => {
-                loadedUrlRef.current = imageUrl;
+                loadedUrlRef.current = activeUrl;
               }}
-              onError={() => setImageError(true)}
+              onError={() => {
+                if (!useFallback && fallbackUrl) {
+                  setUseFallback(true);
+                } else {
+                  setImageError(true);
+                }
+              }}
             />
             {/* Preload new URL in background when it differs from displayed */}
-            {imageUrl !== displayUrl && (
+            {activeUrl !== displayUrl && (
               <img
-                src={imageUrl}
+                src={activeUrl}
                 alt=""
                 className="absolute opacity-0 pointer-events-none w-0 h-0"
                 onLoad={() => {
-                  loadedUrlRef.current = imageUrl;
+                  loadedUrlRef.current = activeUrl;
                   setImageError(false);
                 }}
               />
@@ -697,12 +708,15 @@ function MessageContent({
     );
   }
 
-  const isAttachment = content.startsWith("📎 ");
+  const isAttachment = content.startsWith("📎 ") || content.startsWith("📎");
 
   if (isAttachment) {
-    const fileName = content.replace("📎 ", "").replace(/ \(failed\)$/, "");
-    const isImage = /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(fileName);
+    const fileName = content.replace(/^📎\s*/, "").replace(/ \(failed\)$/, "").trim();
     const directUrl = attachmentUrls[messageId] || rawAttachments?.[0] || null;
+    const imageExtRegex = /\.(jpg|jpeg|png|gif|webp|heic|heif|bmp|tiff|tif|avif|ico|svg)/i;
+    const isImage = imageExtRegex.test(fileName)
+      || !!directUrl?.startsWith("blob:")
+      || imageExtRegex.test(directUrl || "");
 
     if (isImage) {
       // Local blob URLs (optimistic messages) and external CDN URLs bypass the proxy.
@@ -716,18 +730,20 @@ function MessageContent({
       // Always resolve to a concrete URL — never null.
       // Blob URLs and non-B2 URLs are used directly; B2 URLs go through the proxy;
       // if no URL is available yet, fall back to the per-message image endpoint.
+      const perMessageUrl = `/api/projects/${projectId}/chat/channels/${channelId}/attachments/${messageId}/image`;
       const imageUrl = directUrl
         ? useProxy
           ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(
             projectId,
           )}&url=${encodeURIComponent(directUrl)}`
           : directUrl
-        : `/api/projects/${projectId}/chat/channels/${channelId}/attachments/${messageId}/image`;
+        : perMessageUrl;
 
       return (
         <ImageAttachment
           fileName={fileName}
           imageUrl={imageUrl}
+          fallbackUrl={imageUrl !== perMessageUrl ? perMessageUrl : undefined}
         />
       );
     }
