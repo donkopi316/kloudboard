@@ -1758,7 +1758,13 @@ export function RoomView({
           );
 
           if (!uploadRes.ok) {
-            throw new Error("Upload failed");
+            const errBody = await uploadRes.text().catch(() => "");
+            let errMsg = `Upload failed (${uploadRes.status})`;
+            try {
+              const parsed = JSON.parse(errBody);
+              if (parsed.error || parsed.message) errMsg = parsed.error || parsed.message;
+            } catch { /* use default */ }
+            throw new Error(errMsg);
           }
 
           const uploadData = await uploadRes.json().catch(() => null);
@@ -1808,7 +1814,8 @@ export function RoomView({
               m.id === tempId ? { ...m, content: `📎 ${fileName} (failed)` } : m,
             ),
           );
-          toast({ title: "Upload failed", description: `Could not upload ${fileName}`, variant: "destructive" });
+          const errDetail = error instanceof Error ? error.message : "Unknown error";
+          toast({ title: "Upload failed", description: errDetail, variant: "destructive" });
         } finally {
           setSendingCount((c) => Math.max(0, c - 1));
         }
