@@ -777,9 +777,7 @@ export function RoomSidebar({
             <Inbox size={16} className={cn("flex-shrink-0", isInboxOpen ? "text-gray-700" : "text-gray-400")} />
             <span className={cn("flex-1 text-left text-[13px]", isInboxOpen ? "font-medium text-gray-900" : "text-gray-700")}>Catch-up</span>
             {unreadInboxCount > 0 && (
-              <span className="text-[11px] font-medium text-white bg-blue-600 rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center">
-                {unreadInboxCount}
-              </span>
+              <span className="size-2 rounded-full bg-blue-600 shrink-0" />
             )}
           </button>
         </div>
@@ -1823,9 +1821,7 @@ function ChannelConversationItem({ channel, isSelected, onClick, userId, teamMem
           {channelName}
         </span>
         {hasUnread && (
-          <span className="text-[10px] font-medium text-muted-foreground bg-gray-200 rounded-full min-w-[18px] h-[18px] px-1.5 flex items-center justify-center flex-shrink-0">
-            {channel.unread_count}
-          </span>
+          <span className="size-1.5 rounded-full bg-gray-900 shrink-0" />
         )}
       </button>
     );
@@ -1859,9 +1855,7 @@ function ChannelConversationItem({ channel, isSelected, onClick, userId, teamMem
             {lastMessagePreview}
           </p>
           {hasUnread && (
-            <span className="text-[10px] font-medium text-white bg-[#3B82F6] rounded-full min-w-[18px] h-[18px] px-1.5 flex items-center justify-center flex-shrink-0">
-              {channel.unread_count}
-            </span>
+            <span className="size-1.5 rounded-full bg-blue-500 shrink-0" />
           )}
         </div>
       </div>
@@ -1935,9 +1929,7 @@ function DMConversationItem({ member, existingChannel, isSelected, hasUnread, on
               {lastMessagePreview}
             </p>
             {hasUnread && existingChannel && (
-              <span className="text-[10px] font-medium text-white bg-[#3B82F6] rounded-full min-w-[18px] h-[18px] px-1.5 flex items-center justify-center flex-shrink-0">
-                {existingChannel.unread_count}
-              </span>
+              <span className="size-1.5 rounded-full bg-blue-500 shrink-0" />
             )}
           </div>
         </div>

@@ -215,7 +215,7 @@ function DashboardSidebarNavLink({
             <Icon size={18} strokeWidth={1.25} className={cn(active ? "opacity-100" : "opacity-70")} />
             {typeof badge === "number" && badge > 0 && (
               <span
-                className="pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-[var(--brand-primary)] ring-2 ring-[hsl(var(--sidebar))] animate-pulse"
+                className="pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-[var(--brand-primary)] ring-2 ring-[hsl(var(--sidebar))]"
                 aria-label={`${badge} unread`}
               />
             )}
@@ -244,9 +244,7 @@ function DashboardSidebarNavLink({
               {badge}
             </span>
           ) : badge > 0 ? (
-            <span className="text-[10px] font-medium bg-indigo-500 text-white rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center">
-              {badge}
-            </span>
+            <span className="size-2 rounded-full bg-[var(--brand-primary)] shrink-0" />
           ) : null)}
         </>
       )}
@@ -604,7 +602,7 @@ export function DashboardSidebar({
         icon: MessageSquare,
         label: "Chat",
         path: "/chat",
-        badge: chatCatchUpCount > 0 ? chatCatchUpCount : undefined,
+        badge: chatCatchUpCount > 0 ? 1 : undefined,
         permissionKey: "page_chat",
         tabKey: "chat",
       },
