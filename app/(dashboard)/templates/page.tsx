@@ -301,8 +301,8 @@ export default function TemplatesPage() {
         }
       />
 
-      <PageContent scrollable={false}>
-        <div className="h-full flex flex-col">
+      <PageContent>
+        <div className="flex flex-col">
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList>
               <TabsTrigger value="templates">Board Templates</TabsTrigger>
