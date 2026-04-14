@@ -923,7 +923,8 @@ export function RoomView({
           const idx = prev.findIndex(
             (m) =>
               m.client_id === enrichedMessage.client_id ||
-              m.id === `opt-${enrichedMessage.client_id}`,
+              m.id === `opt-${enrichedMessage.client_id}` ||
+              m.id === `opt-att-${enrichedMessage.client_id}`,
           );
           if (idx >= 0) {
             pendingOptimisticIdsRef.current = pendingOptimisticIdsRef.current.filter(
@@ -1751,6 +1752,7 @@ export function RoomView({
         try {
           const formData = new FormData();
           formData.append("file", file);
+          formData.append("client_id", clientId);
 
           const uploadRes = await apiFetch(
             `/api/projects/${projectId}/chat/channels/${channel.id}/attachments`,
