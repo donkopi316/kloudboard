@@ -6,7 +6,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Loader2, UserPlus, Crown, Trash2, Clock, X, MoreHorizontal, SlidersHorizontal, Users, User, Mail, ArrowRight, Send } from "lucide-react";
+import { Loader2, UserPlus, Crown, Trash2, Clock, X, SlidersHorizontal, Users, User, Mail, ArrowRight, Send } from "lucide-react";
 import { MemberEditDialog } from "@/components/team/member-edit-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
@@ -33,12 +33,6 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useTeamData, useInvalidateTeamMembers, useAddPendingInvitation, useRemovePendingInvitation } from "@/hooks/use-team-members";
 import { apiFetch } from "@/lib/api-client";
 
@@ -52,6 +46,7 @@ export default function TeamPage() {
   const invitations = teamData?.invitations ?? [];
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [editingMember, setEditingMember] = useState<any>(null);
+  const [memberToRemove, setMemberToRemove] = useState<any>(null);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [showRolesDialog, setShowRolesDialog] = useState(false);
   const [roleTemplates, setRoleTemplates] = useState<any[]>([]);
@@ -75,8 +70,7 @@ export default function TeamPage() {
   }, [loading]);
 
   async function handleRemoveMember(memberId: string) {
-    if (!confirm("Are you sure you want to remove this member?")) return;
-
+    setMemberToRemove(null);
     setActionLoading(memberId);
     try {
       const response = await apiFetch(`/api/projects/${currentProjectId}/team/${memberId}`, {
@@ -391,7 +385,7 @@ export default function TeamPage() {
               </span>
               <div className="rounded-xl border border-gray-100 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
                 {/* Table header */}
-                <div className="grid grid-cols-[1fr_40px] sm:grid-cols-[1fr_120px_40px] md:grid-cols-[1fr_120px_140px_40px] gap-3 px-4 py-2 bg-gray-50/80 border-b border-gray-100">
+                <div className="grid grid-cols-[1fr_80px] sm:grid-cols-[1fr_120px_80px] md:grid-cols-[1fr_120px_140px_80px] gap-3 px-4 py-2 bg-gray-50/80 border-b border-gray-100">
                   <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Member</span>
                   <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider hidden sm:block">Role</span>
                   <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider hidden md:block">Joined</span>
@@ -403,12 +397,7 @@ export default function TeamPage() {
                   {members.map((member, idx) => (
                     <div
                       key={member.user_id || member.id || idx}
-                      className={`grid grid-cols-[1fr_40px] sm:grid-cols-[1fr_120px_40px] md:grid-cols-[1fr_120px_140px_40px] gap-3 items-center px-4 py-3 group hover:bg-gray-50/50 transition-colors ${canManageTeam && !member.is_owner && member.user_id !== authUser?.id ? "cursor-pointer" : ""}`}
-                      onClick={() => {
-                        if (canManageTeam && !member.is_owner && member.user_id !== authUser?.id) {
-                          setEditingMember(member);
-                        }
-                      }}
+                      className="grid grid-cols-[1fr_80px] sm:grid-cols-[1fr_120px_80px] md:grid-cols-[1fr_120px_140px_80px] gap-3 items-center px-4 py-3 hover:bg-gray-50/50 transition-colors"
                     >
                       {/* Member info */}
                       <div className="flex items-center gap-3 min-w-0">
@@ -452,35 +441,31 @@ export default function TeamPage() {
                       </span>
 
                       {/* Actions */}
-                      <div className="flex justify-end">
-                        {canManageTeam && !member.is_owner && member.user_id !== authUser?.id && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <button className="h-7 w-7 flex items-center justify-center rounded-md text-gray-300 opacity-0 group-hover:opacity-100 hover:text-gray-500 hover:bg-gray-100 transition-all">
-                                <MoreHorizontal className="h-4 w-4" />
-                              </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-44">
-                              <DropdownMenuItem
-                                className="text-[13px]"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setEditingMember(member);
-                                }}
-                              >
-                                <SlidersHorizontal className="h-3.5 w-3.5 mr-2" />
-                                Edit permissions
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                className="text-red-600 focus:text-red-600 focus:bg-red-50 text-[13px]"
-                                onClick={(e) => { e.stopPropagation(); handleRemoveMember(member.id); }}
-                                disabled={actionLoading === member.id}
-                              >
-                                <Trash2 className="h-3.5 w-3.5 mr-2" />
-                                Remove
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                      <div className="flex items-center justify-end gap-1">
+                        {canManageTeam && !member.is_owner && member.user_id !== authUser?.id ? (
+                          <>
+                            <button
+                              onClick={() => setEditingMember(member)}
+                              className="h-7 w-7 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                              title="Edit permissions"
+                            >
+                              <SlidersHorizontal className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              onClick={() => setMemberToRemove(member)}
+                              disabled={actionLoading === member.id}
+                              className="h-7 w-7 flex items-center justify-center rounded-md text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors disabled:opacity-50"
+                              title="Remove member"
+                            >
+                              {actionLoading === member.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <X className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </>
+                        ) : (
+                          <div />
                         )}
                       </div>
                     </div>
@@ -718,6 +703,36 @@ export default function TeamPage() {
           currentUserId={authUser?.id ?? null}
         />
       )}
+
+      {/* Remove Member Confirmation */}
+      <AlertDialog open={!!memberToRemove} onOpenChange={(open) => !open && setMemberToRemove(null)}>
+        <AlertDialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+          <AlertDialogHeader className="p-0">
+            <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+              <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+                <Trash2 className="h-4 w-4 text-red-600" />
+              </div>
+              <div className="flex-1">
+                <AlertDialogTitle className="text-lg font-semibold text-gray-900">
+                  Remove member
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-sm text-gray-500">
+                  Are you sure you want to remove {memberToRemove?.full_name || memberToRemove?.email?.split("@")[0] || "this member"}? They will lose access to all project resources.
+                </AlertDialogDescription>
+              </div>
+            </div>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 sm:space-x-0">
+            <AlertDialogCancel className="mt-0">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => memberToRemove && handleRemoveMember(memberToRemove.id)}
+              className="bg-red-600 text-white hover:bg-red-700"
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </PageLayout>
   );
 }
