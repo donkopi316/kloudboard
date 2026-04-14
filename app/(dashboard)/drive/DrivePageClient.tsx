@@ -401,8 +401,6 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
 
       if (activeSection === "trash") {
         params.set("trashed", "true");
-      } else if (activeSection === "kloudboard-uploads") {
-        params.set("all_files", "true");
       } else if (activeSection === "starred") {
         params.set("starred", "true");
       } else if (debouncedSearch.trim()) {
@@ -811,12 +809,6 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
 
       case "trash":
         return sortedFiles.filter((f) => f.trashed);
-
-      case "kloudboard-uploads":
-        // Only show root-level files (no folders)
-        return sortedFiles.filter(
-          (f) => f.type === "file" && !f.trashed && !f.parent_id,
-        );
 
       case "my-drive":
       default:

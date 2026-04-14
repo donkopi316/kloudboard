@@ -9,6 +9,7 @@ import {
 } from "@/lib/drive-folder-access";
 import { B2_BUCKETS, getSignedDownloadUrl, isB2Configured, deleteFromB2 } from "@/lib/b2";
 import { deleteDriveFile } from "@/lib/drive-storage";
+import { ensureProjectAccess } from "@/lib/api-project-permissions";
 
 interface RouteContext {
   params: Promise<{ projectId: string; fileId: string }>;
@@ -44,37 +45,6 @@ async function getCurrentUser(request: NextRequest): Promise<{ id: string } | nu
 
 type MemberCheck = { isOwner: boolean; permissions: Record<string, boolean> | null };
 
-/** Ensure user is project member; returns member check or error response. */
-async function ensureProjectMember(
-  projectId: string,
-  userId: string
-): Promise<{ error: NextResponse } | { ok: MemberCheck }> {
-  const serviceClient = createServiceClient();
-  const { data: membership } = await serviceClient
-    .from("project_members")
-    .select("id, permissions")
-    .eq("project_id", projectId)
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  const { data: project, error: projectError } = await serviceClient
-    .from("projects")
-    .select("user_id")
-    .eq("id", projectId)
-    .single();
-
-  if (projectError || !project) {
-    return { error: NextResponse.json({ error: "Project not found" }, { status: 404 }) };
-  }
-  const isOwner = project.user_id === userId;
-  const isMember = !!membership;
-  if (!isOwner && !isMember) {
-    return { error: NextResponse.json({ error: "Not a project member" }, { status: 403 }) };
-  }
-  const permissions = (membership?.permissions as Record<string, boolean> | null) ?? null;
-  return { ok: { isOwner, permissions } };
-}
-
 function hasDrivePermission(check: MemberCheck, key: string): boolean {
   if (check.isOwner) return true;
   return check.permissions?.[key] === true;
@@ -91,10 +61,15 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const memberResult = await ensureProjectMember(projectId, user.id);
-    if ("error" in memberResult) return memberResult.error;
-    if (!hasDrivePermission(memberResult.ok, "drive_view_files")) {
-      return NextResponse.json({ error: "You do not have permission to view drive files" }, { status: 403 });
+    const accessResult = await ensureProjectAccess(projectId, user.id);
+    if ("error" in accessResult) return accessResult.error;
+    const access = accessResult.ok;
+
+    if (!access.isOwner) {
+      const perms = access.permissions ?? {};
+      if ((perms as any).drive_view_files !== true) {
+        return NextResponse.json({ error: "You do not have permission to view drive files" }, { status: 403 });
+      }
     }
 
     const serviceClient = createServiceClient();
@@ -113,9 +88,12 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "File not found" }, { status: 404 });
     }
 
-    // Access: owner, document_shares (shared with/by/email), share_mode (project/public), or folder permission
-    const isOwner = file.uploaded_by === user.id;
-    let hasAccess = isOwner;
+    // Access: project member (non-guest) with drive_view_files, or uploader, or shared via document_shares/share_mode/folder
+    const isUploader = file.uploaded_by === user.id;
+    const roleTier = (access.permissions as any)?.role_tier || "member";
+    const isGuestUser = roleTier === "guest";
+    // Non-guest members with drive_view_files already passed the permission check above — they can access all project files
+    let hasAccess = isUploader || !isGuestUser;
 
     if (!hasAccess) {
       // Document shared with this user via document_shares
@@ -195,9 +173,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const memberResult = await ensureProjectMember(projectId, user.id);
-    if ("error" in memberResult) return memberResult.error;
-    const check = memberResult.ok;
+    const accessResult = await ensureProjectAccess(projectId, user.id);
+    if ("error" in accessResult) return accessResult.error;
+    const check = accessResult.ok as { isOwner: boolean; permissions: Record<string, boolean> | null };
 
     const body = await request.json().catch(() => ({}));
     const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
@@ -271,13 +249,16 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     if ("document_content" in updates || "starred" in updates) {
-      if (!isFileOwner) {
+      const memberRoleTier = (check.permissions as any)?.role_tier || "member";
+      const isGuestMember = memberRoleTier === "guest";
+      // Non-guest members can edit/star any project file; guests can only edit their own
+      if (!isFileOwner && isGuestMember) {
         return NextResponse.json(
           { error: "Only the document owner can change this" },
           { status: 403 },
         );
       }
-      if (!check.isOwner && !levelAllowsEdit(shareCap)) {
+      if (!check.isOwner && !isFileOwner && !levelAllowsEdit(shareCap)) {
         return NextResponse.json(
           { error: "Folder share does not allow editing this file" },
           { status: 403 },
@@ -325,9 +306,9 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const memberResult = await ensureProjectMember(projectId, user.id);
-    if ("error" in memberResult) return memberResult.error;
-    if (!hasDrivePermission(memberResult.ok, "drive_delete_files")) {
+    const deleteAccessResult = await ensureProjectAccess(projectId, user.id);
+    if ("error" in deleteAccessResult) return deleteAccessResult.error;
+    if (!hasDrivePermission(deleteAccessResult.ok as MemberCheck, "drive_delete_files")) {
       return NextResponse.json({ error: "You do not have permission to delete drive files" }, { status: 403 });
     }
 
@@ -350,10 +331,10 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
         ? String(existingFile.parent_id)
         : null;
     const deleteShareCap =
-      memberResult.ok.isOwner || !delParentId
+      deleteAccessResult.ok.isOwner || !delParentId
         ? null
         : await getEffectiveFolderShareLevel(serviceClient, projectId, user.id, delParentId);
-    if (!memberResult.ok.isOwner && !levelAllowsDelete(deleteShareCap)) {
+    if (!deleteAccessResult.ok.isOwner && !levelAllowsDelete(deleteShareCap)) {
       return NextResponse.json(
         { error: "Folder share does not allow deleting files here" },
         { status: 403 },

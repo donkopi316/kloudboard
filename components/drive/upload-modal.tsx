@@ -383,7 +383,7 @@ export function UploadModal({
                 {foldersLoading && (
                   <p className="text-xs text-muted-foreground px-3 py-1">Loading folders…</p>
                 )}
-                {/* Root / All Uploads option */}
+                {/* Root / My Storage option */}
                 <button
                   onClick={() => setSelectedFolder(null)}
                   className={cn(
@@ -406,7 +406,7 @@ export function UploadModal({
                       "text-sm block font-medium",
                       selectedFolder === null ? "text-primary" : "text-foreground"
                     )}>
-                      All Uploads
+                      My Storage
                     </span>
                     <span className="text-xs text-muted-foreground">
                       Root level (no folder)
@@ -458,7 +458,7 @@ export function UploadModal({
                       No folders yet
                     </p>
                     <p className="text-xs text-muted-foreground/60 mt-1">
-                      Files will be uploaded to All Uploads
+                      Files will be uploaded to My Storage
                     </p>
                   </div>
                 )}

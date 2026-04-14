@@ -219,6 +219,11 @@ export async function POST(request: NextRequest) {
             body: issueBody,
             labels: ["feedback", "user-submitted"],
           }),
+        }).then(async (res) => {
+          if (!res.ok) {
+            const text = await res.text().catch(() => "");
+            console.error(`GitHub issue creation failed: ${res.status} ${res.statusText}`, text);
+          }
         }).catch((err) => {
           console.error("GitHub issue creation error:", err);
         })

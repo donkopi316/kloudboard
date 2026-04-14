@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Loader2, UserPlus, Crown, Trash2, Clock, X, MoreHorizontal, SlidersHorizontal, Users, User, Mail, ArrowRight, Send } from "lucide-react";
+import { MemberEditDialog } from "@/components/team/member-edit-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
@@ -50,6 +51,7 @@ export default function TeamPage() {
   const members = teamData?.members ?? [];
   const invitations = teamData?.invitations ?? [];
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [editingMember, setEditingMember] = useState<any>(null);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [showRolesDialog, setShowRolesDialog] = useState(false);
   const [roleTemplates, setRoleTemplates] = useState<any[]>([]);
@@ -401,7 +403,12 @@ export default function TeamPage() {
                   {members.map((member, idx) => (
                     <div
                       key={member.user_id || member.id || idx}
-                      className="grid grid-cols-[1fr_40px] sm:grid-cols-[1fr_120px_40px] md:grid-cols-[1fr_120px_140px_40px] gap-3 items-center px-4 py-3 group hover:bg-gray-50/50 transition-colors"
+                      className={`grid grid-cols-[1fr_40px] sm:grid-cols-[1fr_120px_40px] md:grid-cols-[1fr_120px_140px_40px] gap-3 items-center px-4 py-3 group hover:bg-gray-50/50 transition-colors ${canManageTeam && !member.is_owner && member.user_id !== authUser?.id ? "cursor-pointer" : ""}`}
+                      onClick={() => {
+                        if (canManageTeam && !member.is_owner && member.user_id !== authUser?.id) {
+                          setEditingMember(member);
+                        }
+                      }}
                     >
                       {/* Member info */}
                       <div className="flex items-center gap-3 min-w-0">
@@ -453,10 +460,20 @@ export default function TeamPage() {
                                 <MoreHorizontal className="h-4 w-4" />
                               </button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-36">
+                            <DropdownMenuContent align="end" className="w-44">
+                              <DropdownMenuItem
+                                className="text-[13px]"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingMember(member);
+                                }}
+                              >
+                                <SlidersHorizontal className="h-3.5 w-3.5 mr-2" />
+                                Edit permissions
+                              </DropdownMenuItem>
                               <DropdownMenuItem
                                 className="text-red-600 focus:text-red-600 focus:bg-red-50 text-[13px]"
-                                onClick={() => handleRemoveMember(member.id)}
+                                onClick={(e) => { e.stopPropagation(); handleRemoveMember(member.id); }}
                                 disabled={actionLoading === member.id}
                               >
                                 <Trash2 className="h-3.5 w-3.5 mr-2" />
@@ -685,6 +702,22 @@ export default function TeamPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Member Edit Dialog */}
+      {canManageTeam && currentProjectId && (
+        <MemberEditDialog
+          projectId={currentProjectId}
+          member={editingMember}
+          open={!!editingMember}
+          onOpenChange={(open) => !open && setEditingMember(null)}
+          onSaved={() => {
+            setEditingMember(null);
+            invalidateTeam(currentProjectId);
+          }}
+          members={members}
+          currentUserId={authUser?.id ?? null}
+        />
+      )}
     </PageLayout>
   );
 }

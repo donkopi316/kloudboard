@@ -78,7 +78,6 @@ export function useInvalidateDriveFiles() {
 }
 
 const SECTION_PARAMS: Record<string, Record<string, string>> = {
-  "kloudboard-uploads": { all_files: "true" },
   starred: { starred: "true" },
   trash: { trashed: "true" },
 };
@@ -95,7 +94,6 @@ export function usePrefetchDriveSections(projectId: string | null | undefined) {
     seededRef.current = projectId;
 
     const sections: DriveSection[] = [
-      "kloudboard-uploads",
       "starred",
       "trash",
     ];

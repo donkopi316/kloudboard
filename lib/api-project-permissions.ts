@@ -2,6 +2,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { fromDbPermissions } from "@/lib/permissions/legacy-compat";
 import type { Permissions } from "@/lib/permissions/types";
+import { OWNER_DEFAULTS } from "@/lib/permissions/defaults";
 
 export type ProjectAccess = {
   isOwner: boolean;
@@ -39,7 +40,7 @@ export async function ensureProjectAccess(
       .maybeSingle(),
     service
       .from("project_members")
-      .select("permissions")
+      .select("permissions, role_tier")
       .eq("project_id", projectId)
       .eq("user_id", userId)
       .maybeSingle(),
@@ -58,7 +59,11 @@ export async function ensureProjectAccess(
   }
 
   const raw = (membership?.permissions as Record<string, unknown> | null) ?? null;
-  const permissions = raw ? resolvePermissions(raw) : null;
+  const roleTier = ((membership as any)?.role_tier as string) || "member";
+  // Non-guest members with no explicit permissions get full access defaults
+  const permissions = raw
+    ? resolvePermissions(raw)
+    : (isMember && roleTier !== "guest" ? { ...OWNER_DEFAULTS } : null);
   return { ok: { isOwner, permissions } };
 }
 

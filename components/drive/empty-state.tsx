@@ -51,33 +51,6 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
     );
   }
 
-  if (section === 'kloudboard-uploads') {
-    return (
-      <div className="flex h-full items-center justify-center p-8">
-        <EmptyStateContent>
-          <Upload className="h-10 w-10 text-muted-foreground mb-5" />
-          <h3 className="mb-2 text-lg font-semibold text-foreground">
-            No uploads yet
-          </h3>
-          <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
-            This is where all your quick uploads appear - files from chat attachments,
-            video uploads, and anything uploaded without selecting a folder.
-          </p>
-          {onUpload && (
-            <Button
-              onClick={onUpload}
-              variant="dark"
-              className="h-9 gap-2"
-            >
-              <Upload className="h-4 w-4" />
-              Upload Files
-            </Button>
-          )}
-        </EmptyStateContent>
-      </div>
-    );
-  }
-
   return (
     <div className="flex h-full items-center justify-center p-8">
       <EmptyStateContent>

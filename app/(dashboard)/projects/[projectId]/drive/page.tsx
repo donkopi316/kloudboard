@@ -345,8 +345,6 @@ function ProjectDrivePageInner() {
         params.set("trashed", "true");
       } else if (activeSection === "starred") {
         params.set("starred", "true");
-      } else if (activeSection === "kloudboard-uploads") {
-        params.set("all_files", "true");
       } else {
         if (currentFolder) {
           params.set("parent_id", currentFolder);
@@ -1368,10 +1366,6 @@ function ProjectDrivePageInner() {
 
       case 'trash':
         return sortedFiles.filter(f => f.trashed);
-
-      case 'kloudboard-uploads':
-        // Show all non-folder items in Kloudboard Uploads (files + docs)
-        return sortedFiles.filter(f => f.type !== 'folder' && !f.trashed);
 
       case 'my-drive':
       default:

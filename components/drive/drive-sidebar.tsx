@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { FolderTree, Clock, Star, Trash2, Upload, File, FileText, FileImage, FileVideo, FileAudio, FolderInput, Search } from "lucide-react";
+import { FolderTree, Clock, Star, Trash2, File, FileText, FileImage, FileVideo, FileAudio, FolderInput, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DriveFile } from "@/lib/types/drive.types";
 
-export type DriveSection = 'my-drive' | 'kloudboard-uploads' | 'starred' | 'trash';
+export type DriveSection = 'my-drive' | 'starred' | 'trash';
 
 interface RecentFile {
   id: string;
@@ -146,34 +146,6 @@ export function DriveSidebar({
                   </div>
                 </button>
 
-                <button
-                  onClick={() => onSectionChange('kloudboard-uploads')}
-                  className={cn(
-                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-75",
-                    activeSection === 'kloudboard-uploads'
-                      ? "bg-gray-100"
-                      : "hover:bg-gray-50",
-                    dragOverSection === 'kloudboard-uploads' && "ring-2 ring-primary/40 bg-primary/[0.08] border border-dashed border-primary/30 shadow-sm"
-                  )}
-                  {...makeDropProps('kloudboard-uploads')}
-                >
-                  {dragOverSection === 'kloudboard-uploads' ? (
-                    <FolderInput size={16} className="flex-shrink-0 text-primary animate-pulse" />
-                  ) : (
-                    <Upload size={16} className={cn("flex-shrink-0", activeSection === 'kloudboard-uploads' ? "text-gray-700" : "text-gray-400")} />
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <span className={cn(
-                      "text-[13px] block leading-tight",
-                      dragOverSection === 'kloudboard-uploads' ? "font-medium text-primary" : activeSection === 'kloudboard-uploads' ? "font-medium text-gray-900" : "text-gray-700"
-                    )}>
-                      {dragOverSection === 'kloudboard-uploads' ? "Move here" : "All Uploads"}
-                    </span>
-                    <span className={cn("text-[11px] block leading-tight mt-0.5", dragOverSection === 'kloudboard-uploads' ? "text-primary/60" : activeSection === 'kloudboard-uploads' ? "text-gray-500" : "text-gray-400")}>
-                      {dragOverSection === 'kloudboard-uploads' ? "Drop to move to root" : "Quick uploads & attachments"}
-                    </span>
-                  </div>
-                </button>
               </div>
             </div>
 

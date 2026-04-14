@@ -115,8 +115,6 @@ export default function DrivePage() {
 
       if (activeSection === "trash") {
         params.set("trashed", "true");
-      } else if (activeSection === "kloudboard-uploads") {
-        params.set("all_files", "true");
       } else if (activeSection === "starred") {
         params.set("starred", "true");
       } else if (debouncedSearch.trim()) {
