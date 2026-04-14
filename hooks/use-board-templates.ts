@@ -17,12 +17,15 @@ export function useBoardTemplates() {
   const [marketplaceTemplates, setMarketplaceTemplates] = useState<MarketplaceTemplateItem[]>([]);
   const [marketplaceLoading, setMarketplaceLoading] = useState(false);
 
-  const fetchTemplates = useCallback(async () => {
+  const fetchTemplates = useCallback(async (projectId?: string) => {
     setLoading(true);
     setError(null);
     try {
       // Fetch user's templates from the NestJS backend.
-      const res = await apiFetch("/api/board-templates");
+      const url = projectId
+        ? `/api/board-templates?project_id=${encodeURIComponent(projectId)}`
+        : "/api/board-templates";
+      const res = await apiFetch(url);
       if (res.ok) {
         const data = await res.json();
         setTemplates(data.templates || []);

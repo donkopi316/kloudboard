@@ -137,10 +137,10 @@ export default function TemplatesPage() {
       return;
     }
     if (authUser?.id) {
-      fetchBoardTemplates();
+      fetchBoardTemplates(currentProjectId);
       fetchMarketplaceTemplates();
     }
-  }, [authUser, authLoading]);
+  }, [authUser, authLoading, currentProjectId]);
 
   useEffect(() => {
     const handleProjectChange = (event: Event) => {
@@ -148,7 +148,7 @@ export default function TemplatesPage() {
       const newProjectId = customEvent.detail;
       setCurrentProjectId(newProjectId);
       if (newProjectId) {
-        fetchBoardTemplates();
+        fetchBoardTemplates(newProjectId);
         fetchMarketplaceTemplates();
       }
     };
@@ -173,7 +173,7 @@ export default function TemplatesPage() {
         const ok = await deleteBoardTemplate(template.id);
         if (ok) {
           toast({ title: "Template deleted" });
-          fetchBoardTemplates();
+          fetchBoardTemplates(projectId);
         } else {
           toast({ title: "Error", description: "Failed to delete template", variant: "destructive" });
         }
@@ -358,7 +358,7 @@ export default function TemplatesPage() {
                                 const ok = await updateTemplateVisibility(template.id, value as any);
                                 if (ok) {
                                   toast({ title: `Template is now ${value}` });
-                                  fetchBoardTemplates();
+                                  fetchBoardTemplates(projectId);
                                 } else {
                                   toast({ title: "Failed to update visibility", variant: "destructive" });
                                 }
