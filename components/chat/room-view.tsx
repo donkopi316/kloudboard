@@ -947,6 +947,34 @@ export function RoomView({
           }
         }
 
+        // Fallback for own messages without client_id (e.g. attachment uploads
+        // before backend deploys client_id support): match any pending optimistic
+        // message with the same content to prevent duplicates.
+        if (isOwnMessage && !enrichedMessage.client_id) {
+          const pendingIds = pendingOptimisticIdsRef.current;
+          const idx = prev.findIndex(
+            (m) =>
+              pendingIds.includes(m.id) &&
+              m.content === enrichedMessage.content,
+          );
+          if (idx >= 0) {
+            pendingOptimisticIdsRef.current = pendingOptimisticIdsRef.current.filter(
+              (id) => id !== prev[idx].id,
+            );
+            const updated = [...prev];
+            const existing = updated[idx] as any;
+            const localOrder = existing.local_order ?? getOrAssignLocalOrder(enrichedMessage.id);
+            updated[idx] = {
+              ...existing,
+              ...enrichedMessage,
+              type: enrichedMessage.type || existing.type,
+              voice_metadata: enrichedMessage.voice_metadata || existing.voice_metadata,
+              local_order: localOrder,
+            } as ChannelMessageWithUser;
+            return sortMessages(updated);
+          }
+        }
+
         const key = enrichedMessage.client_id ?? enrichedMessage.id;
         const enrichedWithOrder = {
           ...enrichedMessage,
