@@ -26,6 +26,51 @@ import {
   isSingleEmojiOnlyMessage,
   threadJumboEmojiClassName,
 } from "@/lib/chat/is-single-emoji-message";
+
+function ThreadMessageContent({ content, attachments, projectId, channelId, messageId }: {
+  content: string;
+  attachments?: string[];
+  projectId: string;
+  channelId: string;
+  messageId: string;
+}) {
+  const isAttachment = content.startsWith("📎 ") || content.startsWith("📎");
+  if (isAttachment) {
+    const fileName = content.replace(/^📎\s*/, "").trim();
+    const imageExtRegex = /\.(jpg|jpeg|png|gif|webp|heic|heif|bmp|tiff|tif|avif|ico|svg)/i;
+    const directUrl = attachments?.[0] || null;
+    const isImage = imageExtRegex.test(fileName) || imageExtRegex.test(directUrl || "");
+
+    if (isImage) {
+      const isBlob = !!directUrl && directUrl.startsWith("blob:");
+      const useProxy = !isBlob && !!directUrl && /backblazeb2\.com/i.test(directUrl);
+      const imageUrl = directUrl
+        ? useProxy
+          ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(projectId)}&url=${encodeURIComponent(directUrl)}`
+          : directUrl
+        : `/api/projects/${projectId}/chat/channels/${channelId}/attachments/${messageId}/image`;
+
+      return <img src={imageUrl} alt={fileName} className="max-w-full max-h-48 rounded-lg mt-1" />;
+    }
+
+    return (
+      <p className="text-[13px] leading-relaxed text-gray-700">
+        📎 {fileName}
+      </p>
+    );
+  }
+
+  return (
+    <p
+      className={cn(
+        "break-words whitespace-pre-wrap text-gray-700",
+        isSingleEmojiOnlyMessage(content) ? threadJumboEmojiClassName : "text-[13px] leading-relaxed",
+      )}
+    >
+      {content}
+    </p>
+  );
+}
 import dynamic from "next/dynamic";
 import { SuggestionMode, Categories, EmojiStyle } from "emoji-picker-react";
 
@@ -593,16 +638,13 @@ export function ThreadPanel({
                   {format(new Date(parentMessage.created_at), "h:mm a")}
                 </span>
               </div>
-              <p
-                className={cn(
-                  "break-words whitespace-pre-wrap text-gray-700",
-                  isSingleEmojiOnlyMessage(parentMessage.content)
-                    ? threadJumboEmojiClassName
-                    : "text-[13px] leading-relaxed",
-                )}
-              >
-                {parentMessage.content}
-              </p>
+              <ThreadMessageContent
+                content={parentMessage.content}
+                attachments={parentMessage.attachments}
+                projectId={projectId}
+                channelId={parentMessage.channel_id}
+                messageId={parentMessage.id}
+              />
             </div>
           </div>
         </div>
@@ -686,16 +728,13 @@ export function ThreadPanel({
                           {format(new Date(reply.created_at), "h:mm a")}
                         </span>
                       </div>
-                      <p
-                        className={cn(
-                          "break-words whitespace-pre-wrap text-gray-700",
-                          isSingleEmojiOnlyMessage(reply.content)
-                            ? threadJumboEmojiClassName
-                            : "text-[13px] leading-relaxed",
-                        )}
-                      >
-                        {reply.content}
-                      </p>
+                      <ThreadMessageContent
+                        content={reply.content}
+                        attachments={reply.attachments}
+                        projectId={projectId}
+                        channelId={reply.channel_id}
+                        messageId={reply.id}
+                      />
                     </div>
                   </div>
                 );
