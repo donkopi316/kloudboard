@@ -373,41 +373,17 @@ async function fetchChannelAttachments(
 function ImageAttachment({
   fileName,
   imageUrl,
-  isLoading,
 }: {
   fileName: string;
-  imageUrl: string | null;
-  isLoading: boolean;
+  imageUrl: string;
 }) {
-  const [imageLoaded, setImageLoaded] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  // Keep the previously-loaded URL visible while a new URL loads (prevents blink on reconciliation)
+  // Track which URL we last successfully loaded so we can keep showing it
+  // while a new URL (e.g. after reconciliation) loads in the background.
   const loadedUrlRef = useRef<string | null>(null);
-  const prevUrlRef = useRef<string | null>(imageUrl);
 
-  if (imageUrl !== prevUrlRef.current) {
-    // URL changed (e.g. blob → server URL): keep showing old image until new one loads
-    prevUrlRef.current = imageUrl;
-    if (loadedUrlRef.current) {
-      // We have a previously loaded image — don't reset imageLoaded so it stays visible
-    } else {
-      setImageLoaded(false);
-    }
-    setImageError(false);
-  }
-
-  if (isLoading) {
-    return (
-      <div className="mt-1">
-        <div className="w-64 h-48 rounded-lg overflow-hidden">
-          <Skeleton className="w-full h-full" />
-        </div>
-      </div>
-    );
-  }
-
-  if ((!imageUrl && !loadedUrlRef.current) || imageError) {
+  if (imageError && !loadedUrlRef.current) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
         <Paperclip className="h-4 w-4" />
@@ -416,8 +392,7 @@ function ImageAttachment({
     );
   }
 
-  // Show the last successfully loaded URL while a new one is loading
-  const displayUrl = imageLoaded ? imageUrl : (loadedUrlRef.current || imageUrl);
+  const displayUrl = loadedUrlRef.current || imageUrl;
 
   return (
     <>
@@ -427,35 +402,25 @@ function ImageAttachment({
           onClick={() => setLightboxOpen(true)}
         >
           <div className="relative max-w-sm">
-            {!imageLoaded && !loadedUrlRef.current && (
-              <div className="w-64 h-48 rounded-lg overflow-hidden">
-                <Skeleton className="w-full h-full" />
-              </div>
-            )}
             <img
-              src={displayUrl!}
+              src={displayUrl}
               alt={fileName}
-              className={cn(
-                "max-w-sm max-h-64 rounded-lg cursor-pointer",
-                !imageLoaded && !loadedUrlRef.current && "absolute opacity-0 pointer-events-none",
-              )}
+              className="max-w-sm max-h-64 rounded-lg cursor-pointer"
               onLoad={() => {
-                setImageLoaded(true);
                 loadedUrlRef.current = imageUrl;
               }}
               onError={() => setImageError(true)}
             />
-            {/* Preload new URL in background when it differs from what's displayed */}
-            {imageUrl && imageUrl !== displayUrl && (
+            {/* Preload new URL in background when it differs from displayed */}
+            {imageUrl !== displayUrl && (
               <img
                 src={imageUrl}
                 alt=""
                 className="absolute opacity-0 pointer-events-none w-0 h-0"
                 onLoad={() => {
                   loadedUrlRef.current = imageUrl;
-                  setImageLoaded(true);
+                  setImageError(false);
                 }}
-                onError={() => setImageError(true)}
               />
             )}
           </div>
@@ -735,7 +700,7 @@ function MessageContent({
   const isAttachment = content.startsWith("📎 ");
 
   if (isAttachment) {
-    const fileName = content.replace("📎 ", "");
+    const fileName = content.replace("📎 ", "").replace(/ \(failed\)$/, "");
     const isImage = /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(fileName);
     const directUrl = attachmentUrls[messageId] || rawAttachments?.[0] || null;
 
@@ -748,6 +713,9 @@ function MessageContent({
         !!directUrl &&
         /backblazeb2\.com/i.test(directUrl);
 
+      // Always resolve to a concrete URL — never null.
+      // Blob URLs and non-B2 URLs are used directly; B2 URLs go through the proxy;
+      // if no URL is available yet, fall back to the per-message image endpoint.
       const imageUrl = directUrl
         ? useProxy
           ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(
@@ -760,7 +728,6 @@ function MessageContent({
         <ImageAttachment
           fileName={fileName}
           imageUrl={imageUrl}
-          isLoading={!directUrl && Object.keys(attachmentUrls).length === 0}
         />
       );
     }
