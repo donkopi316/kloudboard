@@ -419,7 +419,7 @@ function ImageAttachment({
               src={imageUrl}
               alt={fileName}
               className={cn(
-                "max-w-sm max-h-64 rounded-lg border border-border shadow-sm hover:shadow-md transition-shadow cursor-pointer",
+                "max-w-sm max-h-64 rounded-lg cursor-pointer",
                 !imageLoaded && "absolute opacity-0 pointer-events-none",
               )}
               onLoad={() => setImageLoaded(true)}
