@@ -995,12 +995,20 @@ export function RoomView({
       });
 
       if (newMessage.user_id === userId) {
-        setNewMessageCount(0);
-      } else {
+        // Own message: always scroll to bottom
         setNewMessageCount(0);
         queueMicrotask(() => {
           messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
         });
+      } else if (isAtBottomRef.current) {
+        // Other user's message: only auto-scroll if already at bottom
+        setNewMessageCount(0);
+        queueMicrotask(() => {
+          messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+        });
+      } else {
+        // Not at bottom: show "N new messages" badge instead of scrolling
+        setNewMessageCount((prev) => prev + 1);
       }
 
       if (newMessage.user_id !== userId) {
@@ -1207,13 +1215,17 @@ export function RoomView({
     }).catch((err: any) => console.error('Error sending typing stop:', err));
   }, [userId, currentUserName]);
 
+  const isAtBottomRef = useRef(true);
   const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     // flex-col-reverse: scrollTop near 0 means at bottom
     const atBottom = Math.abs(el.scrollTop) < 50;
-    setIsAtBottom(atBottom);
-    if (atBottom) {
-      setNewMessageCount(0);
+    if (atBottom !== isAtBottomRef.current) {
+      isAtBottomRef.current = atBottom;
+      setIsAtBottom(atBottom);
+      if (atBottom) {
+        setNewMessageCount(0);
+      }
     }
   }, []);
 

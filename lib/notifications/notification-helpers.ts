@@ -17,7 +17,7 @@ const inflightAudio = new Set<HTMLAudioElement>();
  * can race and one cancels the other.
  */
 let lastChatSoundAt = 0;
-const CHAT_SOUND_DEDUPE_MS = 200;
+const CHAT_SOUND_DEDUPE_MS = 500;
 
 /** Coerce preference value to boolean; handles string "false" from API/DB. */
 export function toBool(v: unknown): boolean {

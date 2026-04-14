@@ -238,6 +238,8 @@ function getInitials(name: string): string {
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { ChannelMessageWithUser } from "@/lib/types/chat.types";
 import { ReactionGroup } from "@/lib/types/reactions.types";
+
+const EMPTY_REACTIONS: ReactionGroup[] = [];
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -614,7 +616,7 @@ function MessageContent({
   projectId,
   channelId,
   messageId,
-  attachmentUrls,
+  attachmentUrl,
   onCardClick,
   userName,
   teamMembers,
@@ -630,7 +632,7 @@ function MessageContent({
   projectId: string;
   channelId: string;
   messageId: string;
-  attachmentUrls: Record<string, string>;
+  attachmentUrl?: string;
   onCardClick?: (cardNumber: number) => void;
   userName?: string;
   teamMembers: TeamMember[];
@@ -651,7 +653,7 @@ function MessageContent({
   const isVoiceMessage = messageType === "voice" || voiceContentMatch;
 
   if (isVoiceMessage) {
-    const voiceUrl = attachmentUrls[messageId] || voiceMetadata?.url || rawAttachments?.[0];
+    const voiceUrl = attachmentUrl || voiceMetadata?.url || rawAttachments?.[0];
     const voiceDuration = voiceMetadata?.duration
       ?? (voiceContentMatch ? parseInt(voiceContentMatch[1]) * 60 + parseInt(voiceContentMatch[2]) : 0);
 
@@ -721,7 +723,7 @@ function MessageContent({
 
   if (isAttachment) {
     const fileName = content.replace(/^📎\s*/, "").replace(/ \(failed\)$/, "").trim();
-    const directUrl = attachmentUrls[messageId] || rawAttachments?.[0] || null;
+    const directUrl = attachmentUrl || rawAttachments?.[0] || null;
     const imageExtRegex = /\.(jpg|jpeg|png|gif|webp|heic|heif|bmp|tiff|tif|avif|ico|svg)/i;
     const isImage = imageExtRegex.test(fileName)
       || !!directUrl?.startsWith("blob:")
@@ -757,7 +759,7 @@ function MessageContent({
       );
     }
 
-    const fileUrl = attachmentUrls[messageId] || rawAttachments?.[0];
+    const fileUrl = attachmentUrl || rawAttachments?.[0];
     return (
       <div className="flex items-center gap-2 p-3 bg-muted/50 rounded-lg border border-border max-w-sm">
         <FileText className="h-8 w-8 text-primary shrink-0" />
@@ -1251,42 +1253,8 @@ export const MessageList = React.memo(function MessageList({
     });
   }, [latestThreadReply]);
 
-  const orderedMessages = useMemo(() => {
-    const withOrder = [...messages];
-    withOrder.sort((a, b) => {
-      const aLocal: number | undefined = (a as any).local_order;
-      const bLocal: number | undefined = (b as any).local_order;
-
-      // 1. Prefer stable client-side local_order when present on both.
-      if (typeof aLocal === "number" && typeof bLocal === "number") {
-        if (aLocal !== bLocal) return aLocal - bLocal;
-      } else if (typeof aLocal === "number") {
-        return -1;
-      } else if (typeof bLocal === "number") {
-        return 1;
-      }
-
-      // 2. Next, sort by monotonic sort_index when available.
-      const aSort: number | undefined = (a as any).sort_index;
-      const bSort: number | undefined = (b as any).sort_index;
-      if (typeof aSort === "number" && typeof bSort === "number") {
-        if (aSort !== bSort) return aSort - bSort;
-      } else if (typeof aSort === "number") {
-        return -1;
-      } else if (typeof bSort === "number") {
-        return 1;
-      }
-
-      // 3. Fallback to created_at for legacy messages.
-      const aTime = new Date(a.created_at).getTime();
-      const bTime = new Date(b.created_at).getTime();
-      if (aTime !== bTime) return aTime - bTime;
-
-      // 4. Final deterministic tie-breaker.
-      return String(a.id).localeCompare(String(b.id));
-    });
-    return withOrder;
-  }, [messages]);
+  // Messages are already sorted by room-view's sortMessages — no need to re-sort.
+  const orderedMessages = messages;
 
   const channelId = orderedMessages[0]?.channel_id;
 
@@ -1633,8 +1601,8 @@ export const MessageList = React.memo(function MessageList({
                   isCreatingTask={creatingTaskForMessageId === message.id}
                   onCardClick={onCardClick}
                   teamMembers={teamMembers}
-                  initialReactions={bulkReactions[message.id] || []}
-                  attachmentUrls={attachmentUrls}
+                  initialReactions={bulkReactions[message.id] ?? EMPTY_REACTIONS}
+                  attachmentUrl={attachmentUrls[message.id]}
                   isPinned={pinnedMessageIds.has(message.id)}
                   onPinChange={refreshPinnedMessages}
                   threadInfo={bulkThreads[message.id]}
@@ -1669,7 +1637,7 @@ interface MessageItemProps {
   onCardClick?: (cardNumber: number) => void;
   teamMembers: TeamMember[];
   initialReactions?: ReactionGroup[];
-  attachmentUrls: Record<string, string>;
+  attachmentUrl?: string;
   isPinned?: boolean;
   onPinChange?: () => void;
   threadInfo?: {
@@ -1699,8 +1667,8 @@ const MessageItem = React.memo(function MessageItem({
   isCreatingTask = false,
   onCardClick,
   teamMembers,
-  initialReactions = [],
-  attachmentUrls,
+  initialReactions = EMPTY_REACTIONS,
+  attachmentUrl,
   isPinned: initialIsPinned = false,
   onPinChange,
   threadInfo,
@@ -1746,7 +1714,7 @@ const MessageItem = React.memo(function MessageItem({
   const attachmentFileName = isAttachment
     ? message.content.replace("📎 ", "")
     : null;
-  const attachmentUrl = isAttachment ? attachmentUrls[message.id] : null;
+  const resolvedAttachmentUrl = isAttachment ? attachmentUrl : null;
 
   const isImageAttachment =
     isAttachment && /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(message.content);
@@ -2012,7 +1980,7 @@ const MessageItem = React.memo(function MessageItem({
           projectId={projectId}
           channelId={message.channel_id}
           messageId={message.id}
-          attachmentUrls={attachmentUrls}
+          attachmentUrl={attachmentUrl}
           onCardClick={onCardClick}
           userName={userName}
           teamMembers={teamMembers}
@@ -2169,7 +2137,7 @@ const MessageItem = React.memo(function MessageItem({
                 projectId={projectId}
                 channelId={message.channel_id}
                 messageId={message.id}
-                attachmentUrls={attachmentUrls}
+                attachmentUrl={attachmentUrl}
                 onCardClick={onCardClick}
                 userName={message.user_name}
                 teamMembers={teamMembers}
@@ -2672,7 +2640,7 @@ const MessageItem = React.memo(function MessageItem({
     prev.isPinned === next.isPinned &&
     prev.initialReactions === next.initialReactions &&
     prev.threadInfo === next.threadInfo &&
-    prev.attachmentUrls === next.attachmentUrls &&
+    prev.attachmentUrl === next.attachmentUrl &&
     prev.isOwnMessage === next.isOwnMessage &&
     prev.userId === next.userId
   );
