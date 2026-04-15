@@ -29,7 +29,8 @@ import { useActiveChatChannel } from "@/contexts/active-chat-channel-context";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
-import { MessageSquare, ChevronLeft } from "lucide-react";
+import { MessageSquare, Menu } from "lucide-react";
+import { useSidebar } from "@/contexts/sidebar-context";
 
 interface TeamMember {
   id: string;
@@ -96,6 +97,7 @@ export function ChatLayout({
     () => initialCache?.unreadInboxCount ?? 0,
   );
   const { toast } = useToast();
+  const { setMobileOpen: setDashboardSidebarOpen } = useSidebar();
   const supabase = createClient();
   const selectedChannelIdRef = useRef(selectedChannelId);
   selectedChannelIdRef.current = selectedChannelId;
@@ -631,15 +633,26 @@ export function ChatLayout({
           onCreateDM={handleCreateDM}
           onCreateChannel={() => setCreateChannelOpen(true)}
           mobileMenuTrigger={
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-9 w-9 -ml-1 text-gray-600 hover:text-gray-900"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Back to channels"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </Button>
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 -ml-1 text-gray-600 hover:text-gray-900"
+                onClick={() => setDashboardSidebarOpen(true)}
+                aria-label="Open dashboard menu"
+              >
+                <Menu className="h-5 w-5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 text-gray-600 hover:text-gray-900"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Channels"
+              >
+                <MessageSquare className="h-5 w-5" />
+              </Button>
+            </>
           }
         />
       )}
