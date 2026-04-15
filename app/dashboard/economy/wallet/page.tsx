@@ -73,6 +73,34 @@ function formatDate(dateString: string) {
   });
 }
 
+function getFriendlyDepositErrorMessage(rawMessage: string) {
+  const message = rawMessage.toLowerCase();
+  if (/no payment method registered|payment method.*registered/.test(message)) {
+    return "Please link your app bank account before adding funds.";
+  }
+  if (/amount must be a positive number/.test(message)) {
+    return "Enter a valid amount greater than zero.";
+  }
+  if (/unauthorized/.test(message)) {
+    return "Your session expired. Please sign in again and try once more.";
+  }
+  return "We could not add funds right now. Please try again in a moment.";
+}
+
+function getFriendlyWithdrawalErrorMessage(rawMessage: string) {
+  const message = rawMessage.toLowerCase();
+  if (/insufficient wallet balance/.test(message) || /insufficient/.test(message)) {
+    return "Your wallet balance is too low for this withdrawal.";
+  }
+  if (/amount must be a positive number/.test(message)) {
+    return "Enter a valid amount greater than zero.";
+  }
+  if (/unauthorized/.test(message)) {
+    return "Your session expired. Please sign in again and try once more.";
+  }
+  return "We could not complete your withdrawal right now. Please try again in a moment.";
+}
+
 const TYPE_CONFIG: Record<WalletTransactionType, { label: string; color: string; dotColor: string; sign: string }> = {
   deposit: { label: "Deposit", color: "text-emerald-700", dotColor: "bg-emerald-500", sign: "+" },
   withdrawal: { label: "Withdrawal", color: "text-red-600", dotColor: "bg-red-400", sign: "-" },
@@ -364,13 +392,12 @@ function WalletPageContent() {
     if (deposits.length === 0 && withdrawals.length === 0) return;
 
     setDeletingSelected(true);
-    const errors: string[] = [];
+    let failedDeletes = 0;
     await Promise.all(
       deposits.map(async (t) => {
         const res = await apiFetch(`/api/wallet/deposits/${t.id}`, { method: "DELETE" });
         if (!res.ok) {
-          const json = await res.json().catch(() => ({}));
-          errors.push(json.message ?? json.error ?? "Deposit");
+          failedDeletes += 1;
         }
       })
     );
@@ -378,17 +405,16 @@ function WalletPageContent() {
       withdrawals.map(async (t) => {
         const res = await apiFetch(`/api/wallet/withdrawals/${t.id}`, { method: "DELETE" });
         if (!res.ok) {
-          const json = await res.json().catch(() => ({}));
-          errors.push(json.message ?? json.error ?? "Withdrawal");
+          failedDeletes += 1;
         }
       })
     );
     setDeletingSelected(false);
 
-    if (errors.length > 0) {
+    if (failedDeletes > 0) {
       toast({
         title: "Some deletions failed",
-        description: errors.slice(0, 2).join(", ") + (errors.length > 2 ? "…" : ""),
+        description: `${failedDeletes} transaction${failedDeletes === 1 ? "" : "s"} could not be removed. Please try again.`,
         variant: "destructive",
       });
       await loadTransactions();
@@ -449,7 +475,9 @@ function WalletPageContent() {
       loadTransactions();
     } catch (e) {
       const message = e instanceof Error ? e.message : "Deposit failed";
-      const needsAppAch = typeof message === "string" && message.includes("No payment method registered");
+      const needsAppAch =
+        typeof message === "string" &&
+        /no payment method registered|payment method.*registered/i.test(message);
       if (needsAppAch) {
         setAppBankConnected(false);
         setAddFundsOpen(false);
@@ -461,7 +489,7 @@ function WalletPageContent() {
         });
         return;
       }
-      toast({ title: "Deposit failed", description: message, variant: "destructive" });
+      toast({ title: "Deposit failed", description: getFriendlyDepositErrorMessage(message), variant: "destructive" });
       throw e;
     }
   };
@@ -498,7 +526,7 @@ function WalletPageContent() {
       loadTransactions();
     } catch (e) {
       const message = e instanceof Error ? e.message : "Withdrawal failed";
-      toast({ title: "Withdrawal failed", description: message, variant: "destructive" });
+      toast({ title: "Withdrawal failed", description: getFriendlyWithdrawalErrorMessage(message), variant: "destructive" });
     }
   };
 

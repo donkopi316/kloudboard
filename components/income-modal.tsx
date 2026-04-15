@@ -499,7 +499,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, onDelete, projectId, i
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex max-h-[90vh] max-w-md flex-col gap-0 overflow-visible rounded-2xl border-[#E4E7EB] bg-white p-0 shadow-2xl">
+      <DialogContent className="flex max-h-[90vh] max-w-md flex-col gap-0 overflow-hidden rounded-3xl border-[#E4E7EB] bg-white p-0 shadow-2xl">
         <DialogTitle className="sr-only">{income ? "Edit Income" : "Add Income"}</DialogTitle>
         <DialogDescription className="sr-only">
           {income ? "Update the income details below." : "Record a new income transaction."}

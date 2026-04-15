@@ -622,7 +622,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex max-h-[90vh] max-w-md flex-col gap-0 overflow-visible rounded-2xl border-[#E4E7EB] bg-white p-0 shadow-2xl">
+      <DialogContent className="flex max-h-[90vh] max-w-md flex-col gap-0 overflow-hidden rounded-3xl border-[#E4E7EB] bg-white p-0 shadow-2xl">
         <DialogTitle className="sr-only">{expense ? "Edit Expense" : "Add Expense"}</DialogTitle>
         <DialogDescription className="sr-only">
           {expense ? "Update the expense details below." : "Record a new expense."}
