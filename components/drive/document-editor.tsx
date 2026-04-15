@@ -787,7 +787,7 @@ export function DocumentEditor({
       />
       {/* Toolbar wrapper for correct JSX structure */}
       {!readOnly && (
-      <div className="bg-[#f8f9fa] px-2 md:px-3 py-1.5 overflow-x-auto">
+      <div className="bg-[#f8f9fa] px-2 md:px-3 py-1.5 overflow-x-auto scrollbar-hide max-md:fixed max-md:bottom-0 max-md:inset-x-0 max-md:z-40 max-md:border-t max-md:border-[#E4E7EB] max-md:shadow-[0_-2px_8px_rgba(0,0,0,0.04)] max-md:pb-[max(0.375rem,env(safe-area-inset-bottom))]">
         <div className="bg-white rounded-full px-2.5 py-0.5 flex items-center gap-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] border border-black/[0.06] min-w-max md:min-w-0 md:flex-wrap">
           <ToolbarButton
             onClick={() => editor.chain().focus().undo().run()}
@@ -1158,7 +1158,7 @@ export function DocumentEditor({
       )}
       <div
         ref={editorContainerRef}
-        className="flex-1 overflow-auto bg-[#f8f9fa] print:p-0 print:bg-white relative"
+        className="flex-1 overflow-auto bg-[#f8f9fa] print:p-0 print:bg-white relative max-md:pb-[calc(3.75rem+env(safe-area-inset-bottom))]"
       >
         <div className="flex min-h-full">
           {/* Left panel (document tabs) — sticky in left gutter, hidden on mobile */}

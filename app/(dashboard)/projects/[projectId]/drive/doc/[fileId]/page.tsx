@@ -724,11 +724,11 @@ export default function DocumentPage() {
             <nav className="flex items-center gap-2 text-[13px] min-w-0">
               <button
                 onClick={() => navigateWithGuard(`/projects/${projectId}/drive`)}
-                className="text-gray-500 hover:text-gray-700 transition-colors shrink-0"
+                className="hidden md:inline text-gray-500 hover:text-gray-700 transition-colors shrink-0"
               >
                 Drive
               </button>
-              <span className="text-gray-300 shrink-0">/</span>
+              <span className="hidden md:inline text-gray-300 shrink-0">/</span>
               {isEditing && isDocumentOwner ? (
                 <Input
                   value={documentName}
@@ -870,8 +870,10 @@ export default function DocumentPage() {
               </DropdownMenuContent>
             </DropdownMenu>
 
-            <ClientOnly fallback={<div className="h-8 w-8" />}>
-              <GlobalInbox />
+            <ClientOnly fallback={<div className="hidden md:block h-8 w-8" />}>
+              <div className="hidden md:block">
+                <GlobalInbox />
+              </div>
             </ClientOnly>
           </div>
         </div>
