@@ -44,6 +44,7 @@ const nextConfig: NextConfig = {
   },
   // Force Turbopack to use the CJS bundle for recharts (its ESM barrel export
   // is not parsed correctly by Turbopack, resulting in "module has no exports").
+  serverExternalPackages: ["livekit-client"],
   turbopack: {
     root: turbopackRoot,
     resolveAlias: {

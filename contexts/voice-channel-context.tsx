@@ -12,10 +12,6 @@ import {
 import { apiFetch } from "@/lib/api-client";
 import type { JoinVoiceChannelResponse } from "@/lib/types/chat.types";
 
-// livekit-client is imported dynamically at runtime to avoid Turbopack
-// trying to resolve WebRTC APIs during SSR/compilation.
-type LiveKitRoom = import("livekit-client").Room;
-
 type ConnectionState = "disconnected" | "connecting" | "connected";
 
 interface VoiceChannelContextValue {
@@ -72,7 +68,8 @@ export function VoiceChannelProvider({
     new Set(),
   );
 
-  const roomRef = useRef<LiveKitRoom | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const roomRef = useRef<any>(null);
   const projectIdRef = useRef(projectId);
   projectIdRef.current = projectId;
   const connectedChannelIdRef = useRef<string | null>(null);
@@ -150,7 +147,7 @@ export function VoiceChannelProvider({
         // Speaker detection
         room.on(
           RoomEvent.ActiveSpeakersChanged,
-          (speakers: import("livekit-client").Participant[]) => {
+          (speakers: Array<{ identity: string }>) => {
             setSpeakingUserIds(
               new Set(speakers.map((s) => s.identity)),
             );
@@ -205,8 +202,8 @@ export function VoiceChannelProvider({
     setIsDeafened(newDeafened);
 
     // Mute all remote audio tracks
-    room.remoteParticipants.forEach((participant) => {
-      participant.audioTrackPublications.forEach((pub) => {
+    room.remoteParticipants.forEach((participant: any) => {
+      participant.audioTrackPublications.forEach((pub: any) => {
         pub.setEnabled(!newDeafened);
       });
     });
