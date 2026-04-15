@@ -28,6 +28,7 @@ import { KloudIcon } from "@/components/icons/kloud-icon";
 import { cn } from "@/lib/utils";
 import { getDisplayName, getUserInitials } from "@/lib/utils/user";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { formatDistanceToNow } from "date-fns";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions";
@@ -560,13 +561,14 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
                                     {item.title}
                                   </p>
                                   <div className="flex items-center gap-2 mt-0.5">
-                                    <div className="h-4 w-4 rounded-full bg-blue-500 flex items-center justify-center text-[9px] font-medium text-white shrink-0 overflow-hidden">
+                                    <Avatar className="h-4 w-4 shrink-0 ring-0">
                                       {item.avatar ? (
-                                        <img src={item.avatar} alt="" className="h-full w-full object-cover" />
-                                      ) : (
-                                        item.avatarFallback
-                                      )}
-                                    </div>
+                                        <AvatarImage src={item.avatar} alt="" />
+                                      ) : null}
+                                      <AvatarFallback className="rounded-full bg-[#E0E7FF] text-[9px] font-semibold text-[#6366F1]">
+                                        {item.avatarFallback}
+                                      </AvatarFallback>
+                                    </Avatar>
                                     <span className="text-xs text-gray-500 truncate">
                                       {item.subtitle}
                                     </span>
