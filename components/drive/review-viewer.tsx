@@ -984,29 +984,41 @@ export function ReviewViewer({
   const [toolbarMoreMenuOpen, setToolbarMoreMenuOpen] = useState(false);
   const filterPopoverTriggerRef = useRef<HTMLButtonElement | null>(null);
   const filterPopoverContentRef = useRef<HTMLDivElement | null>(null);
+  const sortPopoverTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const sortPopoverContentRef = useRef<HTMLDivElement | null>(null);
+  const toolbarMoreMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const toolbarMoreMenuContentRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!filterPopoverOpen) return;
+    if (!filterPopoverOpen && !sortPopoverOpen && !toolbarMoreMenuOpen) return;
 
-    const isWithinFilterPopover = (target: EventTarget | null) => {
+    const isWithinPopover = (target: EventTarget | null) => {
       if (!(target instanceof Node)) return false;
       return !!(
         filterPopoverTriggerRef.current?.contains(target) ||
-        filterPopoverContentRef.current?.contains(target)
+        filterPopoverContentRef.current?.contains(target) ||
+        sortPopoverTriggerRef.current?.contains(target) ||
+        sortPopoverContentRef.current?.contains(target) ||
+        toolbarMoreMenuTriggerRef.current?.contains(target) ||
+        toolbarMoreMenuContentRef.current?.contains(target)
       );
     };
 
     // Fallback close handler for environments where nested pointer handlers
     // interfere with Radix outside-click detection.
     const onPointerDownCapture = (e: PointerEvent) => {
-      if (!isWithinFilterPopover(e.target)) {
+      if (!isWithinPopover(e.target)) {
         setFilterPopoverOpen(false);
+        setSortPopoverOpen(false);
+        setToolbarMoreMenuOpen(false);
       }
     };
 
     const onFocusInCapture = (e: FocusEvent) => {
-      if (!isWithinFilterPopover(e.target)) {
+      if (!isWithinPopover(e.target)) {
         setFilterPopoverOpen(false);
+        setSortPopoverOpen(false);
+        setToolbarMoreMenuOpen(false);
       }
     };
 
@@ -1016,7 +1028,7 @@ export function ReviewViewer({
       document.removeEventListener("pointerdown", onPointerDownCapture, true);
       document.removeEventListener("focusin", onFocusInCapture, true);
     };
-  }, [filterPopoverOpen]);
+  }, [filterPopoverOpen, sortPopoverOpen, toolbarMoreMenuOpen]);
 
   const lastEscapeRef = useRef<number>(0);
   const [showEscapeHint, setShowEscapeHint] = useState(false);
@@ -4874,14 +4886,24 @@ export function ReviewViewer({
                       }}
                     >
                       <PopoverTrigger asChild>
-                        <button className={cn(
-                          "h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
-                          commentSort !== 'timecode' ? "text-primary bg-primary/10" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
-                        )}>
+                        <button
+                          ref={sortPopoverTriggerRef}
+                          className={cn(
+                            "h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
+                            commentSort !== 'timecode' ? "text-primary bg-primary/10" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+                          )}
+                        >
                           <ArrowUpDown className="h-3.5 w-3.5" />
                         </button>
                       </PopoverTrigger>
-                      <PopoverContent align="end" className="w-44 p-1.5 bg-white border-[#E4E7EB] rounded-xl">
+                      <PopoverContent
+                        ref={sortPopoverContentRef}
+                        align="end"
+                        sideOffset={8}
+                        onInteractOutside={() => setSortPopoverOpen(false)}
+                        onEscapeKeyDown={() => setSortPopoverOpen(false)}
+                        className="z-240 w-44 rounded-xl border border-gray-400 bg-gray-100 p-1.5 shadow-[0_20px_42px_rgba(15,23,42,0.18),0_6px_14px_rgba(15,23,42,0.10)] ring-1 ring-gray-300"
+                      >
                         {([
                           { value: 'timecode' as const, label: 'Timecode' },
                           { value: 'oldest' as const, label: 'Oldest' },
@@ -4932,11 +4954,20 @@ export function ReviewViewer({
                       }}
                     >
                       <DropdownMenuTrigger asChild>
-                        <button className="h-7 w-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors">
+                        <button
+                          ref={toolbarMoreMenuTriggerRef}
+                          className="h-7 w-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                        >
                           <MoreVertical className="h-3.5 w-3.5" />
                         </button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-48 bg-white border-[#E4E7EB]">
+                      <DropdownMenuContent
+                        ref={toolbarMoreMenuContentRef}
+                        align="end"
+                        onInteractOutside={() => setToolbarMoreMenuOpen(false)}
+                        onEscapeKeyDown={() => setToolbarMoreMenuOpen(false)}
+                        className="w-48 bg-white border-[#E4E7EB]"
+                      >
                         {!guestMode && (
                           <>
                             <DropdownMenuItem onClick={handleCopyComments}>
