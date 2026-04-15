@@ -14,6 +14,7 @@ import { UploadProvider } from "@/contexts/upload-context";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { useProjectsQuery } from "@/hooks/use-projects";
 import { ActiveChatChannelProvider } from "@/contexts/active-chat-channel-context";
+import { VoiceChannelProvider } from "@/contexts/voice-channel-context";
 import { TasksProvider } from "@/contexts/tasks-context";
 import { getCurrentUserId } from "@/lib/utils";
 import { unlockAudioForPlayback } from "@/lib/notifications/notification-helpers";
@@ -491,6 +492,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
       <UploadProvider>
         <TasksProvider currentUserId={user ? getCurrentUserId(user) : undefined}>
           <ActiveChatChannelProvider>
+          <VoiceChannelProvider projectId={currentProjectId}>
             <ProjectProvider
               initialProjectId={currentProjectId}
               initialProjects={projects}
@@ -526,6 +528,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
                 <ChatInboxToastListener />
               </PermissionsGate>
             </ProjectProvider>
+          </VoiceChannelProvider>
           </ActiveChatChannelProvider>
         </TasksProvider>
       </UploadProvider>

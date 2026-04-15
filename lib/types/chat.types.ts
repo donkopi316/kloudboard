@@ -1,6 +1,6 @@
 import type { ChannelMemberPermissionRow } from "@/lib/permissions/chat-channel-permissions";
 
-export type ChannelType = 'general' | 'channel' | 'dm';
+export type ChannelType = 'general' | 'channel' | 'dm' | 'voice';
 
 export interface ChannelCategory {
   id: string;
@@ -201,4 +201,34 @@ export interface TypingIndicator {
   channel_id: string;
   user_id: string;
   user_email: string;
+}
+
+// ── Voice Channels ──────────────────────────────────────────────────
+
+export interface VoiceParticipant {
+  id: string;
+  channel_id: string;
+  user_id: string;
+  is_muted: boolean;
+  is_deafened: boolean;
+  joined_at: string;
+}
+
+export interface VoiceParticipantWithUser extends VoiceParticipant {
+  user_name?: string;
+  user_email?: string;
+  user_avatar_url?: string;
+}
+
+export interface JoinVoiceChannelResponse {
+  success: boolean;
+  token?: string;
+  livekit_url?: string;
+  room_name?: string;
+  error?: string;
+}
+
+export interface LeaveVoiceChannelResponse {
+  success: boolean;
+  error?: string;
 }

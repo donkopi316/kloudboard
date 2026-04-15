@@ -36,7 +36,11 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle, Mail, Briefcase, Loader2, MessageSquare, ChevronRight, ChevronDown, FolderPlus, Trash2, X, FolderOpen, MoreHorizontal, Pencil, Settings, Shield, StarOff, UserPlus } from "lucide-react";
+import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle, Mail, Briefcase, Loader2, MessageSquare, ChevronRight, ChevronDown, FolderPlus, Trash2, X, FolderOpen, MoreHorizontal, Pencil, Settings, Shield, StarOff, UserPlus, Volume2 } from "lucide-react";
+import { VoiceChannelItem } from "@/components/chat/voice-channel-item";
+import { VoiceControlBar } from "@/components/chat/voice-control-bar";
+import { useVoiceChannel } from "@/contexts/voice-channel-context";
+import { useVoiceParticipants } from "@/hooks/use-voice-participants";
 import { InviteMemberDialog } from "@/components/team/invite-member-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -366,7 +370,13 @@ export function RoomSidebar({
 
   const generalChannels = filteredChannels.filter(c => c.type === 'general');
   const regularChannels = filteredChannels.filter(c => c.type === 'channel');
+  const voiceChannels = filteredChannels.filter(c => c.type === 'voice');
   const dmChannels = filteredChannels.filter(c => c.type === 'dm');
+
+  // Voice participant tracking
+  const voiceChannelIds = useMemo(() => voiceChannels.map(c => c.id), [voiceChannels]);
+  const voiceParticipantsByChannel = useVoiceParticipants(voiceChannelIds, teamMembers);
+  const { speakingUserIds } = useVoiceChannel();
 
   const starredChannels = filteredChannels.filter(c => {
     if (c.type === 'dm') return false;
@@ -992,6 +1002,24 @@ export function RoomSidebar({
                   )}
                 </div>
 
+                {/* Voice Channels Section */}
+                {voiceChannels.length > 0 && (
+                  <div>
+                    <div className="px-2 py-1.5">
+                      <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Voice Channels</span>
+                    </div>
+                    {voiceChannels.map((vc) => (
+                      <VoiceChannelItem
+                        key={vc.id}
+                        channel={vc}
+                        projectId={projectId}
+                        participants={voiceParticipantsByChannel.get(vc.id) || []}
+                        speakingUserIds={speakingUserIds}
+                      />
+                    ))}
+                  </div>
+                )}
+
                 {/* Direct Messages Section — hidden when DM access is "none" */}
                 {dmAccessMode !== "none" && (
                 <div>
@@ -1054,6 +1082,7 @@ export function RoomSidebar({
             )}
           </div>
         </div>
+        <VoiceControlBar />
       </div>
       <Dialog open={createCategoryOpen} onOpenChange={setCreateCategoryOpen}>
         <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white rounded-2xl">

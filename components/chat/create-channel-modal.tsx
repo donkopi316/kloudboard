@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Hash, Check } from "lucide-react";
+import { Loader2, Hash, Check, Volume2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Select,
@@ -45,6 +45,7 @@ export function CreateChannelModal({
   teamMembers = [],
   onSuccess,
 }: CreateChannelModalProps) {
+  const [channelType, setChannelType] = useState<"channel" | "voice">("channel");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(new Set());
@@ -85,6 +86,7 @@ export function CreateChannelModal({
   };
 
   const handleClose = () => {
+    setChannelType("channel");
     setName("");
     setDescription("");
     setSelectedMemberIds(new Set());
@@ -113,6 +115,7 @@ export function CreateChannelModal({
           name: name.trim(),
           description: description.trim() || undefined,
           member_ids: [...selectedMemberIds],
+          ...(channelType !== "channel" ? { type: channelType } : {}),
           ...(selectedCategoryId
             ? { category_id: selectedCategoryId }
             : {}),
@@ -153,7 +156,11 @@ export function CreateChannelModal({
         {/* Header */}
         <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
-            <Hash className="h-4 w-4 text-gray-500" />
+            {channelType === "voice" ? (
+              <Volume2 className="h-4 w-4 text-gray-500" />
+            ) : (
+              <Hash className="h-4 w-4 text-gray-500" />
+            )}
           </div>
           <div className="flex-1 min-w-0">
             <h2 className="text-base font-semibold text-gray-900">New channel</h2>
@@ -163,6 +170,37 @@ export function CreateChannelModal({
 
         <form onSubmit={handleSubmit}>
           <div className="px-5 py-4 space-y-3">
+            {/* Channel type toggle */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-gray-500">Type</label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setChannelType("channel")}
+                  className={`flex-1 flex items-center justify-center gap-2 h-9 rounded-lg text-sm font-medium transition-colors ${
+                    channelType === "channel"
+                      ? "bg-gray-900 text-white"
+                      : "bg-gray-100 text-gray-500 hover:bg-gray-200"
+                  }`}
+                >
+                  <Hash size={14} />
+                  Text
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChannelType("voice")}
+                  className={`flex-1 flex items-center justify-center gap-2 h-9 rounded-lg text-sm font-medium transition-colors ${
+                    channelType === "voice"
+                      ? "bg-gray-900 text-white"
+                      : "bg-gray-100 text-gray-500 hover:bg-gray-200"
+                  }`}
+                >
+                  <Volume2 size={14} />
+                  Voice
+                </button>
+              </div>
+            </div>
+
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-gray-500">Name</label>
               <Input

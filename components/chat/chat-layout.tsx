@@ -450,6 +450,11 @@ export function ChatLayout({
   }, [projectId, userId, loadChannels, supabase]);
 
   const handleChannelSelect = (channelId: string, messageId?: string) => {
+    // Voice channels are handled by the VoiceChannelProvider — don't
+    // switch the text channel view when joining a voice channel.
+    const ch = channels.find((c) => c.id === channelId);
+    if (ch?.type === "voice") return;
+
     setSelectedChannelId(channelId);
     setActiveChatChannelId(channelId);
     setIsInboxOpen(false);
