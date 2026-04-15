@@ -435,7 +435,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
             className="animate-[breathe_2s_ease-in-out_infinite]"
           />
           <div className="h-1 w-32 rounded-full bg-gray-200 overflow-hidden">
-            <div className="h-full w-full rounded-full bg-primary animate-[loading-bar_1.5s_ease-in-out_infinite]" />
+            <div className="h-full w-full rounded-full bg-[#2563EB] animate-[loading-bar_1.5s_ease-in-out_infinite]" />
           </div>
         </div>
         <style>{`
