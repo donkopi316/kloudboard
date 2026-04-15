@@ -14,16 +14,42 @@ import type { JoinVoiceChannelResponse } from "@/lib/types/chat.types";
 
 type ConnectionState = "disconnected" | "connecting" | "connected";
 
+const SESSION_KEY = "kloudboard_voice_session";
+
+interface VoiceSession {
+  projectId: string;
+  channelId: string;
+  channelName: string;
+}
+
+function saveSession(session: VoiceSession | null) {
+  try {
+    if (session) {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    } else {
+      sessionStorage.removeItem(SESSION_KEY);
+    }
+  } catch {}
+}
+
+function loadSession(): VoiceSession | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 interface VoiceChannelContextValue {
-  /** The voice channel the user is currently connected to (null if not in a call) */
   connectedChannelId: string | null;
-  /** Name of the connected voice channel */
   connectedChannelName: string | null;
   connectionState: ConnectionState;
   isMuted: boolean;
   isDeafened: boolean;
-  /** Set of user IDs currently speaking (updated via LiveKit audio levels) */
   speakingUserIds: Set<string>;
+  /** 0-1 local mic audio level (updated ~10x/sec when connected) */
+  localAudioLevel: number;
   joinChannel: (
     projectId: string,
     channelId: string,
@@ -41,6 +67,7 @@ const VoiceChannelContext = createContext<VoiceChannelContextValue>({
   isMuted: false,
   isDeafened: false,
   speakingUserIds: new Set(),
+  localAudioLevel: 0,
   joinChannel: async () => {},
   leaveChannel: async () => {},
   toggleMute: () => {},
@@ -67,6 +94,8 @@ export function VoiceChannelProvider({
   const [speakingUserIds, setSpeakingUserIds] = useState<Set<string>>(
     new Set(),
   );
+  const [localAudioLevel, setLocalAudioLevel] = useState(0);
+  const audioLevelIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const roomRef = useRef<any>(null);
@@ -74,8 +103,13 @@ export function VoiceChannelProvider({
   projectIdRef.current = projectId;
   const connectedChannelIdRef = useRef<string | null>(null);
   connectedChannelIdRef.current = connectedChannelId;
+  const hasAutoRejoined = useRef(false);
 
   const cleanup = useCallback(() => {
+    if (audioLevelIntervalRef.current) {
+      clearInterval(audioLevelIntervalRef.current);
+      audioLevelIntervalRef.current = null;
+    }
     const room = roomRef.current;
     if (room) {
       room.disconnect();
@@ -87,6 +121,8 @@ export function VoiceChannelProvider({
     setIsMuted(false);
     setIsDeafened(false);
     setSpeakingUserIds(new Set());
+    setLocalAudioLevel(0);
+    saveSession(null);
   }, []);
 
   const leaveChannel = useCallback(async () => {
@@ -136,7 +172,6 @@ export function VoiceChannelProvider({
           throw new Error(data.error || "Missing token");
         }
 
-        // Dynamic import — livekit-client needs browser APIs
         const { Room, RoomEvent } = await import("livekit-client");
 
         const room = new Room({
@@ -144,7 +179,6 @@ export function VoiceChannelProvider({
           adaptiveStream: true,
         });
 
-        // Speaker detection
         room.on(
           RoomEvent.ActiveSpeakersChanged,
           (speakers: Array<{ identity: string }>) => {
@@ -163,6 +197,15 @@ export function VoiceChannelProvider({
 
         roomRef.current = room;
         setConnectionState("connected");
+        saveSession({ projectId: pid, channelId, channelName });
+
+        // Poll local audio level for mic activity indicator
+        audioLevelIntervalRef.current = setInterval(() => {
+          const lp = room.localParticipant;
+          if (lp) {
+            setLocalAudioLevel(lp.audioLevel ?? 0);
+          }
+        }, 100);
       } catch (err) {
         console.error("Failed to join voice channel:", err);
         cleanup();
@@ -200,14 +243,12 @@ export function VoiceChannelProvider({
     const newDeafened = !isDeafened;
     setIsDeafened(newDeafened);
 
-    // Mute all remote audio tracks
     room.remoteParticipants.forEach((participant: any) => {
       participant.audioTrackPublications.forEach((pub: any) => {
         pub.setEnabled(!newDeafened);
       });
     });
 
-    // If deafening, also mute self
     if (newDeafened && !isMuted) {
       room.localParticipant.setMicrophoneEnabled(false);
       setIsMuted(true);
@@ -230,27 +271,36 @@ export function VoiceChannelProvider({
     }
   }, [isDeafened, isMuted]);
 
-  // Clean up on unmount or page unload
+  // Auto-rejoin on refresh
+  useEffect(() => {
+    if (hasAutoRejoined.current) return;
+    hasAutoRejoined.current = true;
+
+    const session = loadSession();
+    if (session && session.projectId && session.channelId) {
+      joinChannel(session.projectId, session.channelId, session.channelName);
+    }
+  }, [joinChannel]);
+
+  // Clean up on page unload (but don't clear session — we want to rejoin)
   useEffect(() => {
     const handleBeforeUnload = () => {
       const room = roomRef.current;
       if (room) room.disconnect();
-      // Fire-and-forget leave
-      const pid = projectIdRef.current;
-      const cid = connectedChannelIdRef.current;
-      if (pid && cid) {
-        navigator.sendBeacon(
-          `/api/projects/${pid}/chat/channels/${cid}/voice/leave`,
-        );
-      }
+      // Don't call the leave endpoint or clear session — we'll rejoin after refresh
     };
 
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => {
       window.removeEventListener("beforeunload", handleBeforeUnload);
-      cleanup();
+      // Component unmount (not page refresh) — full cleanup
+      const room = roomRef.current;
+      if (room) {
+        room.disconnect();
+        roomRef.current = null;
+      }
     };
-  }, [cleanup]);
+  }, []);
 
   return (
     <VoiceChannelContext.Provider
@@ -261,6 +311,7 @@ export function VoiceChannelProvider({
         isMuted,
         isDeafened,
         speakingUserIds,
+        localAudioLevel,
         joinChannel,
         leaveChannel,
         toggleMute,

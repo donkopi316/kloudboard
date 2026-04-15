@@ -18,12 +18,16 @@ export function VoiceControlBar() {
     connectionState,
     isMuted,
     isDeafened,
+    localAudioLevel,
     leaveChannel,
     toggleMute,
     toggleDeafen,
   } = useVoiceChannel();
 
   if (!connectedChannelId) return null;
+
+  // Map 0-1 audio level to bar count (0-4)
+  const activeBars = isMuted ? 0 : Math.min(4, Math.ceil(localAudioLevel * 8));
 
   return (
     <div className="border-t border-gray-100 bg-gray-50/60 px-3 py-2">
@@ -52,6 +56,20 @@ export function VoiceControlBar() {
 
         {/* Controls */}
         <div className="flex items-center gap-1">
+          {/* Mic level indicator */}
+          <div className="flex items-end gap-[2px] h-4 mr-1">
+            {[0, 1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className={cn(
+                  "w-[3px] rounded-full transition-colors duration-75",
+                  activeBars > i ? "bg-green-500" : "bg-gray-200",
+                )}
+                style={{ height: `${6 + i * 3}px` }}
+              />
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={toggleMute}
