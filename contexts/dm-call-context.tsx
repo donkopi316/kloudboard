@@ -144,7 +144,7 @@ export function DMCallProvider({
       room.disconnect();
       roomRef.current = null;
     }
-    document.querySelectorAll("[id^='lk-audio-']").forEach((el) => el.remove());
+    document.querySelectorAll("[id^='lk-dm-audio-']").forEach((el) => el.remove());
 
     setActiveCall(null);
     setCallRole(null);
@@ -189,7 +189,7 @@ export function DMCallProvider({
         (track: any, _publication: any, _participant: any) => {
           if (track.kind === "audio") {
             const el = track.attach();
-            el.id = `lk-audio-${track.sid}`;
+            el.id = `lk-dm-audio-${track.sid}`;
             document.body.appendChild(el);
           }
         },
@@ -503,12 +503,28 @@ export function DMCallProvider({
     };
   }, [userId, cleanup, startRingtone, stopRingtone]);
 
-  // ── Disconnect on tab close ───────────────────────────────────────
+  // ── Disconnect on tab close / navigation ──────────────────────────
 
   useEffect(() => {
     const handleBeforeUnload = () => {
       const room = roomRef.current;
       if (room) room.disconnect();
+
+      // Best-effort backend notification via keepalive fetch
+      const call = activeCallRef.current;
+      const pid = projectIdRef.current;
+      if (call && pid) {
+        const action = callStateRef.current === "active" ? "end" : "cancel";
+        const token = localStorage.getItem("accessToken");
+        if (token) {
+          fetch(`/api/projects/${pid}/chat/channels/${call.channel_id}/voice/decline`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ action }),
+            keepalive: true,
+          }).catch(() => {});
+        }
+      }
     };
 
     window.addEventListener("beforeunload", handleBeforeUnload);

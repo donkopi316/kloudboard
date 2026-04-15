@@ -262,11 +262,24 @@ export function VoiceChannelProvider({
   }, [isDeafened, isMuted]);
 
   // Disconnect fully on tab close / navigation away
-  // LiveKit webhook handles DB cleanup when participant disconnects
   useEffect(() => {
     const handleBeforeUnload = () => {
       const room = roomRef.current;
       if (room) room.disconnect();
+
+      // Best-effort backend notification via keepalive fetch
+      const pid = projectIdRef.current;
+      const cid = connectedChannelIdRef.current;
+      if (pid && cid) {
+        const token = localStorage.getItem("accessToken");
+        if (token) {
+          fetch(`/api/projects/${pid}/chat/channels/${cid}/voice/leave`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+            keepalive: true,
+          }).catch(() => {});
+        }
+      }
     };
 
     window.addEventListener("beforeunload", handleBeforeUnload);

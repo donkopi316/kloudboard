@@ -4,6 +4,7 @@ import { Volume2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useVoiceChannel } from "@/contexts/voice-channel-context";
+import { useDMCall } from "@/contexts/dm-call-context";
 import type {
   ChatChannelWithMembers,
   VoiceParticipantWithUser,
@@ -23,14 +24,23 @@ export function VoiceChannelItem({
   speakingUserIds,
 }: VoiceChannelItemProps) {
   const { connectedChannelId, joinChannel } = useVoiceChannel();
+  const dmCall = useDMCall();
   const isConnected = connectedChannelId === channel.id;
   const channelName = channel.name || "Voice";
+
+  const handleJoin = async () => {
+    // End active DM call before joining voice channel
+    if (dmCall.callState === "active" || dmCall.callState === "ringing-outgoing") {
+      await dmCall.endCall(projectId);
+    }
+    joinChannel(projectId, channel.id, channelName);
+  };
 
   return (
     <div className="py-0.5">
       <button
         type="button"
-        onClick={() => joinChannel(projectId, channel.id, channelName)}
+        onClick={handleJoin}
         className={cn(
           "w-full flex items-center gap-2 py-1.5 px-2 rounded-lg text-left cursor-pointer transition-all duration-150",
           isConnected ? "bg-green-50" : "hover:bg-gray-50",
