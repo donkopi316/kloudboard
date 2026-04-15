@@ -207,7 +207,6 @@ export function FeedbackWidget({
     <button
       type="button"
       title="Feedback"
-      onClick={() => { if (isMobile) setMobileOpen(false); }}
       className={cn(
         "flex items-center gap-2.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer overflow-hidden text-gray-400 hover:text-gray-200 hover:bg-white/[0.08] active:bg-white/[0.12]",
         isCollapsed ? "h-10 w-10 justify-center" : "ml-auto h-10 px-3"
@@ -307,22 +306,47 @@ export function FeedbackWidget({
   );
 
   if (isMobile) {
+    const openMobile = () => {
+      handleOpenChange(true);
+    };
+    const mobileTrigger = (
+      <button
+        type="button"
+        title="Feedback"
+        onClick={openMobile}
+        className={cn(
+          "flex items-center gap-2.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer overflow-hidden text-gray-400 hover:text-gray-200 hover:bg-white/[0.08] active:bg-white/[0.12]",
+          isCollapsed ? "h-10 w-10 justify-center" : "ml-auto h-10 px-3"
+        )}
+      >
+        <svg width={isCollapsed ? "18" : "14"} height={isCollapsed ? "18" : "14"} viewBox="0 0 24 24" fill="currentColor" className={cn("shrink-0", isCollapsed ? "opacity-70" : "opacity-60")}>
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
+        {!isCollapsed && (
+          <span className="truncate text-[13px] pointer-events-none">
+            Give feedback
+          </span>
+        )}
+      </button>
+    );
     return (
-      <Sheet open={isOpen} onOpenChange={handleOpenChange}>
-        <SheetTrigger asChild>{triggerButton}</SheetTrigger>
-        <SheetContent
-          side="bottom"
-          className="p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] rounded-t-2xl border-white/[0.06]"
-          style={{ backgroundColor: "hsl(var(--sidebar))" }}
-        >
-          <VisuallyHidden>
-            <SheetTitle>Give feedback</SheetTitle>
-          </VisuallyHidden>
-          <div className="mx-auto h-1 w-10 rounded-full bg-white/[0.1] mb-3" />
-          <p className="text-[13px] font-medium text-gray-200 mb-3">Give feedback</p>
-          {feedbackBody}
-        </SheetContent>
-      </Sheet>
+      <>
+        {mobileTrigger}
+        <Sheet open={isOpen} onOpenChange={handleOpenChange}>
+          <SheetContent
+            side="bottom"
+            className="p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] rounded-t-2xl border-white/[0.06]"
+            style={{ backgroundColor: "hsl(var(--sidebar))" }}
+          >
+            <VisuallyHidden>
+              <SheetTitle>Give feedback</SheetTitle>
+            </VisuallyHidden>
+            <div className="mx-auto h-1 w-10 rounded-full bg-white/[0.1] mb-3" />
+            <p className="text-[13px] font-medium text-gray-200 mb-3">Give feedback</p>
+            {feedbackBody}
+          </SheetContent>
+        </Sheet>
+      </>
     );
   }
 
