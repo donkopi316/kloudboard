@@ -26,8 +26,8 @@ export function VoiceControlBar() {
 
   if (!connectedChannelId) return null;
 
-  // Map 0-1 audio level to bar count (0-4)
-  const activeBars = isMuted ? 0 : Math.min(4, Math.ceil(localAudioLevel * 8));
+  // Map 0-1 audio level to bar count (0-4) — amplified for sensitivity
+  const activeBars = isMuted ? 0 : Math.min(4, Math.ceil(localAudioLevel * 20));
 
   return (
     <div className="border-t border-gray-100 bg-gray-50/60 px-3 py-2">

@@ -14,33 +14,6 @@ import type { JoinVoiceChannelResponse } from "@/lib/types/chat.types";
 
 type ConnectionState = "disconnected" | "connecting" | "connected";
 
-const SESSION_KEY = "kloudboard_voice_session";
-
-interface VoiceSession {
-  projectId: string;
-  channelId: string;
-  channelName: string;
-}
-
-function saveSession(session: VoiceSession | null) {
-  try {
-    if (session) {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    } else {
-      sessionStorage.removeItem(SESSION_KEY);
-    }
-  } catch {}
-}
-
-function loadSession(): VoiceSession | null {
-  try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
 interface VoiceChannelContextValue {
   connectedChannelId: string | null;
   connectedChannelName: string | null;
@@ -103,7 +76,6 @@ export function VoiceChannelProvider({
   projectIdRef.current = projectId;
   const connectedChannelIdRef = useRef<string | null>(null);
   connectedChannelIdRef.current = connectedChannelId;
-  const hasAutoRejoined = useRef(false);
 
   const cleanup = useCallback(() => {
     if (audioLevelIntervalRef.current) {
@@ -122,7 +94,6 @@ export function VoiceChannelProvider({
     setIsDeafened(false);
     setSpeakingUserIds(new Set());
     setLocalAudioLevel(0);
-    saveSession(null);
   }, []);
 
   const leaveChannel = useCallback(async () => {
@@ -175,7 +146,7 @@ export function VoiceChannelProvider({
         const { Room, RoomEvent } = await import("livekit-client");
 
         const room = new Room({
-          audioCaptureDefaults: { autoGainControl: true, noiseSuppression: true },
+          audioCaptureDefaults: { autoGainControl: true, noiseSuppression: false, echoCancellation: true },
           adaptiveStream: true,
         });
 
@@ -197,8 +168,6 @@ export function VoiceChannelProvider({
 
         roomRef.current = room;
         setConnectionState("connected");
-        saveSession({ projectId: pid, channelId, channelName });
-
         // Poll local audio level for mic activity indicator
         audioLevelIntervalRef.current = setInterval(() => {
           const lp = room.localParticipant;
@@ -271,29 +240,17 @@ export function VoiceChannelProvider({
     }
   }, [isDeafened, isMuted]);
 
-  // Auto-rejoin on refresh
-  useEffect(() => {
-    if (hasAutoRejoined.current) return;
-    hasAutoRejoined.current = true;
-
-    const session = loadSession();
-    if (session && session.projectId && session.channelId) {
-      joinChannel(session.projectId, session.channelId, session.channelName);
-    }
-  }, [joinChannel]);
-
-  // Clean up on page unload (but don't clear session — we want to rejoin)
+  // Disconnect fully on tab close / navigation away
+  // LiveKit webhook handles DB cleanup when participant disconnects
   useEffect(() => {
     const handleBeforeUnload = () => {
       const room = roomRef.current;
       if (room) room.disconnect();
-      // Don't call the leave endpoint or clear session — we'll rejoin after refresh
     };
 
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => {
       window.removeEventListener("beforeunload", handleBeforeUnload);
-      // Component unmount (not page refresh) — full cleanup
       const room = roomRef.current;
       if (room) {
         room.disconnect();
