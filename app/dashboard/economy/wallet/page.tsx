@@ -14,6 +14,7 @@ import { LinkAppAchModal } from "@/components/economy/link-app-ach-modal";
 import { MOCK_WALLET_TRANSACTIONS, computeAvailableWalletSummary } from "@/lib/mock-data/wallet";
 import type { WalletTransaction, WalletTransactionType, WalletSummary } from "@/lib/types/wallet.types";
 import { apiFetch } from "@/lib/api-client";
+import { getNestErrorMessage } from "@/lib/nest-error-message";
 
 export const dynamic = "force-dynamic";
 
@@ -75,6 +76,9 @@ function formatDate(dateString: string) {
 
 function getFriendlyDepositErrorMessage(rawMessage: string) {
   const message = rawMessage.toLowerCase();
+  if (/dots ach is misconfigured on the server/i.test(rawMessage)) {
+    return "Deposit failed: server Dots configuration (DOTS_APP_ID as app UUID, org API keys). Contact support or use card.";
+  }
   if (/no payment method registered|payment method.*registered/.test(message)) {
     return "Please link your app bank account before adding funds.";
   }
@@ -434,9 +438,9 @@ function WalletPageContent() {
           note: data.note || undefined,
         }),
       });
-      const json = await res.json().catch(() => ({}));
+      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok) {
-        throw new Error(json.message ?? json.error ?? "Deposit failed");
+        throw new Error(getNestErrorMessage(json, "Deposit failed"));
       }
 
       const status = json.transaction?.status as string | undefined;

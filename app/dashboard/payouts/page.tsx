@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { computeWalletSummary } from "@/lib/mock-data/wallet";
 import { apiFetch } from "@/lib/api-client";
+import { getNestErrorMessage } from "@/lib/nest-error-message";
 import type { WalletTransaction } from "@/lib/types/wallet.types";
 import {
   AlertDialog,
@@ -300,12 +301,12 @@ function PayoutsPageInner() {
           note: data.note || undefined,
         }),
       });
-      const json = await res.json().catch(() => ({}));
+      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok) {
-        throw new Error(json.message ?? json.error ?? "Deposit failed");
+        throw new Error(getNestErrorMessage(json, "Deposit failed"));
       }
 
-      const status = json.transaction?.status as string | undefined;
+      const status = (json.transaction as { status?: string } | undefined)?.status as string | undefined;
       if (status && status.toLowerCase() === "pending") {
         toast({
           title: "Deposit pending",

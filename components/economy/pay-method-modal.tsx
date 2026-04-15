@@ -19,6 +19,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { apiFetch } from "@/lib/api-client";
+import { getNestErrorMessage } from "@/lib/nest-error-message";
 
 type PaymentMethod = "wallet" | "card_direct" | "bank_transfer";
 
@@ -66,6 +67,9 @@ function getFriendlyPaymentErrorMessage(rawMessage: string) {
   const message = rawMessage.toLowerCase();
   if (/no payment method registered|payment method.*registered/.test(message)) {
     return "Please link your app bank account before using bank transfer.";
+  }
+  if (/dots ach is misconfigured on the server/i.test(message)) {
+    return "Bank transfer failed: the server’s Dots settings are wrong (use the Dots app UUID for DOTS_APP_ID and set org API keys). Contact support or pay with card.";
   }
   if (/invalid uuid|app id used|pk_dev_|pk_live_/.test(message)) {
     return "Bank transfer is not configured correctly yet. Please contact support or try card payment.";
@@ -265,8 +269,10 @@ function PayMethodModalInner({
           note: `Bank transfer for payout to ${payoutName}`,
         }),
       });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.message ?? json.error ?? "Bank transfer failed");
+      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) {
+        throw new Error(getNestErrorMessage(json, "Bank transfer failed"));
+      }
       setBankTransferSubmitted(true);
       await onFundingPending?.();
     } catch (e) {
