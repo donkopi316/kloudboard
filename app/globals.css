@@ -1582,3 +1582,24 @@ div[data-state="open"][role="listbox"] [role="option"] {
   border-color: #94a3b8 !important;
   box-shadow: none !important;
 }
+
+/* Hide scrollbar utility (horizontal pill rows, etc) */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* Mobile scroll safety: ensure scrollable regions clear mobile browser chrome + home indicator */
+@media (max-width: 767px) {
+  [data-mobile-scroll],
+  .mobile-scroll-safe {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 5rem);
+  }
+  /* Any generic overflow-y-auto region inside <main> gets safe-area bottom padding on mobile */
+  main .overflow-y-auto {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 1.5rem);
+  }
+}

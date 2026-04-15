@@ -247,7 +247,7 @@ export function RoomHeader({
           <Button
             variant="ghost"
             size="sm"
-            className="gap-1.5 text-gray-500 hover:text-gray-700"
+            className="gap-1.5 text-gray-500 hover:text-gray-700 px-2 h-8"
             onClick={() => { setInfoModalTab("members"); setInfoModalOpen(true); }}
           >
             <Users className="h-4 w-4" />

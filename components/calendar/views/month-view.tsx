@@ -60,18 +60,18 @@ export function MonthView({ onDayClick, onEventClick, onNewEvent, showNewEventBu
     return (
         <div className="flex-1 flex flex-col h-full bg-white overflow-hidden">
             {/* Header with navigation */}
-            <div className="shrink-0 px-5 py-4 flex items-center justify-between border-b border-[#E4E7EB]">
+            <div className="shrink-0 px-3 md:px-5 py-3 md:py-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E7EB]">
                 {/* Left side: Today, nav, title */}
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1.5 md:gap-3 min-w-0">
                     <Button
                         variant="outline"
                         size="sm"
                         onClick={navigateToday}
-                        className="h-9 px-4 text-sm font-medium border-[#E4E7EB]"
+                        className="h-8 md:h-9 px-2.5 md:px-4 text-xs md:text-sm font-medium border-[#E4E7EB] shrink-0"
                     >
                         Today
                     </Button>
-                    <div className="flex items-center">
+                    <div className="flex items-center shrink-0">
                         <Button
                             variant="ghost"
                             size="icon"
@@ -89,19 +89,19 @@ export function MonthView({ onDayClick, onEventClick, onNewEvent, showNewEventBu
                             <ChevronRight className="h-4 w-4" />
                         </Button>
                     </div>
-                    <h2 className="text-xl font-semibold text-foreground">
-                        {format(currentDate, "MMMM yyyy")}
+                    <h2 className="text-base md:text-xl font-semibold text-foreground whitespace-nowrap truncate">
+                        {format(currentDate, "MMM yyyy")}
                     </h2>
                 </div>
 
                 {/* Right side: Filter, View selector, New event */}
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1.5 md:gap-3 shrink-0">
                     {/* Filter dropdown */}
                     <Popover>
                         <PopoverTrigger asChild>
-                            <Button variant="outline" size="sm" className="h-9 gap-2 border-[#E4E7EB]">
+                            <Button variant="outline" size="sm" className="h-8 md:h-9 gap-2 border-[#E4E7EB] px-2 md:px-3">
                                 <SlidersHorizontal className="h-4 w-4" />
-                                Filter
+                                <span className="hidden md:inline">Filter</span>
                             </Button>
                         </PopoverTrigger>
                         <PopoverContent className="w-48 p-1" align="end">
@@ -152,7 +152,7 @@ export function MonthView({ onDayClick, onEventClick, onNewEvent, showNewEventBu
                         }
                     >
                         <Select value={view} onValueChange={(v: any) => setView(v)}>
-                            <SelectTrigger className="w-[100px] h-9 border-[#E4E7EB]">
+                            <SelectTrigger className="w-[84px] md:w-[100px] h-8 md:h-9 border-[#E4E7EB] text-xs md:text-sm">
                                 <SelectValue placeholder="View" />
                             </SelectTrigger>
                             <SelectContent>
@@ -166,10 +166,10 @@ export function MonthView({ onDayClick, onEventClick, onNewEvent, showNewEventBu
                     {showNewEventButton && (
                         <Button
                             onClick={onNewEvent}
-                            className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
+                            className="h-8 md:h-9 gap-1.5 md:gap-2 bg-gray-900 text-white hover:bg-gray-800 px-2.5 md:px-4"
                         >
                             <Plus className="h-4 w-4" />
-                            New event
+                            <span className="hidden sm:inline">New event</span>
                         </Button>
                     )}
                 </div>

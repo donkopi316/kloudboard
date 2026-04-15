@@ -1100,7 +1100,7 @@ export function DashboardSidebar({
           {!panelCompact && (
             <>
           <button
-            onClick={() => setShowShareModal(true)}
+            onClick={() => { setMobileOpen(false); setShowShareModal(true); }}
             className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-3 transition-all duration-200 hover:bg-white/[0.06] hover:border-white/[0.1] w-full text-left"
           >
             <div className="min-w-0 flex-1">
@@ -1115,7 +1115,7 @@ export function DashboardSidebar({
           </button>
 
           <button
-            onClick={() => setShowDiscordModal(true)}
+            onClick={() => { setMobileOpen(false); setShowDiscordModal(true); }}
             className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-3 transition-all duration-200 hover:bg-white/[0.06] hover:border-white/[0.1] w-full text-left"
           >
             <div className="min-w-0 flex-1">
@@ -1134,7 +1134,7 @@ export function DashboardSidebar({
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    onClick={() => setShowShareModal(true)}
+                    onClick={() => { setMobileOpen(false); setShowShareModal(true); }}
                     className="flex h-9 w-full items-center justify-center rounded-lg text-[var(--sidebar-foreground)] transition-colors hover:bg-[var(--sidebar-accent)] hover:text-[var(--sidebar-primary)]"
                   >
                     <span className="inline-flex size-9 items-center justify-center">
@@ -1148,7 +1148,7 @@ export function DashboardSidebar({
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    onClick={() => setShowDiscordModal(true)}
+                    onClick={() => { setMobileOpen(false); setShowDiscordModal(true); }}
                     className="flex h-9 w-full items-center justify-center rounded-lg text-[var(--sidebar-foreground)] transition-colors hover:bg-[var(--sidebar-accent)] hover:text-[var(--sidebar-primary)]"
                   >
                     <span className="inline-flex size-9 items-center justify-center">

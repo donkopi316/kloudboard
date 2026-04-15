@@ -73,27 +73,27 @@ export function KloudieCreations() {
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-white">
       {/* Toolbar */}
-      <div className="shrink-0 px-6 pt-4 pb-3 flex items-center gap-3">
+      <div className="shrink-0 px-4 md:px-6 pt-4 pb-3 flex items-center gap-2 md:gap-3">
         {/* Search */}
-        <div className="relative flex-1 max-w-xs">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
+        <div className="relative shrink-0 w-36 md:flex-1 md:max-w-xs">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search creations..."
+            placeholder="Search..."
             className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#E4E7EB] bg-white text-sm text-gray-700 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
           />
         </div>
 
-        {/* Filter pills */}
-        <div className="flex items-center gap-1">
+        {/* Filter pills — horizontally scrollable on mobile */}
+        <div className="flex items-center gap-1 min-w-0 flex-1 overflow-x-auto scrollbar-hide -mx-1 px-1">
           {filterOptions.map((opt) => (
             <button
               key={opt.value}
               onClick={() => setFilter(opt.value)}
               className={cn(
-                "px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all",
+                "px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all whitespace-nowrap shrink-0",
                 filter === opt.value
                   ? "bg-gray-900 text-white"
                   : "text-gray-500 hover:bg-gray-100 hover:text-gray-700"

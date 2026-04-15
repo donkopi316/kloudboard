@@ -661,7 +661,7 @@ export function MessageComposer({
 
   if (!canSend) {
     return (
-      <div className="px-4 pb-4 pt-2">
+      <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
         <div className="rounded-xl border border-[#E4E7EB] bg-gray-50 px-4 py-3 text-center">
           <p className="text-[13px] text-gray-400">
             You don&apos;t have permission to send messages in this channel
@@ -672,7 +672,7 @@ export function MessageComposer({
   }
 
   return (
-    <div className="px-4 pb-4 pt-2">
+    <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
       <div className={cn(
         "rounded-xl border border-[#E4E7EB] bg-white shadow-sm overflow-visible transition-shadow",
         isFocused && "ring-2 ring-primary/20 border-primary"

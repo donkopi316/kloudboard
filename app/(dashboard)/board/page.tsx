@@ -362,30 +362,31 @@ function BoardPageContent() {
 
   if (showDashboard || boardTab === "tasks") {
     const tabToggle = (
-      <div className="flex items-center gap-0.5 rounded-lg bg-gray-100 p-0.5">
+      <div className="flex items-center gap-0.5 rounded-lg bg-gray-100 p-0.5 shrink min-w-0">
         <button
           onClick={() => router.replace("/board", { scroll: false })}
           className={cn(
-            "flex items-center gap-1.5 h-7 px-3 rounded-md text-[12px] font-medium transition-all",
+            "flex items-center gap-1.5 h-7 px-2 sm:px-3 rounded-md text-[12px] font-medium transition-all whitespace-nowrap",
             boardTab === "board"
               ? "bg-white text-gray-900 shadow-sm"
               : "text-gray-500 hover:text-gray-700"
           )}
         >
-          <Trello className="h-3.5 w-3.5" />
+          <Trello className="h-3.5 w-3.5 shrink-0" />
           Boards
         </button>
         <button
           onClick={() => router.replace("/board?tab=tasks", { scroll: false })}
           className={cn(
-            "flex items-center gap-1.5 h-7 px-3 rounded-md text-[12px] font-medium transition-all",
+            "flex items-center gap-1.5 h-7 px-2 sm:px-3 rounded-md text-[12px] font-medium transition-all whitespace-nowrap",
             boardTab === "tasks"
               ? "bg-white text-gray-900 shadow-sm"
               : "text-gray-500 hover:text-gray-700"
           )}
         >
-          <CheckSquare className="h-3.5 w-3.5" />
-          My Tasks
+          <CheckSquare className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden sm:inline">My Tasks</span>
+          <span className="sm:hidden">Tasks</span>
         </button>
       </div>
     );
@@ -411,19 +412,21 @@ function BoardPageContent() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 gap-1.5 text-xs"
+                  className="h-7 gap-1.5 text-xs px-2 sm:px-3"
                   onClick={handleImportBoard}
+                  title="Import"
                 >
                   <Upload className="h-3 w-3" />
-                  Import
+                  <span className="hidden sm:inline">Import</span>
                 </Button>
                 <Button
                   size="sm"
-                  className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
+                  className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm px-2 sm:px-3"
                   onClick={handleCreateBoard}
                 >
                   <Plus className="h-3 w-3" />
-                  New board
+                  <span className="hidden sm:inline">New board</span>
+                  <span className="sm:hidden">New</span>
                 </Button>
               </>
             ) : undefined
