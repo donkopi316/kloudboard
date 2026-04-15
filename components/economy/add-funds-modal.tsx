@@ -85,6 +85,26 @@ const stripePublishableKey =
     : "");
 const stripePromise = stripePublishableKey ? loadStripe(stripePublishableKey) : Promise.resolve(null);
 
+function getFriendlyAddFundsErrorMessage(rawMessage: string) {
+  const message = rawMessage.toLowerCase();
+  if (/no payment method registered|payment method.*registered/.test(message)) {
+    return "Please link your app bank account before adding funds.";
+  }
+  if (/amount must be a positive number/.test(message)) {
+    return "Enter a valid amount greater than zero.";
+  }
+  if (/card field not ready|card payment not ready/.test(message)) {
+    return "Your card form is still loading. Please wait a moment and try again.";
+  }
+  if (/payment failed|confirm/.test(message)) {
+    return "Your card payment could not be completed. Please check your card details and try again.";
+  }
+  if (/unauthorized/.test(message)) {
+    return "Your session expired. Please sign in again and retry.";
+  }
+  return "We could not add funds right now. Please try again in a moment.";
+}
+
 function AddFundsFormBody(props: AddFundsModalProps) {
   const {
     isOpen,
@@ -169,12 +189,17 @@ function AddFundsFormBody(props: AddFundsModalProps) {
         onClose();
       } catch (e) {
         const message = e instanceof Error ? e.message : "Card payment failed";
-        form.setError("root", { message });
+        form.setError("root", { message: getFriendlyAddFundsErrorMessage(message) });
       }
       return;
     }
-    await onSubmit(data);
-    form.reset();
+    try {
+      await onSubmit(data);
+      form.reset();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Deposit failed";
+      form.setError("root", { message: getFriendlyAddFundsErrorMessage(message) });
+    }
   };
 
   return (

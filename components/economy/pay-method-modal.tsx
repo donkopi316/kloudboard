@@ -62,6 +62,29 @@ const stripePromise = stripePublishableKey
   ? loadStripe(stripePublishableKey)
   : Promise.resolve(null);
 
+function getFriendlyPaymentErrorMessage(rawMessage: string) {
+  const message = rawMessage.toLowerCase();
+  if (/no payment method registered|payment method.*registered/.test(message)) {
+    return "Please link your app bank account before using bank transfer.";
+  }
+  if (/insufficient wallet balance|insufficient/.test(message)) {
+    return "Your wallet balance is too low for this payment.";
+  }
+  if (/card payment not ready|card field not ready/.test(message)) {
+    return "Your card form is still loading. Please wait a moment and try again.";
+  }
+  if (/payment failed|card_declined|insufficient_funds/.test(message)) {
+    return "Your card payment could not be completed. Please check your card details and try again.";
+  }
+  if (/amount must be a positive number/.test(message)) {
+    return "Enter a valid amount greater than zero.";
+  }
+  if (/unauthorized/.test(message)) {
+    return "Your session expired. Please sign in again and retry.";
+  }
+  return "We could not complete this payment right now. Please try again in a moment.";
+}
+
 function PayMethodModalInner({
   isOpen,
   onClose,
@@ -167,7 +190,8 @@ function PayMethodModalInner({
       setShowTopUp(false);
       await onRefreshBalance?.();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Top-up failed");
+      const message = e instanceof Error ? e.message : "Top-up failed";
+      setError(getFriendlyPaymentErrorMessage(message));
     } finally {
       setTopUpProcessing(false);
     }
@@ -209,7 +233,8 @@ function PayMethodModalInner({
       await Promise.resolve(onSelectCardDirect(payment_intent_id));
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Payment failed");
+      const message = e instanceof Error ? e.message : "Payment failed";
+      setError(getFriendlyPaymentErrorMessage(message));
     } finally {
       setConfirming(false);
     }
@@ -233,7 +258,8 @@ function PayMethodModalInner({
       setBankTransferSubmitted(true);
       await onFundingPending?.();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Bank transfer failed");
+      const message = e instanceof Error ? e.message : "Bank transfer failed";
+      setError(getFriendlyPaymentErrorMessage(message));
     } finally {
       setConfirming(false);
     }
@@ -256,7 +282,8 @@ function PayMethodModalInner({
         await Promise.resolve(onSelectWallet());
         onClose();
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Payment failed");
+        const message = e instanceof Error ? e.message : "Payment failed";
+        setError(getFriendlyPaymentErrorMessage(message));
       } finally {
         setConfirming(false);
       }
