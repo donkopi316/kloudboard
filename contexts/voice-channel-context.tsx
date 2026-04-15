@@ -9,13 +9,12 @@ import {
   useEffect,
   type ReactNode,
 } from "react";
-import {
-  Room,
-  RoomEvent,
-  type Participant,
-} from "livekit-client";
 import { apiFetch } from "@/lib/api-client";
 import type { JoinVoiceChannelResponse } from "@/lib/types/chat.types";
+
+// livekit-client is imported dynamically at runtime to avoid Turbopack
+// trying to resolve WebRTC APIs during SSR/compilation.
+type LiveKitRoom = import("livekit-client").Room;
 
 type ConnectionState = "disconnected" | "connecting" | "connected";
 
@@ -73,7 +72,7 @@ export function VoiceChannelProvider({
     new Set(),
   );
 
-  const roomRef = useRef<Room | null>(null);
+  const roomRef = useRef<LiveKitRoom | null>(null);
   const projectIdRef = useRef(projectId);
   projectIdRef.current = projectId;
   const connectedChannelIdRef = useRef<string | null>(null);
@@ -140,6 +139,9 @@ export function VoiceChannelProvider({
           throw new Error(data.error || "Missing token");
         }
 
+        // Dynamic import — livekit-client needs browser APIs
+        const { Room, RoomEvent } = await import("livekit-client");
+
         const room = new Room({
           audioCaptureDefaults: { autoGainControl: true, noiseSuppression: true },
           adaptiveStream: true,
@@ -148,7 +150,7 @@ export function VoiceChannelProvider({
         // Speaker detection
         room.on(
           RoomEvent.ActiveSpeakersChanged,
-          (speakers: Participant[]) => {
+          (speakers: import("livekit-client").Participant[]) => {
             setSpeakingUserIds(
               new Set(speakers.map((s) => s.identity)),
             );
