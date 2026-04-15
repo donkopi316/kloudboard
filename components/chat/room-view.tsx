@@ -17,6 +17,7 @@ import { MessageSquare, Plus } from "lucide-react";
 import { useChannelPermissions } from "@/hooks/use-channel-permissions";
 import { useAuth } from "@/contexts/auth-context";
 import { useDMCall } from "@/contexts/dm-call-context";
+import { useVoiceChannel } from "@/contexts/voice-channel-context";
 import { IncomingCallModal } from "./incoming-call-modal";
 import { OutgoingCallOverlay } from "./outgoing-call-overlay";
 import { DmCallControls } from "./dm-call-controls";
@@ -82,6 +83,7 @@ export function RoomView({
   mobileMenuTrigger,
 }: RoomViewProps) {
   const dmCall = useDMCall();
+  const voiceChannel = useVoiceChannel();
 
   const [messages, setMessages] = useState<ChannelMessageWithUser[]>([]);
   const [initialLoading, setInitialLoading] = useState(false);
@@ -343,10 +345,11 @@ export function RoomView({
     };
   }, [isDM, channel, userId, teamMembers]);
 
-  const handleCallClick = useCallback(() => {
+  const handleCallClick = useCallback(async () => {
     if (!isDM || !otherDmUser || !channel) return;
+    if (voiceChannel.connectedChannelId) await voiceChannel.leaveChannel();
     dmCall.initiateCall(projectId, channel.id, otherDmUser.name);
-  }, [isDM, otherDmUser, channel, projectId, dmCall]);
+  }, [isDM, otherDmUser, channel, projectId, dmCall, voiceChannel]);
 
   const handleCardClick = useCallback(async (cardNumber: number) => {
     try {

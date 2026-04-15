@@ -14,7 +14,7 @@ import { UploadProvider } from "@/contexts/upload-context";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { useProjectsQuery } from "@/hooks/use-projects";
 import { ActiveChatChannelProvider } from "@/contexts/active-chat-channel-context";
-import { VoiceChannelProvider } from "@/contexts/voice-channel-context";
+import { VoiceChannelProvider, useVoiceChannel } from "@/contexts/voice-channel-context";
 import { DMCallProvider, useDMCall } from "@/contexts/dm-call-context";
 import { IncomingCallModal } from "@/components/chat/incoming-call-modal";
 import { OutgoingCallOverlay } from "@/components/chat/outgoing-call-overlay";
@@ -147,6 +147,7 @@ function PermissionsGate({
 
 function DMCallOverlays({ projectId }: { projectId: string }) {
   const { callState, activeCall, callerName, recipientName, acceptCall, declineCall, cancelCall } = useDMCall();
+  const { connectedChannelId, leaveChannel } = useVoiceChannel();
   const { data: teamMembers = [] } = useProjectTeamFull(projectId);
 
   // Resolve caller name from team members if not set
@@ -169,7 +170,7 @@ function DMCallOverlays({ projectId }: { projectId: string }) {
       <IncomingCallModal
         callerName={resolvedCallerName}
         callerAvatar={resolvedCallerAvatar}
-        onAccept={() => acceptCall(projectId)}
+        onAccept={async () => { if (connectedChannelId) await leaveChannel(); acceptCall(projectId); }}
         onDecline={() => declineCall(projectId)}
       />
     );
