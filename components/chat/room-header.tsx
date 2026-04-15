@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { ChatChannelWithMembers } from "@/lib/types/chat.types";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Hash, Lock, Users, Settings, Star, Info, Trash2, Loader2, Shield } from "lucide-react";
+import { Hash, Lock, Users, Settings, Star, Info, Trash2, Loader2, Shield, Phone } from "lucide-react";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@/components/ui/alert-dialog";
 import { apiFetch } from "@/lib/api-client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -42,6 +42,7 @@ interface RoomHeaderProps {
   globalCan?: (key: string) => boolean;
   mobileMenuTrigger?: React.ReactNode;
   channelCan?: (key: string) => boolean;
+  onCallClick?: () => void;
 }
 
 export function RoomHeader({
@@ -56,6 +57,7 @@ export function RoomHeader({
   globalCan = () => true,
   mobileMenuTrigger,
   channelCan,
+  onCallClick,
 }: RoomHeaderProps) {
   const canManageChannel = isOwner || channelCan?.('chat_manage_channels') === true;
   const [infoModalOpen, setInfoModalOpen] = useState(false);
@@ -239,9 +241,20 @@ export function RoomHeader({
       { }
       <div className="flex items-center gap-0.5">
         {isDM ? (
-          <Button variant="ghost" size="icon" onClick={() => { setInfoModalTab("about"); setInfoModalOpen(true); }}>
-            <Settings className="h-4 w-4" />
-          </Button>
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-gray-500 hover:text-gray-700"
+              onClick={onCallClick}
+              title="Start call"
+            >
+              <Phone className="h-4 w-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => { setInfoModalTab("about"); setInfoModalOpen(true); }}>
+              <Settings className="h-4 w-4" />
+            </Button>
+          </>
         ) : (
           <>
           <Button

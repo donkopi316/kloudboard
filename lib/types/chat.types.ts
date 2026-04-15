@@ -232,3 +232,35 @@ export interface LeaveVoiceChannelResponse {
   success: boolean;
   error?: string;
 }
+
+// ── DM Calls ────────────────────────────────────────────────────────
+
+export type DMCallStatus = 'ringing' | 'active' | 'ended' | 'declined' | 'missed';
+
+export interface DMCall {
+  id: string;
+  channel_id: string;
+  caller_id: string;
+  recipient_id: string;
+  status: DMCallStatus;
+  started_at: string | null;
+  ended_at: string | null;
+  created_at: string;
+}
+
+export interface InitiateCallResponse {
+  success: boolean;
+  token?: string;
+  livekit_url?: string;
+  room_name?: string;
+  call_id?: string;
+  error?: string;
+}
+
+export interface AcceptCallResponse {
+  success: boolean;
+  token?: string;
+  livekit_url?: string;
+  room_name?: string;
+  error?: string;
+}

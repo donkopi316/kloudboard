@@ -16,6 +16,10 @@ import { useToast } from "@/hooks/use-toast";
 import { MessageSquare, Plus } from "lucide-react";
 import { useChannelPermissions } from "@/hooks/use-channel-permissions";
 import { useAuth } from "@/contexts/auth-context";
+import { useDMCall } from "@/contexts/dm-call-context";
+import { IncomingCallModal } from "./incoming-call-modal";
+import { OutgoingCallOverlay } from "./outgoing-call-overlay";
+import { DmCallControls } from "./dm-call-controls";
 import type { ChannelPermissionKey } from "@/lib/permissions/chat-channel-permissions";
 import {
   getMessagesCacheKey,
@@ -77,6 +81,8 @@ export function RoomView({
   onCreateChannel,
   mobileMenuTrigger,
 }: RoomViewProps) {
+  const dmCall = useDMCall();
+
   const [messages, setMessages] = useState<ChannelMessageWithUser[]>([]);
   const [initialLoading, setInitialLoading] = useState(false);
   const [highlightMessageId, setHighlightMessageId] = useState<string | null>(null);
@@ -322,6 +328,25 @@ export function RoomView({
     memberChannelOverrides: memberChannelOverrides ?? null,
     isDM: channel?.type === 'dm',
   });
+
+  // DM call: derive other user for call UI
+  const isDM = channel?.type === 'dm';
+  const otherDmUser = useMemo(() => {
+    if (!isDM || !channel) return null;
+    const otherMember = channel.members?.find((m: any) => m.user_id !== userId);
+    if (!otherMember) return null;
+    const tm = teamMembers.find((t) => t.user_id === otherMember.user_id);
+    return {
+      userId: otherMember.user_id,
+      name: tm?.full_name || tm?.email?.split('@')[0] || 'Unknown',
+      avatar: tm?.avatar_url || undefined,
+    };
+  }, [isDM, channel, userId, teamMembers]);
+
+  const handleCallClick = useCallback(() => {
+    if (!isDM || !otherDmUser || !channel) return;
+    dmCall.initiateCall(projectId, channel.id, otherDmUser.name);
+  }, [isDM, otherDmUser, channel, projectId, dmCall]);
 
   const handleCardClick = useCallback(async (cardNumber: number) => {
     try {
@@ -1969,8 +1994,26 @@ export function RoomView({
             globalCan={can}
             mobileMenuTrigger={mobileMenuTrigger}
             channelCan={channelCan}
+            onCallClick={isDM ? handleCallClick : undefined}
           />
         </div>
+
+        {/* DM call controls bar when in active call on this channel */}
+        {dmCall.callState === "active" && dmCall.activeCall?.channel_id === channel?.id && otherDmUser && (
+          <div className="shrink-0">
+            <DmCallControls
+              otherUserName={otherDmUser.name}
+              otherUserAvatar={otherDmUser.avatar}
+              isMuted={dmCall.isMuted}
+              isDeafened={dmCall.isDeafened}
+              localAudioLevel={dmCall.localAudioLevel}
+              onToggleMute={dmCall.toggleMute}
+              onToggleDeafen={dmCall.toggleDeafen}
+              onEndCall={() => dmCall.endCall(projectId)}
+              startedAt={dmCall.activeCall.started_at}
+            />
+          </div>
+        )}
 
         <div className="relative flex-1 min-h-0">
           <div ref={scrollContainerRef} className="h-full overflow-y-auto flex flex-col-reverse" onScroll={handleScroll}>

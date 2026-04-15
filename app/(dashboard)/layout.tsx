@@ -15,6 +15,9 @@ import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { useProjectsQuery } from "@/hooks/use-projects";
 import { ActiveChatChannelProvider } from "@/contexts/active-chat-channel-context";
 import { VoiceChannelProvider } from "@/contexts/voice-channel-context";
+import { DMCallProvider, useDMCall } from "@/contexts/dm-call-context";
+import { IncomingCallModal } from "@/components/chat/incoming-call-modal";
+import { OutgoingCallOverlay } from "@/components/chat/outgoing-call-overlay";
 import { TasksProvider } from "@/contexts/tasks-context";
 import { getCurrentUserId } from "@/lib/utils";
 import { unlockAudioForPlayback } from "@/lib/notifications/notification-helpers";
@@ -140,6 +143,49 @@ function PermissionsGate({
       {children}
     </ProjectPermissionsProvider>
   );
+}
+
+function DMCallOverlays({ projectId }: { projectId: string }) {
+  const { callState, activeCall, callerName, recipientName, acceptCall, declineCall, cancelCall } = useDMCall();
+  const { data: teamMembers = [] } = useProjectTeamFull(projectId);
+
+  // Resolve caller name from team members if not set
+  const resolvedCallerName = callerName || (() => {
+    if (!activeCall?.caller_id) return "Unknown";
+    const m = teamMembers.find((t: any) => t.user_id === activeCall.caller_id);
+    return m?.full_name || m?.email?.split("@")[0] || "Unknown";
+  })();
+
+  const resolvedCallerAvatar = activeCall?.caller_id
+    ? teamMembers.find((t: any) => t.user_id === activeCall.caller_id)?.avatar_url || undefined
+    : undefined;
+
+  const resolvedRecipientAvatar = activeCall?.recipient_id
+    ? teamMembers.find((t: any) => t.user_id === activeCall.recipient_id)?.avatar_url || undefined
+    : undefined;
+
+  if (callState === "ringing-incoming") {
+    return (
+      <IncomingCallModal
+        callerName={resolvedCallerName}
+        callerAvatar={resolvedCallerAvatar}
+        onAccept={() => acceptCall(projectId)}
+        onDecline={() => declineCall(projectId)}
+      />
+    );
+  }
+
+  if (callState === "ringing-outgoing") {
+    return (
+      <OutgoingCallOverlay
+        recipientName={recipientName || "Unknown"}
+        recipientAvatar={resolvedRecipientAvatar}
+        onCancel={() => cancelCall(projectId)}
+      />
+    );
+  }
+
+  return null;
 }
 
 function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
@@ -493,6 +539,8 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
         <TasksProvider currentUserId={user ? getCurrentUserId(user) : undefined}>
           <ActiveChatChannelProvider>
           <VoiceChannelProvider projectId={currentProjectId}>
+          <DMCallProvider projectId={currentProjectId} userId={user ? getCurrentUserId(user) : null}>
+            <DMCallOverlays projectId={currentProjectId} />
             <ProjectProvider
               initialProjectId={currentProjectId}
               initialProjects={projects}
@@ -528,6 +576,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
                 <ChatInboxToastListener />
               </PermissionsGate>
             </ProjectProvider>
+          </DMCallProvider>
           </VoiceChannelProvider>
           </ActiveChatChannelProvider>
         </TasksProvider>
