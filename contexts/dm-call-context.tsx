@@ -111,7 +111,7 @@ export function DMCallProvider({
     if (!ringtoneRef.current) {
       ringtoneRef.current = new Audio("/callringtone.mp3");
       ringtoneRef.current.loop = true;
-      ringtoneRef.current.volume = 0.3;
+      ringtoneRef.current.volume = 0.1;
     }
     ringtoneRef.current.currentTime = 0;
     ringtoneRef.current.play().catch(() => {});
