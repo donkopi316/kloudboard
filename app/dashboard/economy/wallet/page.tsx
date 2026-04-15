@@ -79,6 +79,9 @@ function getFriendlyDepositErrorMessage(rawMessage: string) {
   if (/dots ach is misconfigured on the server/i.test(rawMessage)) {
     return "Deposit failed: server Dots configuration (DOTS_APP_ID as app UUID, org API keys). Contact support or use card.";
   }
+  if (/payment provider \(dots\)|could not complete this deposit|bad gateway/i.test(rawMessage)) {
+    return "Deposit failed: Dots couldn’t process it (check app bank + org keys in Dots). Try again or use card.";
+  }
   if (/no payment method registered|payment method.*registered/.test(message)) {
     return "Please link your app bank account before adding funds.";
   }

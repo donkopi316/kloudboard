@@ -71,6 +71,9 @@ function getFriendlyPaymentErrorMessage(rawMessage: string) {
   if (/dots ach is misconfigured on the server/i.test(message)) {
     return "Bank transfer failed: the server’s Dots settings are wrong (use the Dots app UUID for DOTS_APP_ID and set org API keys). Contact support or pay with card.";
   }
+  if (/payment provider \(dots\)|could not complete this deposit|bad gateway/i.test(message)) {
+    return "Dots couldn’t complete this deposit (check app bank + org API keys in Dots, or try again later). Use card or wallet if available.";
+  }
   if (/invalid uuid|app id used|pk_dev_|pk_live_/.test(message)) {
     return "Bank transfer is not configured correctly yet. Please contact support or try card payment.";
   }
