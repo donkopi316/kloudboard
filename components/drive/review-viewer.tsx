@@ -981,6 +981,42 @@ export function ReviewViewer({
   const [showCommentSearch, setShowCommentSearch] = useState(false);
   const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
   const [sortPopoverOpen, setSortPopoverOpen] = useState(false);
+  const [toolbarMoreMenuOpen, setToolbarMoreMenuOpen] = useState(false);
+  const filterPopoverTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const filterPopoverContentRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!filterPopoverOpen) return;
+
+    const isWithinFilterPopover = (target: EventTarget | null) => {
+      if (!(target instanceof Node)) return false;
+      return !!(
+        filterPopoverTriggerRef.current?.contains(target) ||
+        filterPopoverContentRef.current?.contains(target)
+      );
+    };
+
+    // Fallback close handler for environments where nested pointer handlers
+    // interfere with Radix outside-click detection.
+    const onPointerDownCapture = (e: PointerEvent) => {
+      if (!isWithinFilterPopover(e.target)) {
+        setFilterPopoverOpen(false);
+      }
+    };
+
+    const onFocusInCapture = (e: FocusEvent) => {
+      if (!isWithinFilterPopover(e.target)) {
+        setFilterPopoverOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", onPointerDownCapture, true);
+    document.addEventListener("focusin", onFocusInCapture, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDownCapture, true);
+      document.removeEventListener("focusin", onFocusInCapture, true);
+    };
+  }, [filterPopoverOpen]);
 
   const lastEscapeRef = useRef<number>(0);
   const [showEscapeHint, setShowEscapeHint] = useState(false);
@@ -4748,16 +4784,37 @@ export function ReviewViewer({
                   </span>
                   <div className="flex items-center gap-0.5">
                     {/* Filter */}
-                    <Popover open={filterPopoverOpen} onOpenChange={setFilterPopoverOpen}>
+                    <Popover
+                      open={filterPopoverOpen}
+                      onOpenChange={(open) => {
+                        setFilterPopoverOpen(open);
+                        if (open) {
+                          setSortPopoverOpen(false);
+                          setToolbarMoreMenuOpen(false);
+                          setShowCommentSearch(false);
+                          setCommentSearch('');
+                        }
+                      }}
+                    >
                       <PopoverTrigger asChild>
-                        <button className={cn(
-                          "h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
-                          hasActiveFilters ? "text-primary bg-primary/10" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
-                        )}>
+                        <button
+                          ref={filterPopoverTriggerRef}
+                          className={cn(
+                            "h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
+                            hasActiveFilters ? "text-primary bg-primary/10" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+                          )}
+                        >
                           <SlidersHorizontal className="h-3.5 w-3.5" />
                         </button>
                       </PopoverTrigger>
-                      <PopoverContent align="end" className="w-52 p-3 space-y-2.5 bg-white border-[#E4E7EB] rounded-xl">
+                      <PopoverContent
+                        ref={filterPopoverContentRef}
+                        align="end"
+                        sideOffset={8}
+                        onInteractOutside={() => setFilterPopoverOpen(false)}
+                        onEscapeKeyDown={() => setFilterPopoverOpen(false)}
+                        className="z-240 w-56 space-y-2.5 rounded-2xl border border-gray-400 bg-gray-100 p-3 shadow-[0_24px_50px_rgba(15,23,42,0.20),0_8px_18px_rgba(15,23,42,0.12)] ring-1 ring-gray-300"
+                      >
                         <p className="text-xs font-medium text-gray-700">Filter by</p>
                         <label className="flex items-center gap-2 cursor-pointer">
                           <Checkbox
@@ -4806,7 +4863,16 @@ export function ReviewViewer({
                     </Popover>
 
                     {/* Sort */}
-                    <Popover open={sortPopoverOpen} onOpenChange={setSortPopoverOpen}>
+                    <Popover
+                      open={sortPopoverOpen}
+                      onOpenChange={(open) => {
+                        setSortPopoverOpen(open);
+                        if (open) {
+                          setFilterPopoverOpen(false);
+                          setToolbarMoreMenuOpen(false);
+                        }
+                      }}
+                    >
                       <PopoverTrigger asChild>
                         <button className={cn(
                           "h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
@@ -4842,6 +4908,9 @@ export function ReviewViewer({
                         showCommentSearch ? "text-primary bg-primary/10" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
                       )}
                       onClick={() => {
+                        setFilterPopoverOpen(false);
+                        setSortPopoverOpen(false);
+                        setToolbarMoreMenuOpen(false);
                         setShowCommentSearch(!showCommentSearch);
                         if (showCommentSearch) setCommentSearch('');
                       }}
@@ -4850,7 +4919,18 @@ export function ReviewViewer({
                     </button>
 
                     {/* More menu */}
-                    <DropdownMenu>
+                    <DropdownMenu
+                      open={toolbarMoreMenuOpen}
+                      onOpenChange={(open) => {
+                        setToolbarMoreMenuOpen(open);
+                        if (open) {
+                          setFilterPopoverOpen(false);
+                          setSortPopoverOpen(false);
+                          setShowCommentSearch(false);
+                          setCommentSearch('');
+                        }
+                      }}
+                    >
                       <DropdownMenuTrigger asChild>
                         <button className="h-7 w-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors">
                           <MoreVertical className="h-3.5 w-3.5" />
