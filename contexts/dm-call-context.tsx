@@ -111,6 +111,7 @@ export function DMCallProvider({
     if (!ringtoneRef.current) {
       ringtoneRef.current = new Audio("/callringtone.mp3");
       ringtoneRef.current.loop = true;
+      ringtoneRef.current.volume = 0.3;
     }
     ringtoneRef.current.currentTime = 0;
     ringtoneRef.current.play().catch(() => {});
@@ -143,6 +144,7 @@ export function DMCallProvider({
       room.disconnect();
       roomRef.current = null;
     }
+    document.querySelectorAll("[id^='lk-audio-']").forEach((el) => el.remove());
 
     setActiveCall(null);
     setCallRole(null);
@@ -180,6 +182,25 @@ export function DMCallProvider({
       room.on(RoomEvent.Disconnected, () => {
         cleanup();
       });
+
+      // Attach remote audio tracks for playback
+      room.on(
+        RoomEvent.TrackSubscribed,
+        (track: any, _publication: any, _participant: any) => {
+          if (track.kind === "audio") {
+            const el = track.attach();
+            el.id = `lk-audio-${track.sid}`;
+            document.body.appendChild(el);
+          }
+        },
+      );
+
+      room.on(
+        RoomEvent.TrackUnsubscribed,
+        (track: any) => {
+          track.detach().forEach((el: HTMLMediaElement) => el.remove());
+        },
+      );
 
       await room.connect(livekitUrl, token);
       await room.localParticipant.setMicrophoneEnabled(true);

@@ -87,6 +87,8 @@ export function VoiceChannelProvider({
       room.disconnect();
       roomRef.current = null;
     }
+    // Remove any attached audio elements
+    document.querySelectorAll("[id^='lk-audio-']").forEach((el) => el.remove());
     setConnectedChannelId(null);
     setConnectedChannelName(null);
     setConnectionState("disconnected");
@@ -162,6 +164,25 @@ export function VoiceChannelProvider({
         room.on(RoomEvent.Disconnected, () => {
           cleanup();
         });
+
+        // Attach remote audio tracks so we can hear other participants
+        room.on(
+          RoomEvent.TrackSubscribed,
+          (track: any, _publication: any, _participant: any) => {
+            if (track.kind === "audio") {
+              const el = track.attach();
+              el.id = `lk-audio-${track.sid}`;
+              document.body.appendChild(el);
+            }
+          },
+        );
+
+        room.on(
+          RoomEvent.TrackUnsubscribed,
+          (track: any) => {
+            track.detach().forEach((el: HTMLMediaElement) => el.remove());
+          },
+        );
 
         await room.connect(data.livekit_url, data.token);
         await room.localParticipant.setMicrophoneEnabled(true);
