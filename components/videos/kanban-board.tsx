@@ -9,7 +9,8 @@ import {
   DragOverlay,
   DragStartEvent,
   DragOverEvent,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   pointerWithin,
@@ -615,9 +616,16 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   const canCreateVideo = can("board_create_video");
 
   const sensors = useSensors(
-    useSensor(PointerSensor, {
+    useSensor(MouseSensor, {
       activationConstraint: {
-        distance: canMoveVideos ? 8 : Infinity, // Disable drag by requiring infinite distance if no permission
+        distance: canMoveVideos ? 8 : Infinity,
+      },
+    }),
+    useSensor(TouchSensor, {
+      // Long-press to start drag so horizontal finger pans scroll the column row instead of fighting the drag
+      activationConstraint: {
+        delay: canMoveVideos ? 200 : 10_000_000,
+        tolerance: 8,
       },
     })
   );
