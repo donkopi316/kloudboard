@@ -4797,6 +4797,7 @@ export function ReviewViewer({
                   <div className="flex items-center gap-0.5">
                     {/* Filter */}
                     <Popover
+                      modal
                       open={filterPopoverOpen}
                       onOpenChange={(open) => {
                         setFilterPopoverOpen(open);
@@ -4876,6 +4877,7 @@ export function ReviewViewer({
 
                     {/* Sort */}
                     <Popover
+                      modal
                       open={sortPopoverOpen}
                       onOpenChange={(open) => {
                         setSortPopoverOpen(open);
@@ -4914,7 +4916,7 @@ export function ReviewViewer({
                           <button
                             key={opt.value}
                             className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-gray-700 rounded hover:bg-gray-100 transition-colors"
-                            onClick={() => setCommentSort(opt.value)}
+                            onClick={() => { setCommentSort(opt.value); setSortPopoverOpen(false); }}
                           >
                             <Check className={cn("h-3 w-3", commentSort === opt.value ? "opacity-100" : "opacity-0")} />
                             {opt.label}

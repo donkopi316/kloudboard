@@ -149,7 +149,7 @@ export function PageContent({
 
   return (
     <div className={cn("flex-1 px-4 md:px-6 pt-3 pb-4", overflowClass, className)}>
-      <div className={cn("max-w-[1200px]", !scrollable && "h-full")}>
+      <div className={cn(!scrollable && "h-full")}>
         {children}
       </div>
     </div>

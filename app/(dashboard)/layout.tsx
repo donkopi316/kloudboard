@@ -371,14 +371,15 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   useTemplates(deferredReady ? currentProjectId : null);
   useDriveFiles(deferredReady ? currentProjectId || null : null);
   usePrefetchDriveSections(deferredReady ? currentProjectId || null : null);
-  useProjectTeamFull(deferredReady ? currentProjectId || null : null);
+  useProjectTeamFull(currentProjectId || null);
 
-  // Prefetch chat channels into the in-memory cache
+  // Prefetch chat channels into the in-memory cache (Phase 1 — warm the
+  // cache early so the chat page doesn't show an empty list for seconds).
   useEffect(() => {
-    if (deferredReady && currentProjectId && user?.id) {
+    if (currentProjectId && user?.id) {
       void prefetchChatChannels(currentProjectId, user.id);
     }
-  }, [deferredReady, currentProjectId, user?.id]);
+  }, [currentProjectId, user?.id]);
 
   // Calendar prefetch (deferred)
   const calendarCanViewEconomy = layoutCan("page_economy") && layoutCan("economy_view_overview");
@@ -434,7 +435,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
             className="animate-[breathe_2s_ease-in-out_infinite]"
           />
           <div className="h-1 w-32 rounded-full bg-gray-200 overflow-hidden">
-            <div className="h-full w-full rounded-full bg-blue-500/60 animate-[loading-bar_1.5s_ease-in-out_infinite]" />
+            <div className="h-full w-full rounded-full bg-primary animate-[loading-bar_1.5s_ease-in-out_infinite]" />
           </div>
         </div>
         <style>{`

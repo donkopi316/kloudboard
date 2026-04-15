@@ -14,18 +14,6 @@ import { TaskCreatedConfirmation, type CreatedTaskData } from "./task-created-co
 import { useTasks } from "@/hooks/use-tasks";
 import { useToast } from "@/hooks/use-toast";
 import { MessageSquare, Plus } from "lucide-react";
-import {
-  shouldPlayChatAudio,
-  hasAnyChatSoundEnabled,
-  playChatSound,
-} from "@/lib/notifications/notification-helpers";
-import { truncateMessage } from "@/lib/notifications/chat-notification-service";
-import {
-  isDocumentHidden,
-  showChatBrowserNotification,
-} from "@/lib/notifications/browser-notifications";
-import type { NotificationPreferences } from "@/lib/types/notification-preferences.types";
-import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
 import { useChannelPermissions } from "@/hooks/use-channel-permissions";
 import { useAuth } from "@/contexts/auth-context";
 import type { ChannelPermissionKey } from "@/lib/permissions/chat-channel-permissions";
@@ -104,9 +92,6 @@ export function RoomView({
   const channelRef = useRef(channel);
   channelRef.current = channel;
   const pendingOptimisticIdsRef = useRef<string[]>([]);
-  const { data: preferences } = useNotificationPreferences(userId);
-  const preferencesRef = useRef<NotificationPreferences | null>(null);
-  preferencesRef.current = preferences ?? null;
   const { toast } = useToast();
   const { user: authUser } = useAuth();
   const router = useRouter();
@@ -879,16 +864,8 @@ export function RoomView({
             isStarredChannel,
             isOwnMessage: false,
           };
-          const prefs = preferencesRef.current;
-          // Note: helpers handle null prefs (brand-new users) by defaulting to ON.
-          // Only play sound when the user isn't actively looking at this channel.
-          if (
-            isDocumentHidden() &&
-            hasAnyChatSoundEnabled(prefs) &&
-            shouldPlayChatAudio(messageContext, prefs)
-          ) {
-            playChatSound(prefs, { forChat: true });
-          }
+          // The user has this channel open — skip sound even if the tab
+          // is hidden. They will see the reply when they return to the tab.
         }
         return;
       }
@@ -1012,47 +989,9 @@ export function RoomView({
       }
 
       if (newMessage.user_id !== userId) {
-        const senderName = sender.user_name || "Someone";
-        const channelName = channel.name || (channel.type === "dm" ? "Direct Message" : "Channel");
-        const content = (newMessage.content as string) || "";
-        const hasAttachments = Array.isArray(newMessage.attachments) && newMessage.attachments.length > 0;
-        const title = channel.type === "dm" ? "New Direct Message" : "New Message";
-        const description =
-          channel.type === "dm"
-            ? hasAttachments
-              ? `${senderName} sent you an attachment`
-              : `${senderName}: ${truncateMessage(content)}`
-            : hasAttachments
-              ? `${senderName} sent an attachment in #${channelName}`
-              : `${senderName} in #${channelName}: ${truncateMessage(content)}`;
-        const prefs = preferencesRef.current;
-        const chatDesktopEnabled = prefs?.chat_desktop_enabled !== false;
-        // The user is actively viewing this exact channel — the message just
-        // landed in their feed, so an in-app toast would be redundant noise.
-        // Only fire a browser notification when the tab is actually hidden.
-        if (chatDesktopEnabled && isDocumentHidden()) {
-          showChatBrowserNotification(title, description);
-        }
-        const currentUserMembership = channel.members?.find((m: { user_id?: string }) => m.user_id === userId);
-        const isStarredChannel = currentUserMembership?.is_starred === true;
-        const messageContext = {
-          isDirectMessage: channel.type === "dm",
-          isMentioned: false,
-          isReply: false,
-          isStarredChannel,
-          isOwnMessage: false,
-        };
-        // Note: helpers handle null prefs (brand-new users) by defaulting to ON.
-        // Only play sound when the user isn't actively looking at this channel.
-        // If the tab is visible they can already see the message land in the
-        // feed — a sound on top of that is just noise.
-        if (
-          isDocumentHidden() &&
-          hasAnyChatSoundEnabled(prefs) &&
-          shouldPlayChatAudio(messageContext, prefs)
-        ) {
-          playChatSound(prefs, { forChat: true });
-        }
+        // The user has this channel open — skip sound and browser
+        // notification entirely. They will see the message when they
+        // return to the tab. Just mark as read.
         void Promise.resolve(
           supabase
             .from("channel_members")
