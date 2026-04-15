@@ -67,6 +67,15 @@ function getFriendlyPaymentErrorMessage(rawMessage: string) {
   if (/no payment method registered|payment method.*registered/.test(message)) {
     return "Please link your app bank account before using bank transfer.";
   }
+  if (/invalid uuid|app id used|pk_dev_|pk_live_/.test(message)) {
+    return "Bank transfer is not configured correctly yet. Please contact support or try card payment.";
+  }
+  if (/dots deposit failed/.test(message) && /\(5\d\d\)/.test(message)) {
+    return "Bank transfer is temporarily unavailable due to a provider issue. Please try again shortly or use card payment.";
+  }
+  if (/unknown error occurred/.test(message)) {
+    return "Bank transfer could not be processed because the payment provider returned an unknown error. Please try again or use card payment.";
+  }
   if (/insufficient wallet balance|insufficient/.test(message)) {
     return "Your wallet balance is too low for this payment.";
   }
@@ -78,6 +87,9 @@ function getFriendlyPaymentErrorMessage(rawMessage: string) {
   }
   if (/amount must be a positive number/.test(message)) {
     return "Enter a valid amount greater than zero.";
+  }
+  if (/failed to fetch|networkerror|network request failed|timeout/.test(message)) {
+    return "We could not reach the payment service. Check your connection and try again.";
   }
   if (/unauthorized/.test(message)) {
     return "Your session expired. Please sign in again and retry.";
