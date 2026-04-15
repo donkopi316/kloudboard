@@ -195,9 +195,9 @@ export function ChatLayout({
 
       // Filter channels to only show ones where the current user is a member
       // This prevents showing DMs between other users
+      // Voice channels are visible to all project members (like Discord)
       const userChannels = (channelsWithMembers || []).filter((channel) => {
-        // Only show channels where the current user is a member
-        return channel.members?.some((m: any) => m.user_id === userId);
+        return channel.type === "voice" || channel.members?.some((m: any) => m.user_id === userId);
       });
 
       const channelsWithUnread = userChannels.map((channel) => ({

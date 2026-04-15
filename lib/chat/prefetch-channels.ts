@@ -95,9 +95,11 @@ export async function prefetchChatChannels(
       unreadByChannel.set(item.channel_id, (unreadByChannel.get(item.channel_id) || 0) + 1);
     });
 
-    // Filter to user's channels only
-    const userChannels = channelsWithMembers.filter((channel: any) =>
-      channel.members?.some((m: any) => m.user_id === userId),
+    // Filter to user's channels only (voice channels visible to all project members)
+    const userChannels = channelsWithMembers.filter(
+      (channel: any) =>
+        channel.type === "voice" ||
+        channel.members?.some((m: any) => m.user_id === userId),
     );
 
     const channelsWithUnread = userChannels.map((channel: any) => ({

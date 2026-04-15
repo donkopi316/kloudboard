@@ -74,7 +74,7 @@ export function VoiceChannelItem({
               >
                 <div
                   className={cn(
-                    "rounded-full transition-all",
+                    "rounded-full",
                     isSpeaking && "ring-2 ring-green-400 ring-offset-1",
                   )}
                 >

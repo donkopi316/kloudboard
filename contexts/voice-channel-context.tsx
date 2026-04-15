@@ -175,8 +175,7 @@ export function VoiceChannelProvider({
     const room = roomRef.current;
     if (!room) return;
 
-    const newMuted = !room.localParticipant.isMicrophoneEnabled;
-    // isMicrophoneEnabled is the inverse of muted
+    const newMuted = !isMuted;
     room.localParticipant.setMicrophoneEnabled(!newMuted);
     setIsMuted(newMuted);
 
@@ -192,7 +191,7 @@ export function VoiceChannelProvider({
         },
       ).catch(() => {});
     }
-  }, []);
+  }, [isMuted]);
 
   const toggleDeafen = useCallback(() => {
     const room = roomRef.current;
