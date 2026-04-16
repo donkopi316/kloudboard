@@ -150,9 +150,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
       if (!userId) continue;
 
       const userRecord = userMap.get(userId);
+      // Accept both payload keys during transition:
+      // - amount: current frontend contract
+      // - amount_override: legacy contract
+      const payloadAmount = Number(
+        c.amount ?? c.amount_override,
+      );
       const amount =
-        c.amount_override != null && c.amount_override >= 0
-          ? Number(c.amount_override)
+        Number.isFinite(payloadAmount) && payloadAmount >= 0
+          ? payloadAmount
           : (defaultRateByUser.get(userId) ?? 0);
 
       const { data: inserted, error: insertError } = await serviceClient
