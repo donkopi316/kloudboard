@@ -69,6 +69,9 @@ function isNextApiPath(path: string, init?: RequestInit): boolean {
   // Top-level invitation routes are handled by Next.js API routes (accept, decline, by-token)
   // Project-level /api/projects/:id/invitations go through the rewrite proxy to backend
   const isInvitations = /^\/api\/invitations\//.test(normalized);
+  const isDriveCopyFromUrl =
+    method === "POST" &&
+    /^\/api\/projects\/[^/]+\/drive\/copy-from-url\/?$/.test(normalized);
   return (
     normalized.includes("/member-permissions") ||
     // Project templates (legacy Next.js routes)
@@ -79,6 +82,7 @@ function isNextApiPath(path: string, init?: RequestInit): boolean {
     isProjectStages ||
     isVideoAttachmentFile ||
     isInvitations ||
+    isDriveCopyFromUrl ||
     normalized === "/api/notifications/self"
   );
 }

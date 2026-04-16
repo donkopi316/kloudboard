@@ -122,16 +122,33 @@ export async function POST(request: NextRequest, context: RouteContext) {
         ? `${prefix.trim()}${fileName}`
         : fileName;
 
-    // Fetch file via our chat proxy (validates URL & project access server-side)
+    // Fetch file via our chat proxy (validates URL & project access server-side).
+    // Forward the same auth the client used: apiFetch sends Bearer; cookie-only sessions need Cookie.
     const origin = new URL(request.url).origin;
     const proxyUrl = `${origin}/api/chat/proxy-attachment?url=${encodeURIComponent(sourceUrl)}&projectId=${encodeURIComponent(projectId)}`;
     const cookieHeader = request.headers.get("cookie") ?? "";
+    const incomingAuth = request.headers.get("authorization");
+    const h = new Headers();
+    if (cookieHeader) h.set("cookie", cookieHeader);
+    if (incomingAuth?.startsWith("Bearer ")) h.set("authorization", incomingAuth);
 
-    const proxyRes = await fetch(proxyUrl, {
-      method: "GET",
-      headers: { cookie: cookieHeader },
-      cache: "no-store",
-    });
+    let proxyRes: Response;
+    try {
+      proxyRes = await fetch(proxyUrl, {
+        method: "GET",
+        headers: h,
+        cache: "no-store",
+      });
+    } catch (fetchErr) {
+      console.error("[copy-from-url] proxy fetch failed:", fetchErr);
+      return NextResponse.json(
+        {
+          error:
+            "Could not load the attachment. Check your connection and try again.",
+        },
+        { status: 502 },
+      );
+    }
 
     if (!proxyRes.ok) {
       const errText = await proxyRes.text();
@@ -228,14 +245,20 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const url = await getSignedDownloadUrl(
-      B2_BUCKETS.DRIVE_FILES,
-      storagePath,
-      3600
-    );
+    let url: string | null = null;
+    try {
+      url = await getSignedDownloadUrl(
+        B2_BUCKETS.DRIVE_FILES,
+        storagePath,
+        3600,
+      );
+    } catch (signErr) {
+      console.error("[copy-from-url] getSignedDownloadUrl error:", signErr);
+      // File exists in B2 and DB — client can refresh or open from Drive list
+    }
 
     return NextResponse.json(
-      { file: { ...driveFile, url } },
+      { file: { ...driveFile, url: url ?? undefined } },
       { status: 201 }
     );
   } catch (error) {

@@ -1,7 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createClient as createSupabaseAnonClient } from "@supabase/supabase-js";
 import { getB2Client, isB2Configured, B2_BUCKETS } from "@/lib/b2/client";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
+
+/** Cookie session or Bearer token (same pattern as other Next API routes). */
+async function hasValidAuth(request: NextRequest): Promise<boolean> {
+  const authHeader = request.headers.get("authorization");
+  if (authHeader?.startsWith("Bearer ")) {
+    const token = authHeader.replace("Bearer ", "").trim();
+    try {
+      const supabase = createSupabaseAnonClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      );
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser(token);
+      if (!error && user) return true;
+    } catch {
+      // fall through to cookie session
+    }
+  }
+  const supabase = await createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  return Boolean(session?.access_token);
+}
 
 /**
  * Extract B2 bucket and key from a full B2 URL.
@@ -45,12 +72,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Auth check
-    const supabase = await createClient();
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session?.access_token) {
+    if (!(await hasValidAuth(request))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
