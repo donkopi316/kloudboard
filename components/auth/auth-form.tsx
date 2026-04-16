@@ -521,15 +521,25 @@ export function AuthForm() {
                     : "border-gray-200 focus-visible:bg-blue-50 focus-visible:border-blue-600"
                   }`}
               />
-              {isSignUp && password.length > 0 && (
-                <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5">
+              {isSignUp && (
+                <div
+                  className="grid grid-cols-4 gap-1.5 overflow-hidden transition-all duration-300 ease-out"
+                  style={{
+                    maxHeight: password.length > 0 ? "40px" : "0px",
+                    opacity: password.length > 0 ? 1 : 0,
+                    marginTop: password.length > 0 ? "6px" : "0px",
+                  }}
+                >
                   {[
                     { test: password.length >= 8, label: "8+ chars" },
                     { test: /[A-Z]/.test(password), label: "Uppercase" },
                     { test: /[a-z]/.test(password), label: "Lowercase" },
                     { test: /[0-9]/.test(password), label: "Number" },
                   ].map(({ test, label }) => (
-                    <span key={label} className={`text-xs ${test ? "text-emerald-600" : "text-gray-400"}`}>
+                    <span
+                      key={label}
+                      className={`text-xs transition-colors duration-200 ${test ? "text-emerald-600" : "text-gray-400"}`}
+                    >
                       {test ? "✓" : "○"} {label}
                     </span>
                   ))}
