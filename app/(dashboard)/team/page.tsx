@@ -386,10 +386,10 @@ export default function TeamPage() {
               <div className="rounded-xl border border-gray-100 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
                 {/* Table header */}
                 <div className="grid grid-cols-[1fr_80px] sm:grid-cols-[1fr_120px_80px] md:grid-cols-[1fr_120px_140px_80px] gap-3 px-4 py-2 bg-gray-50/80 border-b border-gray-100">
-                  <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Member</span>
-                  <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider hidden sm:block">Role</span>
-                  <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider hidden md:block">Joined</span>
-                  <span />
+                  <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider text-left min-w-0">Member</span>
+                  <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider hidden sm:block text-center">Role</span>
+                  <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wider hidden md:block text-center tabular-nums">Joined</span>
+                  <span aria-hidden />
                 </div>
 
                 {/* Rows */}
@@ -400,7 +400,7 @@ export default function TeamPage() {
                       className="grid grid-cols-[1fr_80px] sm:grid-cols-[1fr_120px_80px] md:grid-cols-[1fr_120px_140px_80px] gap-3 items-center px-4 py-3 hover:bg-gray-50/50 transition-colors"
                     >
                       {/* Member info */}
-                      <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0 w-full">
                         <Avatar className="h-8 w-8 shrink-0">
                           {member.avatar_url && (
                             <AvatarImage src={member.avatar_url} alt={member.full_name || ""} />
@@ -423,7 +423,7 @@ export default function TeamPage() {
                       </div>
 
                       {/* Role */}
-                      <div className="hidden sm:block">
+                      <div className="hidden sm:flex sm:w-full sm:min-w-0 sm:justify-center sm:items-center">
                         <span className={`inline-flex text-[11px] font-medium px-2 py-0.5 rounded-md ${
                           member.is_owner
                             ? "bg-amber-50 text-amber-700"
@@ -436,12 +436,12 @@ export default function TeamPage() {
                       </div>
 
                       {/* Joined */}
-                      <span className="text-[12px] text-gray-400 hidden md:block">
+                      <span className="text-[12px] text-gray-400 hidden md:block w-full min-w-0 text-center tabular-nums">
                         {formatDate(member.joined_at ?? member.created_at) || "—"}
                       </span>
 
                       {/* Actions */}
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="flex w-full min-w-0 items-center justify-end gap-1">
                         {canManageTeam && !member.is_owner && member.user_id !== authUser?.id ? (
                           <>
                             <button
