@@ -1,8 +1,8 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { clearAccessToken } from "@/lib/utils/token";
+import { clearAccessToken, setAccessToken } from "@/lib/utils/token";
 import { tokenCall } from "@/lib/axios";
 import { createClient } from "@/lib/supabase/client";
 import posthog from "posthog-js";
@@ -18,13 +18,8 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-function getBackendBase(): string {
-  const rawBase =
-    process.env.NEXT_PUBLIC_BACKEND_URL ||
-    process.env.NEXT_PUBLIC_BASE_URL ||
-    "http://localhost:5000";
-  return rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-}
+/** Max consecutive transient failures before we give up and logout. */
+const MAX_TRANSIENT_FAILURES = 3;
 
 interface AuthProviderProps {
   children: React.ReactNode;
@@ -41,6 +36,7 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
   const pathname = usePathname();
   const [user, setUser] = useState<AuthUser | null>(initialUser ?? null);
   const [loading, setLoading] = useState<boolean>(!initialUser);
+  const transientFailures = useRef(0);
 
   const logout = () => {
     posthog.capture("user_signed_out");
@@ -51,6 +47,7 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     } catch (_) { }
     clearAccessToken();
     setUser(null);
+    transientFailures.current = 0;
     // Don't redirect to login on public/marketing pages
     const publicPrefixes = ["/invite", "/share", "/login", "/pricing", "/roadmap", "/blog", "/terms", "/privacy", "/refund", "/contact"];
     const isPublicPage = pathname === "/" || publicPrefixes.some((p) => pathname?.startsWith(p));
@@ -64,6 +61,7 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     try {
       const { data } = await tokenCall("/auth/get-me");
 
+      // Explicit auth rejection from backend — real logout
       if (!data.success) {
         logout();
         return;
@@ -75,6 +73,8 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
         return;
       }
 
+      // Success — reset failure counter
+      transientFailures.current = 0;
       setUser(nextUser);
       if (nextUser.id) {
         posthog.identify(nextUser.id, {
@@ -82,10 +82,52 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
           name: nextUser.full_name,
         });
       }
-    } catch {
-      logout();
+    } catch (err: any) {
+      // Distinguish real auth failures from transient errors (network, timeout, 5xx).
+      const status = err?.response?.status;
+      const isAuthRejection = status === 401 || status === 403;
+
+      if (isAuthRejection) {
+        // Backend explicitly says the token is invalid — logout immediately
+        logout();
+        return;
+      }
+
+      // Transient error (network timeout, 502, CORS, etc.) — don't nuke the session
+      transientFailures.current += 1;
+      console.warn(
+        `[AuthProvider] refreshUser transient failure ${transientFailures.current}/${MAX_TRANSIENT_FAILURES}:`,
+        err?.message || err,
+      );
+
+      if (transientFailures.current >= MAX_TRANSIENT_FAILURES) {
+        console.warn("[AuthProvider] Too many transient failures — logging out");
+        logout();
+      }
+      // Otherwise keep the current user in state; the session may still be valid
     }
   };
+
+  // Keep token stores in sync when Supabase auto-refreshes in the background
+  useEffect(() => {
+    const supabase = createClient();
+    if (!supabase) return;
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        if (event === "SIGNED_OUT") {
+          clearAccessToken();
+          setUser(null);
+          return;
+        }
+        if (session?.access_token) {
+          setAccessToken(session.access_token);
+        }
+      },
+    );
+
+    return () => subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     // When we already have a user from the server, skip the initial refresh to avoid

@@ -19,7 +19,7 @@ import { InboxView } from "./inbox-view";
 import { ChatSkeleton } from "./chat-skeleton";
 import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
-import { usePresenceContext } from "@/app/(dashboard)/layout";
+import { usePresenceContext } from "@/contexts/presence-context";
 import {
   getChannelsCacheKey,
   getCachedChannels,

@@ -38,7 +38,7 @@ export function useProjectsQuery(
     staleTime: 2 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     initialData: initialData ?? undefined,
-    initialDataUpdatedAt: initialData?.length ? 0 : undefined,
+    initialDataUpdatedAt: initialData?.length ? Date.now() : undefined,
   });
 }
 
