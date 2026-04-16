@@ -1372,60 +1372,6 @@ export function VideoDetailModal({
             {/* Header */}
             <div className="px-6 pt-5 pb-4 border-b border-gray-100">
               <div className="flex items-center gap-3">
-                {/* Status pill */}
-                <div className="relative shrink-0">
-                  {stages.length > 0 ? (
-                    <DropdownMenu modal={false}>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-sm transition-all ${video.completed_at
-                            ? "border-green-200 bg-green-50 hover:bg-green-100"
-                            : "border-gray-200 bg-white hover:bg-gray-50"
-                            }`}
-                        >
-                          {video.completed_at && (
-                            <CheckCircle2 className="h-3.5 w-3.5 text-green-600 fill-green-100" />
-                          )}
-                          <span className={`text-[12px] font-medium ${video.completed_at ? "text-green-700" : "text-gray-700"}`}>{video.status}</span>
-                          <ChevronDown className={`h-3.5 w-3.5 ${video.completed_at ? "text-green-400" : "text-gray-400"}`} />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" side="bottom" className="min-w-[180px]">
-                        {stages.map((stage) => (
-                          <DropdownMenuItem
-                            key={stage.id}
-                            disabled={video.status === stage.name}
-                            className="text-[13px] gap-2.5"
-                            onSelect={() => {
-                              if (video.status !== stage.name) {
-                                handleStatusChange(stage.name, stage.id);
-                              }
-                            }}
-                          >
-                            <span className="text-gray-700 flex-1">{stage.name}</span>
-                            {video.status === stage.name && (
-                              <Check className="h-4 w-4 text-blue-500 shrink-0" />
-                            )}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  ) : (
-                    <div
-                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-sm ${video.completed_at
-                        ? "border-green-200 bg-green-50"
-                        : "border-gray-200 bg-white"
-                        }`}
-                    >
-                      {video.completed_at && (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-green-600 fill-green-100" />
-                      )}
-                      <span className={`text-[12px] font-medium ${video.completed_at ? "text-green-700" : "text-gray-700"}`}>{video.status}</span>
-                    </div>
-                  )}
-                </div>
-
                 {/* Title */}
                 {isEditingTitle ? (
                   <div className="flex items-center gap-1.5 min-w-0">
