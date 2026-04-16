@@ -24,6 +24,7 @@ export function AuthForm() {
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordError, setPasswordError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loadingAction, setLoadingAction] = useState<"google" | "email" | null>(null);
   const router = useRouter();
@@ -75,8 +76,24 @@ export function AuthForm() {
       setTimeout(() => passwordInputRef.current?.focus(), 50);
       return;
     }
+    if (isSignUp) {
+      const err = validatePassword(password);
+      if (err) {
+        setPasswordError(err);
+        return;
+      }
+    }
+    setPasswordError("");
     handleEmailAuth();
   };
+
+  function validatePassword(pw: string): string | null {
+    if (pw.length < 8) return "At least 8 characters.";
+    if (!/[A-Z]/.test(pw)) return "Include at least one uppercase letter.";
+    if (!/[a-z]/.test(pw)) return "Include at least one lowercase letter.";
+    if (!/[0-9]/.test(pw)) return "Include at least one number.";
+    return null;
+  }
 
   const getSignupRedirectPath = () => {
     try {
@@ -491,14 +508,36 @@ export function AuthForm() {
                 type="password"
                 placeholder="Password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (passwordError) setPasswordError("");
+                }}
                 required
-                minLength={6}
-                className={`h-12 text-[15px] rounded-xl px-4 focus-visible:ring-0 ${password
-                  ? "bg-blue-50 border-blue-300 text-gray-900 focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                  : "border-gray-200 focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                minLength={8}
+                className={`h-12 text-[15px] rounded-xl px-4 focus-visible:ring-0 ${passwordError
+                  ? "border-red-400 bg-red-50 focus-visible:border-red-500 focus-visible:bg-red-50"
+                  : password
+                    ? "bg-blue-50 border-blue-300 text-gray-900 focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                    : "border-gray-200 focus-visible:bg-blue-50 focus-visible:border-blue-600"
                   }`}
               />
+              {isSignUp && password.length > 0 && (
+                <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5">
+                  {[
+                    { test: password.length >= 8, label: "8+ chars" },
+                    { test: /[A-Z]/.test(password), label: "Uppercase" },
+                    { test: /[a-z]/.test(password), label: "Lowercase" },
+                    { test: /[0-9]/.test(password), label: "Number" },
+                  ].map(({ test, label }) => (
+                    <span key={label} className={`text-xs ${test ? "text-emerald-600" : "text-gray-400"}`}>
+                      {test ? "✓" : "○"} {label}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {passwordError && (
+                <p className="text-sm text-red-500 mt-1">{passwordError}</p>
+              )}
             </div>
           )}
 
