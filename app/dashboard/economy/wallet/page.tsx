@@ -441,13 +441,13 @@ function WalletPageContent() {
           note: data.note || undefined,
         }),
       });
-      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      const json = (await res.json().catch(() => ({}))) as Record<string, any>;
       if (!res.ok) {
         throw new Error(getNestErrorMessage(json, "Deposit failed"));
       }
 
       const status = json.transaction?.status as string | undefined;
-      const tx = json.transaction;
+      const tx = json.transaction as Record<string, any> | undefined;
       if (tx?.id != null && typeof tx.amount === "number" && tx.created_at) {
         const methodLabelShort = data.method === "bank_transfer" ? "Bank Transfer" : "Card";
         const description = tx.note
