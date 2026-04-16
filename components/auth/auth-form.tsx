@@ -47,7 +47,7 @@ export function AuthForm() {
     setPassword("");
   }, [mode]);
 
-  const handleContinue = (e: React.FormEvent) => {
+  const handleContinue = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email) return;
     if (!MailChecker.isValid(email)) {
@@ -56,6 +56,21 @@ export function AuthForm() {
     }
     setEmailError("");
     if (!showPassword) {
+      // Before showing password field, check if email already exists (signup) or doesn't exist (login)
+      try {
+        const res = await authCall.post("/auth/check-email", { email: email.trim().toLowerCase() });
+        const exists = res.data?.exists;
+        if (isSignUp && exists) {
+          setEmailError("An account with this email already exists. Please log in instead.");
+          return;
+        }
+        if (!isSignUp && !exists) {
+          setEmailError("No account found with this email. Please sign up first.");
+          return;
+        }
+      } catch {
+        // Don't block the flow if the check fails
+      }
       setShowPassword(true);
       setTimeout(() => passwordInputRef.current?.focus(), 50);
       return;
