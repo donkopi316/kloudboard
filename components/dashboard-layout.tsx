@@ -75,8 +75,10 @@ function DraggableKloudie({ onClick }: { onClick: () => void }) {
       const oldPos = localStorage.getItem("kloudie-position");
       if (oldPos) {
         const p = JSON.parse(oldPos);
-        const main = document.querySelector("main");
-        if (main) c = nearestCorner(p.x, p.y, main.clientWidth, main.clientHeight);
+        if (p && typeof p.x === "number" && typeof p.y === "number") {
+          const main = document.querySelector("main");
+          if (main) c = nearestCorner(p.x, p.y, main.clientWidth, main.clientHeight);
+        }
         localStorage.removeItem("kloudie-position");
         localStorage.setItem(KLOUDIE_CORNER_KEY, String(c));
       }

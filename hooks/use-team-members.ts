@@ -163,6 +163,20 @@ export function useInvalidateTeamMembers() {
   );
 }
 
+// Track pending staleTime resets per-projectId so rapid repeated invites don't
+// stack timeouts that all reset the defaults. Each new call supersedes the prior.
+const pendingStaleResetTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function scheduleStaleReset(queryClient: ReturnType<typeof useQueryClient>, projectId: string) {
+  const existing = pendingStaleResetTimers.get(projectId);
+  if (existing) clearTimeout(existing);
+  const timer = setTimeout(() => {
+    pendingStaleResetTimers.delete(projectId);
+    queryClient.setQueryDefaults([TEAM_DATA_KEY, projectId], {});
+  }, 30_000);
+  pendingStaleResetTimers.set(projectId, timer);
+}
+
 /** Optimistically add a pending invitation to the cached team data. */
 export function useAddPendingInvitation() {
   const queryClient = useQueryClient();
@@ -184,9 +198,7 @@ export function useAddPendingInvitation() {
       queryClient.setQueryDefaults([TEAM_DATA_KEY, projectId], {
         staleTime: 30_000,
       });
-      setTimeout(() => {
-        queryClient.setQueryDefaults([TEAM_DATA_KEY, projectId], {});
-      }, 30_000);
+      scheduleStaleReset(queryClient, projectId);
     },
     [queryClient],
   );
@@ -212,9 +224,7 @@ export function useRemovePendingInvitation() {
       queryClient.setQueryDefaults([TEAM_DATA_KEY, projectId], {
         staleTime: 30_000,
       });
-      setTimeout(() => {
-        queryClient.setQueryDefaults([TEAM_DATA_KEY, projectId], {});
-      }, 30_000);
+      scheduleStaleReset(queryClient, projectId);
     },
     [queryClient],
   );
