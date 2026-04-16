@@ -7,6 +7,7 @@ import {
   deleteFromB2,
 } from "@/lib/b2/client";
 import { getDriveProjectStorageCapBytes } from "@/lib/drive-project-storage-cap";
+import { loadAttachmentBytesFromSourceUrl } from "@/lib/load-attachment-source.server";
 
 interface RouteContext {
   params: Promise<{ projectId: string }>;
@@ -122,60 +123,28 @@ export async function POST(request: NextRequest, context: RouteContext) {
         ? `${prefix.trim()}${fileName}`
         : fileName;
 
-    // Fetch file via our chat proxy (validates URL & project access server-side).
-    // Forward the same auth the client used: apiFetch sends Bearer; cookie-only sessions need Cookie.
-    const origin = new URL(request.url).origin;
-    const proxyUrl = `${origin}/api/chat/proxy-attachment?url=${encodeURIComponent(sourceUrl)}&projectId=${encodeURIComponent(projectId)}`;
-    const cookieHeader = request.headers.get("cookie") ?? "";
-    const incomingAuth = request.headers.get("authorization");
-    const h = new Headers();
-    if (cookieHeader) h.set("cookie", cookieHeader);
-    if (incomingAuth?.startsWith("Bearer ")) h.set("authorization", incomingAuth);
-
-    let proxyRes: Response;
+    // Load bytes from B2 in-process (same behavior as /api/chat/proxy-attachment). Avoids
+    // server-side HTTP fetch to our own origin — that often fails in production (serverless,
+    // CloudFront, timeouts) and produced 502 "Could not load the attachment".
+    let buffer: Buffer;
+    let rawContentType: string;
     try {
-      proxyRes = await fetch(proxyUrl, {
-        method: "GET",
-        headers: h,
-        cache: "no-store",
-      });
-    } catch (fetchErr) {
-      console.error("[copy-from-url] proxy fetch failed:", fetchErr);
+      const loaded = await loadAttachmentBytesFromSourceUrl(sourceUrl);
+      buffer = loaded.buffer;
+      rawContentType = loaded.contentType;
+    } catch (loadErr) {
+      console.error("[copy-from-url] load attachment failed:", loadErr);
       return NextResponse.json(
-        {
-          error:
-            "Could not load the attachment. Check your connection and try again.",
-        },
+        { error: "Failed to fetch file" },
         { status: 502 },
       );
     }
 
-    if (!proxyRes.ok) {
-      const errText = await proxyRes.text();
-      let errJson: { error?: string } = {};
-      try {
-        errJson = JSON.parse(errText) as { error?: string };
-      } catch {
-        // use text as message
-      }
-      return NextResponse.json(
-        {
-          error:
-            errJson.error ||
-            (proxyRes.status === 401
-              ? "Unauthorized"
-              : proxyRes.status === 403
-                ? "Forbidden"
-                : "Failed to fetch file"),
-        },
-        { status: proxyRes.status >= 400 ? proxyRes.status : 502 }
-      );
-    }
-
-    const buffer = Buffer.from(await proxyRes.arrayBuffer());
     const contentType =
-      proxyRes.headers.get("content-type")?.split(";")[0]?.trim() ||
-      (mimeType && typeof mimeType === "string" ? mimeType : null) ||
+      (mimeType && typeof mimeType === "string"
+        ? mimeType.split(";")[0]?.trim()
+        : null) ||
+      rawContentType ||
       "application/octet-stream";
 
     const { data: storageData } = await serviceClient
