@@ -154,6 +154,8 @@ export function FreelancerOnboardingModal({
     const last = lastName.trim();
     if (!first || !last) return false;
     if (/\d/.test(first) || /\d/.test(last)) return false;
+    const phoneDigits = recipientPhone.replace(/^\+\d+\s*/, "").replace(/\D/g, "");
+    if (!phoneDigits) return false;
     return true;
   })();
 
