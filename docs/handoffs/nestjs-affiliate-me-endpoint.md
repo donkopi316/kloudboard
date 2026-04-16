@@ -59,12 +59,12 @@ Note: `commissions_total` is in **cents** (e.g. 38400 = $384.00).
 
 ### FirstPromoter API Fields Mapping
 
-From the FP promoter object:
+From the FP promoter object (v2-first, with v1-compatible fallbacks):
 - `referral_link` → `referral_link`
-- `visitors_count` → `clicks`
-- `leads_count` → `signups`
+- `clicks_count` (fallback: `visitors_count`) → `clicks`
+- `signups_count` (fallback: `leads_count`) → `signups`
 - `customers_count` → `customers`
-- Sum of commission amounts → `commissions_total` (or use reports endpoint)
+- `commissions_total` (fallbacks: `earnings_balance`, `earnings_total`) → `commissions_total`
 - `default_currency` → `currency`
 
 ---
@@ -142,3 +142,13 @@ Cache `GET /api/affiliate/me` for 5-10 minutes per user to avoid hitting FP rate
 - FP API unreachable → `GET /me` returns `{ "isPromoter": false }`, `POST /enroll` returns 500
 - FP API 401 → log error, check API key config
 - FP API 422 on create (already exists) → fetch existing promoter and return it
+
+## Implementation Notes
+
+- Use FirstPromoter v2 company endpoints for affiliate status:
+  - `GET https://v2.firstpromoter.com/api/v2/company/promoters?email={user_email}`
+  - `POST https://v2.firstpromoter.com/api/v2/company/promoters`
+- Required headers:
+  - `Authorization: Bearer {FIRSTPROMOTER_API_KEY}`
+  - `Account-ID: {FIRSTPROMOTER_ACCOUNT_ID}`
+- Payload shape can vary (e.g., `{ data: [...] }`, `{ promoters: [...] }`, or direct object), so parsing should support all common wrappers before mapping fields.
