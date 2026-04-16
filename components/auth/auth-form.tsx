@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import Link from "next/link";
 import { authCall, clearPendingRequests } from "@/lib/axios";
 import axios from "axios";
+import MailChecker from "mailchecker";
 import {
   setAccessToken,
   getAccessToken,
@@ -21,6 +22,7 @@ export function AuthForm() {
   const mode = searchParams?.get("mode");
   const [isSignUp, setIsSignUp] = useState(mode === "signup");
   const [email, setEmail] = useState("");
+  const [emailError, setEmailError] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loadingAction, setLoadingAction] = useState<"google" | "email" | null>(null);
@@ -48,6 +50,11 @@ export function AuthForm() {
   const handleContinue = (e: React.FormEvent) => {
     e.preventDefault();
     if (!email) return;
+    if (!MailChecker.isValid(email)) {
+      setEmailError("Please use a valid, non-disposable email address.");
+      return;
+    }
+    setEmailError("");
     if (!showPassword) {
       setShowPassword(true);
       setTimeout(() => passwordInputRef.current?.focus(), 50);
@@ -438,13 +445,21 @@ export function AuthForm() {
               type="email"
               placeholder="Email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (emailError) setEmailError("");
+              }}
               required
-              className={`h-12 text-[15px] rounded-xl px-4 focus-visible:ring-0 ${email
-                ? "bg-blue-50 border-blue-300 text-blue-700 focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                : "border-gray-200 focus-visible:bg-blue-50 focus-visible:border-blue-600"
+              className={`h-12 text-[15px] rounded-xl px-4 focus-visible:ring-0 ${emailError
+                ? "border-red-400 bg-red-50 focus-visible:border-red-500 focus-visible:bg-red-50"
+                : email
+                  ? "bg-blue-50 border-blue-300 text-blue-700 focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                  : "border-gray-200 focus-visible:bg-blue-50 focus-visible:border-blue-600"
                 }`}
             />
+            {emailError && (
+              <p className="text-sm text-red-500 mt-1">{emailError}</p>
+            )}
           </div>
 
           {showPassword && (
