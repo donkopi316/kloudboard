@@ -68,11 +68,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const updatePayload: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (body.is_completed !== undefined) {
       updatePayload.is_completed = !!body.is_completed;
-      updatePayload.completed_at = body.is_completed ? new Date().toISOString() : null;
-      updatePayload.completed_by = body.is_completed ? userId : null;
-    }
-    if (body.assigned_to !== undefined) {
-      updatePayload.assigned_to = body.assigned_to === null || body.assigned_to === "" ? null : body.assigned_to;
     }
     if (Object.keys(updatePayload).length <= 1) {
       return NextResponse.json({ error: "No valid fields to update" }, { status: 400 });
@@ -83,7 +78,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       .update(updatePayload)
       .eq("id", itemId)
       .eq("video_id", videoId)
-      .select("id, video_id, title, stage_name, is_header, order_index, is_completed, completed_at, completed_by, assigned_to, created_at, updated_at")
+      .select("id, video_id, title, stage_name, is_header, order_index, is_completed, created_at, updated_at")
       .single();
 
     if (error) {

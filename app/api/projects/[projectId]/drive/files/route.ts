@@ -272,7 +272,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       if (uploaderIds.length > 0) {
         const { data: users } = await serviceClient
           .from("users")
-          .select("id, full_name, email")
+          .select("id, full_name, email, avatar_url")
           .in("id", uploaderIds);
         userMap = new Map(
           (users || []).map(
@@ -433,7 +433,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     if (uploaderIds.length > 0) {
       const { data: users } = await serviceClient
         .from("users")
-        .select("id, full_name, email")
+        .select("id, full_name, email, avatar_url")
         .in("id", uploaderIds);
       userMap = new Map(
         (users || []).map((u: { id: string; full_name?: string | null; email?: string | null }) => [u.id, u])

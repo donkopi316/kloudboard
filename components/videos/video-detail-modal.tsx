@@ -730,6 +730,8 @@ export function VideoDetailModal({
         setVideo(prev => prev ? { ...prev, status: newStatus, kanban_stage_id: targetStageId ?? prev.kanban_stage_id } : null);
         handleVideoUpdated();
         toast({ title: "Status updated" });
+      } else {
+        toast({ title: "Failed to update status", variant: "destructive" });
       }
     } catch (error) {
       toast({ title: "Failed to update status", variant: "destructive" });
@@ -750,6 +752,8 @@ export function VideoDetailModal({
         handleVideoUpdated();
         setIsEditingDescription(false);
         toast({ title: "Description updated" });
+      } else {
+        toast({ title: "Failed to update description", variant: "destructive" });
       }
     } catch (error) {
       toast({ title: "Failed to update description", variant: "destructive" });
@@ -829,9 +833,11 @@ export function VideoDetailModal({
 
       if (response.ok) {
         handleVideoUpdated();
+      } else {
+        toast({ title: "Failed to assign checklist item", variant: "destructive" });
       }
     } catch (error) {
-      console.error("Error assigning checklist item:", error);
+      toast({ title: "Failed to assign checklist item", variant: "destructive" });
     }
   };
 
@@ -1132,14 +1138,11 @@ export function VideoDetailModal({
           title: "Success",
           description: "Financial record added",
         });
+      } else {
+        toast({ title: "Failed to add financial record", variant: "destructive" });
       }
     } catch (error) {
-      console.error("Error adding financial:", error);
-      toast({
-        title: "Error",
-        description: "Failed to add financial record",
-        variant: "destructive",
-      });
+      toast({ title: "Failed to add financial record", variant: "destructive" });
     }
   };
 
@@ -1192,14 +1195,11 @@ export function VideoDetailModal({
           title: "Success",
           description: "Financial record updated",
         });
+      } else {
+        toast({ title: "Failed to update financial record", variant: "destructive" });
       }
     } catch (error) {
-      console.error("Error updating financial:", error);
-      toast({
-        title: "Error",
-        description: "Failed to update financial record",
-        variant: "destructive",
-      });
+      toast({ title: "Failed to update financial record", variant: "destructive" });
     }
   };
 
@@ -1218,14 +1218,11 @@ export function VideoDetailModal({
           title: "Success",
           description: "Financial record deleted",
         });
+      } else {
+        toast({ title: "Failed to delete financial record", variant: "destructive" });
       }
     } catch (error) {
-      console.error("Error deleting financial:", error);
-      toast({
-        title: "Error",
-        description: "Failed to delete financial record",
-        variant: "destructive",
-      });
+      toast({ title: "Failed to delete financial record", variant: "destructive" });
     }
   };
 

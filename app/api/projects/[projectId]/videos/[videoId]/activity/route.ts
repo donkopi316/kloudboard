@@ -52,7 +52,7 @@ async function fetchActivityWithUsers(
 ) {
   const activityCols = "id, video_id, user_id, action_type, entity_type, entity_id, details, created_at";
   const { data: rows, error } = await db
-    .from("video_activity_logs")
+    .from("video_activity")
     .select(activityCols)
     .eq("video_id", videoId)
     .order("created_at", { ascending: false })

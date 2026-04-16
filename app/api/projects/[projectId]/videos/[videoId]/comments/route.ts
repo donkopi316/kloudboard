@@ -101,9 +101,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
         if (!fallback.error && fallback.data != null) {
           const rows = fallback.data;
           const userIds = [...new Set(rows.map((r: { user_id: string }) => r.user_id))];
-          let userMap: Record<string, { id: string; email?: string; full_name?: string }> = {};
+          let userMap: Record<string, { id: string; email?: string; full_name?: string; avatar_url?: string }> = {};
           if (userIds.length > 0) {
-            const { data: users } = await svc.from("users").select("id, email, full_name").in("id", userIds);
+            const { data: users } = await svc.from("users").select("id, email, full_name, avatar_url").in("id", userIds);
             if (users) for (const u of users) userMap[u.id] = u;
           }
           const comments = rows.map((r: Record<string, unknown>) => ({
@@ -116,7 +116,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
             created_at: r.created_at,
             updated_at: r.updated_at,
             user: userMap[r.user_id as string]
-              ? { id: r.user_id, email: userMap[r.user_id as string].email, full_name: userMap[r.user_id as string].full_name }
+              ? { id: r.user_id, email: userMap[r.user_id as string].email, full_name: userMap[r.user_id as string].full_name, avatar_url: userMap[r.user_id as string].avatar_url }
               : undefined,
           }));
           return NextResponse.json(comments);
@@ -138,8 +138,6 @@ export async function GET(request: NextRequest, context: RouteContext) {
       user_id: r.user_id,
       parent_id: (r as { parent_id?: string | null }).parent_id ?? null,
       content: r.content,
-      is_edited: r.is_edited ?? false,
-      edited_at: (r as { edited_at?: string | null }).edited_at ?? null,
       created_at: r.created_at,
       updated_at: r.updated_at,
       user: userMap[r.user_id as string]

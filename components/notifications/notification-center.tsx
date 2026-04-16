@@ -51,11 +51,13 @@ export function NotificationCenter({ onCountChange }: NotificationCenterProps) {
         setNotifications(prev =>
           prev.map(n => n.id === notificationId ? { ...n, read: true } : n)
         );
-        
+
         const unreadCount = notifications.filter(n => n.id !== notificationId && !n.read).length;
         onCountChange?.(unreadCount);
       }
-    } catch {}
+    } catch {
+      // Network error — notification stays unread, no user-facing impact
+    }
   };
 
   const markAllAsRead = async () => {

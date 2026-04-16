@@ -107,7 +107,7 @@ export async function GET(
     let checklist_items: Array<Record<string, unknown>> = [];
     const { data: checklistRows, error: checklistError } = await db
       .from("video_checklist_items")
-      .select("id, video_id, title, stage_name, is_header, order_index, is_completed, completed_at, completed_by, assigned_to, created_at, updated_at")
+      .select("id, video_id, title, stage_name, is_header, order_index, is_completed, created_at, updated_at")
       .eq("video_id", videoId)
       .order("order_index", { ascending: true });
     if (checklistError) {
@@ -121,9 +121,6 @@ export async function GET(
         is_header: row.is_header ?? false,
         order_index: row.order_index ?? 0,
         is_completed: row.is_completed ?? false,
-        completed_at: row.completed_at ?? undefined,
-        completed_by: row.completed_by ?? undefined,
-        assigned_to: row.assigned_to ?? undefined,
         created_at: row.created_at,
         updated_at: row.updated_at,
       }));

@@ -614,9 +614,11 @@ export function VideoMetadataSection({
           await fetchAssignedLabels();
           onUpdate();
         }
+      } else {
+        toast({ title: "Failed to remove label", variant: "destructive" });
       }
     } catch (error) {
-      console.log("Labels feature not available");
+      toast({ title: "Failed to remove label", variant: "destructive" });
     } finally {
       setPendingLabelId(null);
     }

@@ -99,7 +99,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         order_index,
         is_completed: false,
       })
-      .select("id, video_id, title, stage_name, is_header, order_index, is_completed, completed_at, completed_by, assigned_to, created_at, updated_at")
+      .select("id, video_id, title, stage_name, is_header, order_index, is_completed, created_at, updated_at")
       .single();
 
     if (error) {
