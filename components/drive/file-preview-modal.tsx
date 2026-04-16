@@ -170,7 +170,7 @@ export function FilePreviewModal({ file, open, onOpenChange, onDelete }: FilePre
   if (isAudio) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-md p-0 gap-0 border border-[#E5E7EB] rounded-2xl overflow-hidden">
+        <DialogContent className="max-w-md p-0 gap-0 border-[#E4E7EB] rounded-2xl overflow-hidden">
           <VisuallyHidden>
             <DialogTitle>{file.name}</DialogTitle>
           </VisuallyHidden>
@@ -236,7 +236,7 @@ export function FilePreviewModal({ file, open, onOpenChange, onDelete }: FilePre
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl h-[80vh] p-0 border border-[#E5E7EB] rounded-2xl overflow-hidden">
+      <DialogContent className="max-w-4xl h-[80vh] p-0 border-[#E4E7EB] rounded-2xl overflow-hidden">
         <VisuallyHidden>
           <DialogTitle>{file.name}</DialogTitle>
         </VisuallyHidden>

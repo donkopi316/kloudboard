@@ -202,7 +202,7 @@ export function ProjectSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px] bg-white border border-[#e2e5e9] rounded-2xl p-6">
+      <DialogContent className="sm:max-w-[480px] bg-white border-[#E4E7EB] rounded-2xl p-6">
         <DialogHeader>
           <DialogTitle className="text-xl font-semibold text-[#111827]">
             Project Settings

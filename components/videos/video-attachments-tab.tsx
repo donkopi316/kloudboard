@@ -412,7 +412,7 @@ function AttachmentCard({
 
       {/* AlertDialog portals above parent card Dialog (z-210); inline z-50 overlay sat behind the card */}
       <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <AlertDialogContent className="max-w-sm rounded-xl border-gray-200 p-5 shadow-xl sm:max-w-sm">
+        <AlertDialogContent className="max-w-sm rounded-2xl border-[#E4E7EB] p-5 sm:max-w-sm">
           <AlertDialogHeader className="space-y-2 text-left">
             <AlertDialogTitle className="text-[15px] font-semibold text-gray-900">
               Delete attachment?

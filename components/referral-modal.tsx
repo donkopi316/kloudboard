@@ -39,7 +39,7 @@ export function ReferralModal({ redirectToSignup = false }: ReferralModalProps) 
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="p-0 gap-0 max-w-sm overflow-hidden bg-white border-gray-200 shadow-2xl rounded-2xl [&>button]:hidden">
+      <DialogContent className="p-0 gap-0 max-w-sm overflow-hidden bg-white border-[#E4E7EB] rounded-2xl [&>button]:hidden">
         <DialogTitle className="sr-only">Referral discount</DialogTitle>
         <DialogDescription className="sr-only">You have been referred and get 20% off</DialogDescription>
 

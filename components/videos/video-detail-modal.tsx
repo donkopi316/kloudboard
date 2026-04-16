@@ -1295,7 +1295,7 @@ export function VideoDetailModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[880px] max-h-[85vh] overflow-hidden p-0 gap-0 border-gray-200 rounded-xl shadow-xl [&>button.absolute]:hidden">
+      <DialogContent className="sm:max-w-[880px] max-h-[85vh] overflow-hidden p-0 gap-0 border-[#E4E7EB] rounded-2xl [&>button.absolute]:hidden">
         <DialogHeader className="sr-only">
           <DialogTitle>{video?.title || "Loading card..."}</DialogTitle>
           <DialogDescription>Video detail modal</DialogDescription>
@@ -1923,7 +1923,7 @@ export function VideoDetailModal({
           if (!next) setPendingChecklistDelete(null);
         }}
       >
-        <AlertDialogContent className="sm:max-w-[400px] p-0 gap-0 border-gray-200 rounded-xl shadow-xl">
+        <AlertDialogContent className="sm:max-w-[400px] p-0 gap-0 border-[#E4E7EB] rounded-2xl">
           <AlertDialogHeader className="px-5 pt-5 pb-0">
             <AlertDialogTitle className="text-base font-semibold text-gray-900">Delete checklist</AlertDialogTitle>
             <AlertDialogDescription className="text-sm text-gray-500 mt-1">
