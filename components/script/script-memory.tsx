@@ -82,7 +82,7 @@ export function ScriptMemory({ projectId }: ScriptMemoryProps) {
   const handleApprovePending = async (id: string) => {
     setProcessingId(id);
     try {
-      const response = await apiFetch('/api/pending-memories', {
+      const response = await apiFetch('/api/memory/pending/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ memoryId: id, action: 'approve' }),
@@ -110,7 +110,7 @@ export function ScriptMemory({ projectId }: ScriptMemoryProps) {
   const handleRejectPending = async (id: string) => {
     setProcessingId(id);
     try {
-      const response = await apiFetch('/api/pending-memories', {
+      const response = await apiFetch('/api/memory/pending/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ memoryId: id, action: 'reject' }),
@@ -138,7 +138,7 @@ export function ScriptMemory({ projectId }: ScriptMemoryProps) {
     if (pendingMemories.length === 0) return;
 
     try {
-      const response = await apiFetch('/api/approve-all-memories', {
+      const response = await apiFetch('/api/memory/pending/approve-all', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ projectId }),

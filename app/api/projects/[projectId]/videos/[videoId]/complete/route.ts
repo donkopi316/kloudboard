@@ -167,7 +167,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           freelancer_name: userRecord?.full_name ?? null,
           amount,
           currency: "USD",
-          rate_source: "manual",
+          rate_source: "override",
           payment_profile_id: null,
           status: "pending_approval",
           needs_rate: false,
