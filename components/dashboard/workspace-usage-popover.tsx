@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { createProCheckout, createStorageCheckout, createTokenPurchase } from "@/lib/stripe/checkout";
 import { useToast } from "@/hooks/use-toast";
+import { IS_BETA } from "@/lib/pricing";
 
 export interface StorageAddon {
   tier: string;
@@ -267,6 +268,13 @@ export function WorkspaceUsagePopover({ usage, workspaceId }: WorkspaceUsagePopo
         title: "No workspace selected",
         description: "Open a workspace before upgrading.",
         variant: "destructive",
+      });
+      return;
+    }
+    if (IS_BETA) {
+      toast({
+        title: "Free during Beta",
+        description: "All Pro features are unlocked for everyone during open beta.",
       });
       return;
     }
