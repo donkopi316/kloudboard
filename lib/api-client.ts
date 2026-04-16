@@ -72,6 +72,11 @@ function isNextApiPath(path: string, init?: RequestInit): boolean {
   const isDriveCopyFromUrl =
     method === "POST" &&
     /^\/api\/projects\/[^/]+\/drive\/copy-from-url\/?$/.test(normalized);
+  const isVideoAttachmentFromUrl =
+    method === "POST" &&
+    /^\/api\/projects\/[^/]+\/videos\/[^/]+\/attachments\/from-url\/?$/.test(
+      normalized,
+    );
   return (
     normalized.includes("/member-permissions") ||
     // Project templates (legacy Next.js routes)
@@ -83,6 +88,7 @@ function isNextApiPath(path: string, init?: RequestInit): boolean {
     isVideoAttachmentFile ||
     isInvitations ||
     isDriveCopyFromUrl ||
+    isVideoAttachmentFromUrl ||
     normalized === "/api/notifications/self"
   );
 }
