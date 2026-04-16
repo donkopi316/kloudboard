@@ -158,7 +158,7 @@ function uiRoleTierToApi(tier: RoleTier): 'admin' | 'freelancer' | 'guest' {
   return 'admin';
 }
 
-function formatDate(dateString: string) {
+function formatDate(dateString: string | null | undefined) {
   if (!dateString) return "";
   const d = new Date(dateString);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", {
@@ -822,7 +822,7 @@ export function MemberEditDialog({
             <div className="flex-1">
               <h2 className="text-lg font-semibold text-gray-900">{member ? getDisplayName(member) : ""}</h2>
               <p className="text-sm text-gray-500">
-                Joined {member?.joined_at ? formatDate(member.joined_at) : ""}
+                Joined {formatDate(member?.joined_at ?? member?.created_at) || ""}
               </p>
             </div>
           </div>

@@ -21,9 +21,11 @@ export interface ProjectMember {
   full_name?: string | null;
   avatar_url?: string | null;
   is_owner: boolean;
-  joined_at: string;
-  created_at: string;
-  updated_at: string;
+  /** When the user became a member (from project_members.created_at). */
+  joined_at?: string | null;
+  /** Legacy / API fallback; prefer joined_at when present. */
+  created_at?: string | null;
+  updated_at?: string | null;
 
   can_view_economy?: boolean;
   can_view_wallet?: boolean;

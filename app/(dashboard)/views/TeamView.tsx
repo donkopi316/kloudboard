@@ -121,12 +121,16 @@ export default function TeamPage() {
     return getUserInitials(getDisplayName(member));
   }
 
-  function formatDate(dateString: string) {
-    return new Date(dateString).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
+  function formatDate(dateString: string | null | undefined) {
+    if (!dateString) return "";
+    const d = new Date(dateString);
+    return Number.isNaN(d.getTime())
+      ? ""
+      : d.toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        });
   }
 
   function getExpiresIn(expiresAt: string) {
@@ -257,7 +261,7 @@ export default function TeamPage() {
                             }).label}
                           </Badge>
                           <span>•</span>
-                          <span>Joined {formatDate(member.joined_at)}</span>
+                          <span>Joined {formatDate(member.joined_at ?? member.created_at)}</span>
                         </div>
                       </div>
                     </div>

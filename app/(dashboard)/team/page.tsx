@@ -437,7 +437,7 @@ export default function TeamPage() {
 
                       {/* Joined */}
                       <span className="text-[12px] text-gray-400 hidden md:block">
-                        {formatDate(member.joined_at) || "—"}
+                        {formatDate(member.joined_at ?? member.created_at) || "—"}
                       </span>
 
                       {/* Actions */}
