@@ -7,7 +7,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { apiFetch, getBackendUrl } from "@/lib/api-client";
+import { apiFetch, nestHttpErrorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
@@ -20,6 +20,15 @@ import {
 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
 import { cn } from "@/lib/utils";
+
+function absoluteFileUrlForBackend(url: string): string {
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  const path = url.startsWith("/") ? url : `/${url}`;
+  if (typeof window !== "undefined") {
+    return `${window.location.origin}${path}`;
+  }
+  return path;
+}
 
 interface VideoCard {
   id: string;
@@ -91,10 +100,7 @@ export function AddToBoardModal({
     setSaving(true);
     setSelectedVideo(videoId);
     try {
-      const fileUrl =
-        attachment.url.startsWith("http://") || attachment.url.startsWith("https://")
-          ? attachment.url
-          : `${getBackendUrl()}${attachment.url.startsWith("/") ? "" : "/"}${attachment.url}`;
+      const fileUrl = absoluteFileUrlForBackend(attachment.url);
 
       const response = await apiFetch(
         `/api/projects/${projectId}/videos/${videoId}/attachments/from-url`,
@@ -111,9 +117,12 @@ export function AddToBoardModal({
 
       if (!response.ok) {
         const errBody = await response.json().catch(() => ({}));
+        const errStr = (errBody as { error?: unknown })?.error;
         const message =
-          errBody?.message || errBody?.error || "Failed to add attachment";
-        throw new Error(typeof message === "string" ? message : "Failed to add attachment");
+          nestHttpErrorMessage(errBody) ||
+          (typeof errStr === "string" ? errStr : "") ||
+          "Failed to add attachment";
+        throw new Error(message);
       }
 
       const selectedVideoData = videos.find((v) => v.id === videoId);
