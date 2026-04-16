@@ -258,6 +258,11 @@ export function FreelancerOnboardingModal({
 
   const handleRecipientSubmit = useCallback(async () => {
     setBankError(null);
+    const nationalDigitsCheck = recipientPhone.replace(/^\+\d+\s*/, "").replace(/\D/g, "");
+    if (!nationalDigitsCheck) {
+      setBankError("Phone number is required");
+      return;
+    }
     setBankSubmitting(true);
     try {
       const res = await apiFetch("/api/onboarding/dots-recipient", {
