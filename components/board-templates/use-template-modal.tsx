@@ -55,7 +55,7 @@ export function UseTemplateModal({
         onOpenChange(false);
         // Select the new board so the board page shows it when we navigate
         localStorage.setItem(`selectedBoardId_${projectId}`, result.id);
-        router.push(`/dashboard/board?board=${encodeURIComponent(result.id)}`);
+        router.push(`/board?board=${encodeURIComponent(result.id)}`);
       } else {
         toast({
           title: "Error",
