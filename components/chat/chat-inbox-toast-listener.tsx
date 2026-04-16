@@ -60,7 +60,7 @@ async function getSenderDisplayName(
           const supabase = createClient();
           const { data: { session } } = await supabase.auth.getSession();
           const token = session?.access_token;
-          const res = await fetch(`${baseUrl.replace(/\/$/, "")}/projects/${projectId}/team-with-names`, {
+          const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/projects/${projectId}/team-with-names`, {
             headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json" },
           });
           if (res.ok) {

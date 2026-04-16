@@ -362,9 +362,6 @@ export function BoardDashboard({
                         onClick={() => {
                           if (item.videoId && item.boardId) {
                             onSelectBoard(item.boardId);
-                            // Navigate to board with card open via URL param
-                            window.history.replaceState(null, "", `/board?video=${item.videoId}&board=${item.boardId}`);
-                            window.location.href = `/board?video=${item.videoId}&board=${item.boardId}`;
                           } else if (item.boardId) {
                             onSelectBoard(item.boardId);
                           }

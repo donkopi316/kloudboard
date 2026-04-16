@@ -166,7 +166,7 @@ export function SaveAsTemplateModal({
       }
       if (labelsRes.ok) {
         const data = await labelsRes.json();
-        labelCount = (data.labels || []).length;
+        labelCount = (Array.isArray(data) ? data : data.labels || []).length;
       }
 
       setStats({ stageCount, labelCount, cardCount, checklistItemCount });

@@ -24,6 +24,7 @@ interface ManageColumnsModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
+  boardId?: string;
   onSuccess: () => void;
 }
 
@@ -31,6 +32,7 @@ export function ManageColumnsModal({
   open,
   onOpenChange,
   projectId,
+  boardId,
   onSuccess,
 }: ManageColumnsModalProps) {
   const supabase = createClient();
@@ -61,7 +63,10 @@ export function ManageColumnsModal({
   const fetchStages = async () => {
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await apiFetch(`/api/projects/${projectId}/stages`, {
+      const stagesUrl = boardId
+        ? `/api/projects/${projectId}/stages?board_id=${encodeURIComponent(boardId)}`
+        : `/api/projects/${projectId}/stages`;
+      const res = await apiFetch(stagesUrl, {
         credentials: "include",
         cache: "no-store",
         headers: authHeaders,
@@ -95,6 +100,7 @@ export function ManageColumnsModal({
         body: JSON.stringify({
           name: newStageName.trim(),
           color: newStageColor,
+          ...(boardId ? { board_id: boardId } : {}),
         }),
       });
 

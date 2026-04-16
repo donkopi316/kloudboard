@@ -275,7 +275,7 @@ export function VideoMetadataSection({
       const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/labels`, { credentials: "include" });
       if (response.ok) {
         const data = await response.json();
-        setAssignedLabels(Array.isArray(data?.labels) ? data.labels : []);
+        setAssignedLabels(Array.isArray(data) ? data : Array.isArray(data?.labels) ? data.labels : []);
       } else {
         setAssignedLabels([]);
       }
@@ -530,7 +530,7 @@ export function VideoMetadataSection({
       const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/labels`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ labelId }),
+        body: JSON.stringify({ label_id: labelId }),
         credentials: "include",
       });
 

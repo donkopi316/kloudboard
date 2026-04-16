@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Loader2, RefreshCw, Calendar, AlertCircle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDistanceToNow, format } from "date-fns";
+import { apiFetch } from "@/lib/api-client";
 
 interface UpcomingPayout {
   memberId: string;
@@ -71,23 +72,8 @@ export function UpcomingPayouts({
       setLoading(true);
       setError(null);
 
-      const baseUrl =
-        process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const response = await fetch(
-        `${baseUrl}/projects/${projectId}/economy/generate-recurring?days=30`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-        },
+      const response = await apiFetch(
+        `/api/projects/${projectId}/economy/generate-recurring?days=30`,
       );
 
       if (response.status === 404) {
@@ -115,24 +101,9 @@ export function UpcomingPayouts({
     try {
       setGenerating(true);
 
-      const baseUrl =
-        process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const response = await fetch(
-        `${baseUrl}/projects/${projectId}/economy/generate-recurring`,
-        {
-          method: "POST",
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-        },
+      const response = await apiFetch(
+        `/api/projects/${projectId}/economy/generate-recurring`,
+        { method: "POST" },
       );
 
       if (response.ok) {

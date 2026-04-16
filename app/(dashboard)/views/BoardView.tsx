@@ -347,6 +347,7 @@ export default function BoardPage() {
         open={manageColumnsOpen}
         onOpenChange={setManageColumnsOpen}
         projectId={projectId}
+        boardId={boardId || undefined}
         onSuccess={refreshStagesOnly}
       />
 

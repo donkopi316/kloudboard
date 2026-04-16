@@ -53,7 +53,7 @@ export function RenameProjectDialog({
     setLoading(true);
     try {
       const res = await apiFetch(`/api/projects/${projectId}`, {
-        method: "PATCH",
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: newName.trim() }),
       });

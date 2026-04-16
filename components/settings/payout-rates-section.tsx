@@ -108,7 +108,7 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
         const membersWithConfigs = await Promise.all(
           teamMembers.map(async (member: TeamMember) => {
             try {
-              const configRes = await fetch(
+              const configRes = await apiFetch(
                 `/api/projects/${projectId}/team/${member.id}/payout-config`
               );
               if (configRes.ok) {
@@ -146,7 +146,7 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
 
     setSaving(true);
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/team/${editingMember.id}/payout-config`,
         {
           method: 'PUT',

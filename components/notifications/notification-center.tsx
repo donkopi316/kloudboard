@@ -41,10 +41,8 @@ export function NotificationCenter({ onCountChange }: NotificationCenterProps) {
 
   const markAsRead = async (notificationId: string) => {
     try {
-      const response = await apiFetch('/api/notifications/mark-read', {
+      const response = await apiFetch(`/api/notifications/${notificationId}/mark-read`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notificationId }),
       });
 
       if (response.ok) {

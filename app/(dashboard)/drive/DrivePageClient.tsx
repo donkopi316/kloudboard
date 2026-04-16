@@ -202,13 +202,23 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
       setFiles((prev) => prev.filter((f) => !ids.has(f.id)));
       setSelectedItems(new Set());
       try {
-        await Promise.all(
+        const results = await Promise.all(
           fileIds.map((id) =>
             apiFetch(`/api/projects/${pid}/drive/files/${id}`, {
               method: "DELETE",
             })
           )
         );
+        const failed = results.filter((r) => !r.ok);
+        if (failed.length > 0) {
+          fetchFiles();
+          toast({
+            title: "Error",
+            description: `Failed to delete ${failed.length} of ${fileIds.length} file(s)`,
+            variant: "destructive",
+          });
+          return;
+        }
         toast({
           title: "Deleted",
           description: `${fileIds.length} item(s) deleted`,

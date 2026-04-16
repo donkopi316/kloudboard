@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { createClient } from "@/lib/supabase/client";
+import { apiFetch } from "@/lib/api-client";
 import { Loader2, Smile } from "lucide-react";
 import { uploadBoardImage } from "@/lib/supabase/upload-board-image";
 import { EmojiStyle, Categories } from "emoji-picker-react";
@@ -38,7 +38,6 @@ export function CreateBoardModal({
   projectId,
   onSuccess,
 }: CreateBoardModalProps) {
-  const supabase = createClient();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(false);
@@ -48,17 +47,6 @@ export function CreateBoardModal({
   const [uploadingImage, setUploadingImage] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const { toast } = useToast();
-
-  const getAuthHeaders = async (): Promise<Record<string, string>> => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    const accessToken = session?.access_token;
-    if (!accessToken) return {};
-
-    return { Authorization: `Bearer ${accessToken}` };
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,12 +62,9 @@ export function CreateBoardModal({
 
     setLoading(true);
     try {
-      const authHeaders = await getAuthHeaders();
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-
-      const res = await fetch(`${baseUrl}/projects/${projectId}/boards`, {
+      const res = await apiFetch(`/api/projects/${projectId}/boards`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
           description: description.trim() || undefined,

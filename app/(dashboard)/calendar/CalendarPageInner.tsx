@@ -552,26 +552,8 @@ function CalendarPageContent() {
     try {
       const eventId =
         selectedEvent.id || selectedEvent.uniqueKey?.replace("reminder-", "");
-      let baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
-      baseUrl = baseUrl.replace(/\/api\/?$/, "");
-      const supabase = createClient();
-
-      let token: string | undefined;
-      try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        token = session?.access_token;
-      } catch (authError) {
-        console.warn("Auth session error in handleDeleteSelectedEvent:", authError);
-      }
-
-      const response = await fetch(`${baseUrl}/api/events/${eventId}`, {
+      const response = await apiFetch(`/api/events/${eventId}`, {
         method: "DELETE",
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          "Content-Type": "application/json",
-        },
       });
 
       if (response.ok) {

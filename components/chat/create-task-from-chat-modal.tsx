@@ -162,37 +162,42 @@ export function CreateTaskFromChatModal({
         if (payload.googleError) {
           googleSyncError = payload.googleError as string;
         }
+
+        onTaskCreated(
+          data.title,
+          data.deadline || undefined,
+          assignee
+            ? {
+              id: assignee.user_id,
+              name: assignee.full_name || assignee.email?.split("@")[0] || "User",
+              avatar: assignee.avatar_url,
+            }
+            : undefined,
+        );
+
+        if (googleSyncError) {
+          toast({
+            title: "Task created (partial sync)",
+            description: `"${data.title}" was created in kloudboard, but Google Tasks sync failed: ${googleSyncError}`,
+            variant: "destructive",
+          });
+        } else {
+          toast({
+            title: "Task created",
+            description: `"${data.title}" has been added to your tasks and Google Tasks`,
+          });
+        }
+
+        form.reset();
+        onOpenChange(false);
       } else {
-        googleSyncError = "Failed to sync task to Google Tasks";
-      }
-
-      onTaskCreated(
-        data.title,
-        data.deadline || undefined,
-        assignee
-          ? {
-            id: assignee.user_id,
-            name: assignee.full_name || assignee.email?.split("@")[0] || "User",
-            avatar: assignee.avatar_url,
-          }
-          : undefined,
-      );
-
-      if (googleSyncError) {
+        const errorData = await res.json().catch(() => ({}));
         toast({
-          title: "Task created (partial sync)",
-          description: `${data.title}" was created in kloudboard, but Google Tasks sync failed: ${googleSyncError}`,
+          title: "Failed to create task",
+          description: errorData.error || "Please try again",
           variant: "destructive",
         });
-      } else {
-        toast({
-          title: "Task created",
-          description: `"${data.title}" has been added to your tasks and Google Tasks`,
-        });
       }
-
-      form.reset();
-      onOpenChange(false);
     } catch (err) {
       console.error("[CreateTaskFromChatModal] tasks/from-chat error", err);
       googleSyncError = "Failed to sync task to Google Tasks";
