@@ -254,7 +254,7 @@ export function EconomyChart({
             {chartType === "area" ? (
               <AreaChart
                 data={chartData}
-                margin={{ top: 10, right: 28, left: -10, bottom: 12 }}
+                margin={{ top: 10, right: 28, left: 12, bottom: 12 }}
               >
                 <defs>
                   <linearGradient id="incomeGradient" x1="0" y1="0" x2="0" y2="1">
@@ -280,7 +280,8 @@ export function EconomyChart({
                   tick={{ fontSize: 11, fill: "#a1a1aa" }}
                   tickLine={false}
                   axisLine={false}
-                  dx={-10}
+                  width={72}
+                  tickMargin={8}
                 />
                 <Tooltip content={<CustomTooltip />} />
                 <Area
@@ -303,7 +304,7 @@ export function EconomyChart({
             ) : (
               <BarChart
                 data={chartData}
-                margin={{ top: 10, right: 28, left: -10, bottom: 12 }}
+                margin={{ top: 10, right: 28, left: 12, bottom: 12 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" vertical={false} />
                 <XAxis
@@ -319,7 +320,8 @@ export function EconomyChart({
                   tick={{ fontSize: 11, fill: "#a1a1aa" }}
                   tickLine={false}
                   axisLine={false}
-                  dx={-10}
+                  width={72}
+                  tickMargin={8}
                 />
                 <Tooltip content={<CustomTooltip />} />
                 <Bar
