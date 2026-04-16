@@ -1592,6 +1592,7 @@ div[data-state="open"][role="listbox"] [role="option"] {
   display: none;
 }
 
+
 /* Mobile scroll safety: ensure scrollable regions clear mobile browser chrome + home indicator */
 @media (max-width: 767px) {
   [data-mobile-scroll],

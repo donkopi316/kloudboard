@@ -457,6 +457,13 @@ export function VideoCommentsTab({
         await fetchComments();
         toast({ title: "Comment added" });
         if (onChange) onChange();
+      } else {
+        const err = await response.json().catch(() => ({}));
+        toast({
+          title: "Failed to add comment",
+          description: typeof (err as { error?: string }).error === "string" ? (err as { error: string }).error : undefined,
+          variant: "destructive",
+        });
       }
     } catch (error) {
       toast({ title: "Failed to add comment", variant: "destructive" });
@@ -503,6 +510,13 @@ export function VideoCommentsTab({
         }
         toast({ title: "Comment updated" });
         if (onChange) onChange();
+      } else {
+        const err = await response.json().catch(() => ({}));
+        toast({
+          title: "Failed to update comment",
+          description: typeof (err as { error?: string }).error === "string" ? (err as { error: string }).error : undefined,
+          variant: "destructive",
+        });
       }
     } catch (error) {
       toast({ title: "Failed to update comment", variant: "destructive" });
@@ -528,6 +542,8 @@ export function VideoCommentsTab({
         }
         toast({ title: "Comment deleted" });
         if (onChange) onChange();
+      } else {
+        toast({ title: "Failed to delete comment", variant: "destructive" });
       }
     } catch (error) {
       toast({ title: "Failed to delete comment", variant: "destructive" });

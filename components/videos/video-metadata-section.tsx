@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useLayoutEffect } from "react";
 
 import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
@@ -131,6 +131,17 @@ export function VideoMetadataSection({
 }: VideoMetadataSectionProps) {
   const [labels, setLabels] = useState<VideoLabel[] | null>(null);
   const [isLabelsPopoverOpen, setIsLabelsPopoverOpen] = useState(false);
+  const labelsTriggerRef = useRef<HTMLButtonElement>(null);
+  const [labelsPortalContainer, setLabelsPortalContainer] = useState<HTMLElement | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    if (!isLabelsPopoverOpen) {
+      setLabelsPortalContainer(undefined);
+      return;
+    }
+    const dialog = labelsTriggerRef.current?.closest('[role="dialog"]');
+    setLabelsPortalContainer(dialog instanceof HTMLElement ? dialog : undefined);
+  }, [isLabelsPopoverOpen]);
   const [assignedLabels, setAssignedLabels] = useState<any[] | null>(initialAssignedLabels ?? null);
   const [assignees, setAssignees] = useState<VideoAssignee[] | null>(initialAssignees ?? null);
   const [teamMembers, setTeamMembers] = useState<any[] | null>(initialTeamMembers ?? null);
@@ -967,6 +978,7 @@ export function VideoMetadataSection({
         <Popover open={isLabelsPopoverOpen} onOpenChange={setIsLabelsPopoverOpen}>
           <PopoverTrigger asChild>
             <Button
+              ref={labelsTriggerRef}
               variant="outline"
               size="sm"
               className="h-8 border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300"
@@ -975,9 +987,10 @@ export function VideoMetadataSection({
               Labels
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-80 p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white" align="start">
+          <PopoverContent className="w-80 p-0 rounded-xl border border-[#E4E7EB] shadow-lg bg-white" align="start" container={labelsPortalContainer} onWheel={(e) => e.stopPropagation()}>
             <div
-              className="p-2 space-y-0.5 max-h-52 overflow-y-auto"
+              className="p-2 space-y-0.5"
+              style={{ maxHeight: 256, overflowY: "auto" }}
               role="listbox"
               aria-label="Labels for this card"
               aria-multiselectable="true"

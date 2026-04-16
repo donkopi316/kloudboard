@@ -82,7 +82,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
 
     const commentCols =
-      "id, video_id, user_id, parent_id, content, is_edited, edited_at, created_at, updated_at";
+      "id, video_id, user_id, parent_id, content, created_at, updated_at";
     const { data: rows, error } = await db
       .from("video_comments")
       .select(commentCols)
@@ -112,8 +112,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
             user_id: r.user_id,
             parent_id: (r as { parent_id?: string | null }).parent_id ?? null,
             content: r.content,
-            is_edited: r.is_edited ?? false,
-            edited_at: (r as { edited_at?: string | null }).edited_at ?? null,
+            is_edited: false,
             created_at: r.created_at,
             updated_at: r.updated_at,
             user: userMap[r.user_id as string]
@@ -128,9 +127,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
 
     const userIds = [...new Set((rows ?? []).map((r: { user_id: string }) => r.user_id))];
-    let userMap: Record<string, { id: string; email?: string; full_name?: string }> = {};
+    let userMap: Record<string, { id: string; email?: string; full_name?: string; avatar_url?: string }> = {};
     if (userIds.length > 0) {
-      const { data: users } = await db.from("users").select("id, email, full_name").in("id", userIds);
+      const { data: users } = await db.from("users").select("id, email, full_name, avatar_url").in("id", userIds);
       if (users) for (const u of users) userMap[u.id] = u;
     }
     const comments = (rows ?? []).map((r: Record<string, unknown>) => ({
@@ -144,7 +143,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       created_at: r.created_at,
       updated_at: r.updated_at,
       user: userMap[r.user_id as string]
-        ? { id: r.user_id, email: userMap[r.user_id as string].email, full_name: userMap[r.user_id as string].full_name }
+        ? { id: r.user_id, email: userMap[r.user_id as string].email, full_name: userMap[r.user_id as string].full_name, avatar_url: userMap[r.user_id as string].avatar_url }
         : undefined,
     }));
     return NextResponse.json(comments);
@@ -201,15 +200,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
       video_id: videoId,
       user_id: auth.user.id,
       content,
-      is_edited: false,
       parent_id: parentId,
     };
     const selectCols =
-      "id, video_id, user_id, parent_id, content, is_edited, edited_at, created_at, updated_at";
+      "id, video_id, user_id, parent_id, content, created_at, updated_at";
     const user = auth.user;
+    // Look up avatar from users table for the response
+    let avatarUrl: string | undefined;
+    const lookupDb = svcForRead ?? supabase;
+    const { data: userRow } = await lookupDb.from("users").select("avatar_url").eq("id", user.id).maybeSingle();
+    if (userRow) avatarUrl = (userRow as { avatar_url?: string }).avatar_url ?? undefined;
     const makePayload = (comment: Record<string, unknown>) => ({
       ...comment,
-      user: { id: user.id, email: user.email, full_name: user.user_metadata?.full_name },
+      user: { id: user.id, email: user.email, full_name: user.user_metadata?.full_name, avatar_url: avatarUrl },
     });
 
     // 1) Try service client first (no RLS when key is set)
