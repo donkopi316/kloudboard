@@ -92,10 +92,13 @@ export async function middleware(request: NextRequest) {
 
   // --- App host (app.kloudboard.com, app.localhost, internal hosts) ---
 
-  // Dashboard sub-routes: refresh session (keeps tokens alive) but don't
-  // redirect — client-side AuthProvider handles unauthenticated state.
+  // Dashboard sub-routes: skip middleware session refresh entirely.
+  // The client-side AuthProvider + onAuthStateChange listener handle
+  // token refresh and auth state. Running updateSession() here added
+  // 200-500ms of blocking overhead on every navigation for no benefit
+  // (the backend auth guard validates JWTs independently).
   if (isDashboardFastPath(pathname)) {
-    return updateSession(request);
+    return NextResponse.next();
   }
 
   if (pathname === "/") {

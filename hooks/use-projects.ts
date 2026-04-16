@@ -32,9 +32,15 @@ export function useProjectsQuery(
   initialData?: Project[] | null
 ) {
   return useQuery({
-    queryKey: ["projects", userId ?? "anonymous"],
+    // Stable key: the backend resolves the user from the JWT, not from
+    // the query key.  Using a fixed key lets us start fetching projects
+    // immediately (in parallel with /auth/get-me) instead of waiting for
+    // the userId to arrive first.
+    queryKey: ["projects"],
     queryFn: fetchProjects,
-    enabled: Boolean(userId),
+    // Fire immediately — apiFetch will attach the Supabase token from cookies.
+    // No need to wait for the auth context to resolve first.
+    enabled: true,
     staleTime: 2 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     initialData: initialData ?? undefined,

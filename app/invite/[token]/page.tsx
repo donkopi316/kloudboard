@@ -107,7 +107,7 @@ export default function InvitationPage({ params }: PageProps) {
             }
             const uid = auth?.user?.id;
             if (uid) {
-              void queryClient.invalidateQueries({ queryKey: ["projects", uid] });
+              void queryClient.invalidateQueries({ queryKey: ["projects"] });
             } else {
               void queryClient.invalidateQueries({ queryKey: ["projects"] });
             }
@@ -259,7 +259,7 @@ export default function InvitationPage({ params }: PageProps) {
         }
         const uid = auth?.user?.id;
         if (uid) {
-          void queryClient.invalidateQueries({ queryKey: ["projects", uid] });
+          void queryClient.invalidateQueries({ queryKey: ["projects"] });
         } else {
           void queryClient.invalidateQueries({ queryKey: ["projects"] });
         }

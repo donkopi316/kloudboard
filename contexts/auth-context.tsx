@@ -130,9 +130,6 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
   }, []);
 
   useEffect(() => {
-    // When we already have a user from the server, skip the initial refresh to avoid
-    // an extra /auth/get-me round-trip on the client. Consumers can still call
-    // refreshUser() manually if they need to re-validate.
     if (initialUser) {
       setLoading(false);
       return;
@@ -141,7 +138,26 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     let cancelled = false;
     (async () => {
       try {
+        // Fast path: read the Supabase session from local storage (no network).
+        // This gives us a user object instantly so we can unblock rendering,
+        // then refine with the authoritative backend response afterwards.
+        const supabase = createClient();
+        if (supabase) {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session?.user && !cancelled) {
+            setUser(session.user);
+            setLoading(false);
+            if (session.access_token) {
+              setAccessToken(session.access_token);
+            }
+          }
+        }
+
+        // Full refresh in background — updates user with backend data
+        // (permissions, metadata, etc.) but the UI is already interactive.
         await refreshUser();
+      } catch {
+        // refreshUser handles its own errors
       } finally {
         if (!cancelled) setLoading(false);
       }
