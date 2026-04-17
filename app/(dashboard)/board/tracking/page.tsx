@@ -13,6 +13,7 @@ import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import { TrackingView } from "@/components/board-tracking/tracking-view";
 import { Skeleton } from "@/components/ui/skeleton";
+import { buildBoardVideoUrl } from "@/lib/navigation/board-links";
 
 function TrackingPageContent() {
   const { user, loading: authLoading } = useAuth();
@@ -103,7 +104,7 @@ function TrackingPageContent() {
             projectId={projectId!}
             boardId={boardId}
             onCardClick={(videoId) => {
-              window.location.href = `/board?video=${videoId}&board=${boardId}`;
+              window.location.href = buildBoardVideoUrl(videoId, boardId);
             }}
           />
         ) : (

@@ -41,6 +41,7 @@ import { isSameDay, parseISO, format, startOfMinute, isEqual } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth-context";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
+import { buildBoardVideoUrl } from "@/lib/navigation/board-links";
 import {
   useCalendarData,
   useInvalidateCalendar,
@@ -469,7 +470,7 @@ function CalendarPageContent() {
 
   const handleEventClick = (event: any) => {
     if (event.type === "video") {
-      router.push(`/board?video=${event.id}`);
+      router.push(buildBoardVideoUrl(event.id));
       return;
     }
 

@@ -5,6 +5,7 @@ import { useEconomyData } from "@/hooks/use-economy-data";
 import { FreelancerEconomyDashboard } from "./freelancer-economy-dashboard";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { useAuth } from "@/contexts/auth-context";
+import { buildBoardVideoUrl } from "@/lib/navigation/board-links";
 
 interface EconomyFreelancerViewProps {
   projectId: string;
@@ -26,7 +27,7 @@ export function EconomyFreelancerView({ projectId, can, highlightPayoutLineId }:
       walletPayoutLines={walletPayoutLines}
       completedVideos={completedVideos}
       loading={loading}
-      onViewVideo={(videoId) => router.push(`/dashboard/board?video=${videoId}`)}
+      onViewVideo={(videoId) => router.push(buildBoardVideoUrl(videoId))}
       can={can}
       highlightPayoutLineId={highlightPayoutLineId}
     />

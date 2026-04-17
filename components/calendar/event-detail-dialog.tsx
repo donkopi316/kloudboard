@@ -7,6 +7,7 @@ import { Video, Users, Bell, Clock, Calendar as CalendarIcon, Edit2, Trash2, Ext
 import { format, parseISO } from "date-fns";
 import { useRouter } from "next/navigation";
 import { CalendarEvent } from "./calendar-context";
+import { buildBoardVideoUrl } from "@/lib/navigation/board-links";
 
 export interface EventDetailPosition {
     x: number;
@@ -113,7 +114,7 @@ export function EventDetailDialog({
     };
 
     const getNavigationTarget = () => {
-        if (isDeadline) return `/dashboard/board?video=${event.id}`;
+        if (isDeadline) return buildBoardVideoUrl(event.id);
         if (isExpense) return '/economy?tab=expenses';
         if (isSubscription) return '/economy?tab=subscriptions';
         return null;

@@ -1418,7 +1418,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
                   {/* Completed/Archive Section - styled like a regular column */}
                   {canCompleteVideo && (
-                    <div className="shrink-0 self-start">
+                    <div className="px-1.5 md:px-3 shrink-0 self-start">
                       <div className="flex flex-col w-[280px] md:w-[340px] rounded-xl px-2.5 py-2.5 bg-gray-100/80">
                         {/* Header — matches regular column header style */}
                         <div className="flex items-center gap-2 px-1 mb-2">

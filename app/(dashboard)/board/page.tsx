@@ -167,10 +167,32 @@ function BoardPageContent() {
   }, [projectId, boardId]);
 
   useEffect(() => {
-    const videoId = searchParams.get("video");
-    const boardParam = searchParams.get("board");
+    const rawVideoId = searchParams.get("video");
+    const rawBoardParam = searchParams.get("board");
+    const videoId = rawVideoId?.trim();
+    const boardParam = rawBoardParam?.trim();
     if (videoId && projectId) {
+      if (rawBoardParam && !boardParam) {
+        toast({
+          title: "Invalid board link",
+          description: "The board link is malformed. Showing your current board instead.",
+          variant: "destructive",
+        });
+        router.replace("/board", { scroll: false });
+        return;
+      }
+
       if (boardParam) {
+        const boardExists = boards.some((board) => board.id === boardParam);
+        if (boards.length > 0 && !boardExists) {
+          toast({
+            title: "Board not found",
+            description: "The requested board no longer exists.",
+            variant: "destructive",
+          });
+          router.replace("/board", { scroll: false });
+          return;
+        }
         setBoard(boardParam);
       }
       const resolvedBoardId = boardParam || boardId;
@@ -184,11 +206,21 @@ function BoardPageContent() {
       setInitialVideoForModal(
         v ? kanbanCardToInitialVideo(v, projectId, resolvedBoardId ?? null) : null
       );
+      if (data && !v) {
+        toast({
+          title: "Card not found",
+          description: "We couldn't find that card. Showing your board instead.",
+          variant: "destructive",
+        });
+        router.replace("/board", { scroll: false });
+        return;
+      }
+
       setSelectedVideoId(videoId);
       setDetailModalOpen(true);
       router.replace("/board", { scroll: false });
     }
-  }, [searchParams, projectId, router, setBoard, queryClient, boardId]);
+  }, [searchParams, projectId, router, setBoard, queryClient, boardId, boards, toast]);
 
   useEffect(() => {
     if (searchParams.get("hint") === "save-template") {

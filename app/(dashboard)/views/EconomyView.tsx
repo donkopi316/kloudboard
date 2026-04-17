@@ -30,6 +30,7 @@ import { ExpenseModal } from "@/components/expense-modal";
 import { useAuth } from "@/contexts/auth-context";
 import { ECONOMY_DEEP_LINK } from "@/lib/economy/deep-links";
 import { useToast } from "@/hooks/use-toast";
+import { buildBoardVideoUrl } from "@/lib/navigation/board-links";
 
 
 const SECTION_TITLES: Record<EconomySection, string> = {
@@ -290,7 +291,7 @@ export default function EconomyPage() {
               walletPayoutLines={walletPayoutLines}
               completedVideos={completedVideos}
               loading={dataLoading}
-              onViewVideo={(id) => router.push(`/dashboard/board?video=${id}`)}
+              onViewVideo={(id) => router.push(buildBoardVideoUrl(id))}
               can={can}
               highlightPayoutLineId={highlightPayoutLineId}
             />
@@ -379,7 +380,9 @@ export default function EconomyPage() {
                             <div
                               key={line.id}
                               className="px-6 py-3 flex items-center gap-4 hover:bg-gray-50 transition-colors cursor-pointer"
-                              onClick={() => line.video_id && router.push(`/board?video=${line.video_id}`)}
+                              onClick={() =>
+                                line.video_id && router.push(buildBoardVideoUrl(line.video_id))
+                              }
                             >
                               <Avatar className="h-8 w-8 shrink-0">
                                 {line.freelancer?.avatar_url && (
@@ -473,7 +476,7 @@ export default function EconomyPage() {
                   onApprove={handleApprove}
                   onDeny={handleDeny}
                   onPayout={handlePayout}
-                  onViewVideo={(id) => router.push(`/board?video=${id}`)}
+                  onViewVideo={(id) => router.push(buildBoardVideoUrl(id))}
                   canApprove={can("economy_approve_payouts")}
                   canPayout={can("economy_execute_payouts")}
                   actionLoading={actionLoading}
